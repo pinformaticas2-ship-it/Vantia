@@ -289,6 +289,21 @@ function matchesKeywords(text: string, palabras: string[]): boolean {
   });
 }
 
+/** Correos de herramientas de IA (ChatGPT, Claude, Gemini...): resúmenes,
+ *  conversaciones compartidas o tareas programadas que pueden hablar de una
+ *  vista con sus autos y su fecha, pero nunca son un señalamiento (30/11/2026:
+ *  dos correos de ChatGPT entraron como vistas). */
+const DOMINIOS_IA = ['openai.com', 'chatgpt.com', 'anthropic.com', 'claude.ai', 'claude.com', 'perplexity.ai', 'gemini.google.com', 'deepseek.com', 'mistral.ai'];
+const NOMBRES_IA = /\b(chatgpt|openai|claude|anthropic|gemini|copilot|perplexity|deepseek)\b/i;
+export function esRemitenteIA(fromEmail: string | null | undefined, fromName?: string | null): boolean {
+  const f = String(fromEmail || '').trim().toLowerCase();
+  const dominio = f.split('@')[1] || '';
+  if (DOMINIOS_IA.some((d) => dominio === d || dominio.endsWith(`.${d}`))) return true;
+  // "ChatGPT <noreply@...>" desde otro dominio de envío; una persona que se
+  // llame así no escribe desde un noreply.
+  return NOMBRES_IA.test(String(fromName || '')) && /^(no-?reply|noreply|notifications?|updates?|mail|hello|team)\b/.test(f);
+}
+
 function matchesSender(fromEmail: string, remitentes: string[]): boolean {
   if (!remitentes.length) return true;
   const f = String(fromEmail || '').toLowerCase();
@@ -322,6 +337,8 @@ export interface VistaDatos {
   modalidad: string | null;
   enlace_telematico: string | null;
   resumen: string | null;
+  /** Por qué la IA dice que es (o no) una vista. */
+  motivo?: string | null;
 }
 
 const EMPTY_DATOS: VistaDatos = {
@@ -331,7 +348,9 @@ const EMPTY_DATOS: VistaDatos = {
   enlace_telematico: null, resumen: null,
 };
 
-const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+// 30/11/2026: 2.0-flash y 1.5-flash ya no existen (404); con la cuota gratuita
+// agotada en 2.5-flash se caía siempre a los patrones. Los mismos que idiomas.ts.
+const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
 const MAX_INLINE_BYTES = 12 * 1024 * 1024;
 
 // Google emite claves con el formato antiguo (AIzaSy…) y con el nuevo (AQ.…):
@@ -385,11 +404,12 @@ function sanitizeDatos(raw: any): VistaDatos {
     modalidad: str(raw?.modalidad, 40),
     enlace_telematico: str(raw?.enlace_telematico, 500),
     resumen: str(raw?.resumen, 1500),
+    motivo: str(raw?.motivo, 500),
   };
 }
 
 async function extractWithGemini(
-  subject: string, from: string, text: string,
+  subject: string, from: string, text: string, adjuntos: string[],
   pdfs: { filename: string; contentType: string; content: Buffer }[],
 ): Promise<VistaDatos | null> {
   if (!geminiAvailable()) return null;
@@ -401,8 +421,23 @@ de una vista, juicio, audiencia previa, comparecencia u otro acto procesal con f
 deba asistir un abogado del despacho. Boletines, publicidad, facturas o correos que solo mencionan
 la palabra "vista" sin señalar un acto concreto NO son una vista.
 
+LEE EL CONTEXTO, no solo las palabras: quién lo envía, a quién y para qué.
+- SÍ es vista: lo comunica quien puede comunicarla: el juzgado o tribunal (cédula, diligencia,
+  providencia, LexNET), el procurador, el colegio o un compañero/cliente que reenvía o avisa de un
+  señalamiento real de un procedimiento concreto.
+- NO es vista (es_vista = false), aunque cite autos, fechas y la palabra "vista":
+  · correos de herramientas de IA o de programas (ChatGPT, OpenAI, Claude, Gemini, Copilot...):
+    respuestas, resúmenes, conversaciones compartidas, tareas programadas, borradores generados;
+  · notificaciones automáticas de aplicaciones, plataformas, CRM o agendas que no son del juzgado;
+  · boletines, cursos, formación, casos prácticos, ejemplos o plantillas;
+  · borradores, escritos o resúmenes que alguien prepara o comenta, sin comunicar un señalamiento.
+- En la duda, si el remitente no es un órgano judicial, un procurador o una persona que comunica
+  el señalamiento, es_vista = false.
+Explica en "motivo" (una frase) por qué es o no es una vista.
+
 Devuelve SOLO este JSON (sin markdown), con null en lo que no aparezca:
 {"es_vista": true|false,
+ "motivo": "por qué es o no es una vista, según quién lo envía y qué comunica",
  "tipo_acto": "vista|juicio oral|audiencia previa|comparecencia|...",
  "fecha_vista": "YYYY-MM-DD", "hora_vista": "HH:MM", "duracion_min": número|null,
  "juzgado": "órgano judicial COMPLETO: tipo, número/sección/plaza y localidad",
@@ -438,6 +473,7 @@ cambia o se cancela) y no da la nueva, "fecha_vista" = null.
 
 Remitente: ${from}
 Asunto: ${subject}
+Adjuntos: ${adjuntos.length ? adjuntos.join(', ').slice(0, 1000) : 'ninguno'}
 Cuerpo:
 ${text.slice(0, 20000)}`;
 
@@ -576,9 +612,12 @@ export function extractWithPatterns(subject: string, text: string): VistaDatos {
   const nig = /\bNIG[:.\s]*([0-9A-Z]{8,25})/i.exec(src);
   const lugar = extraerLugar(src);
 
+  // Sin IA no se entiende el contexto: además de fecha futura, hace falta la
+  // hora y algo propio de un juzgado (órgano o NIG). Un texto que solo cita
+  // unos autos y una fecha (p.ej. un resumen hecho con ChatGPT) no basta.
   return {
     ...EMPTY_DATOS,
-    es_vista: Boolean(best),
+    es_vista: Boolean(best?.hm && (lugar.juzgado || nig)),
     tipo_acto: /audiencia previa/.test(f) ? 'audiencia previa' : /\bvista\b/.test(f) ? 'vista' : /juicio/.test(f) ? 'juicio' : /comparecencia/.test(f) ? 'comparecencia' : 'vista',
     fecha_vista: best?.ymd || null,
     hora_vista: best?.hm || null,
@@ -995,6 +1034,9 @@ async function analyzeEmail(emailId: string, cfg: VistasConfig, organizacionId: 
   // y se volvía a mandar otra confirmación (09/10/2026).
   if (await esRespuestaAutomatica(row)) return ignorar;
 
+  // Correos de herramientas de IA (ChatGPT...): nunca son un señalamiento.
+  if (esRemitenteIA(row.from_email, row.from_name)) return ignorar;
+
   // Además de los correos "de vistas" (palabras clave), cualquier correo que
   // cite los autos o el NIG de un expediente de la organización: remisiones de
   // documentos, notificaciones, cambios de señalamiento...
@@ -1016,7 +1058,7 @@ async function analyzeEmail(emailId: string, cfg: VistasConfig, organizacionId: 
     }
   }
 
-  const ia = await extractWithGemini(row.subject || '', `${row.from_name || ''} <${row.from_email || ''}>`, text, pdfs);
+  const ia = await extractWithGemini(row.subject || '', `${row.from_name || ''} <${row.from_email || ''}>`, text, attachments.map((a) => a.filename).filter(Boolean), pdfs);
   const datos = ia || extractWithPatterns(row.subject || '', text);
   // Los autos/NIG que lea la IA (p.ej. de un PDF adjunto) también cuentan.
   if (!relacion?.expediente && (datos.num_autos || datos.nig)) {

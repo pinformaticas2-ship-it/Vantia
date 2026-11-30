@@ -170,3 +170,17 @@ test('fecha nueva de un cambio, aunque venga incompleta', () => {
   assert.deepEqual(extraerNuevaFecha('del 30 de diciembre al 2', new Date('2026-12-30T09:00:00Z')), { ymd: '2027-01-02', hm: '10:00' }, 'cambia de mes');
   assert.equal(t('Le recordamos la vista de los autos 901/25'), null);
 });
+
+test('correos de ChatGPT y otras IA no son vistas (30/11/2026)', async () => {
+  const { esRemitenteIA } = await import('../src/services/vistasAutomation');
+  assert.equal(esRemitenteIA('noreply@tm.openai.com', 'ChatGPT'), true);
+  assert.equal(esRemitenteIA('no-reply@chatgpt.com', null), true);
+  assert.equal(esRemitenteIA('noreply@sendgrid.net', 'ChatGPT'), true, 'nombre de IA desde un noreply');
+  assert.equal(esRemitenteIA('claude.garcia@despacho.es', 'Claude García'), false, 'una persona que se llama Claude');
+  assert.equal(esRemitenteIA('lexnet@justicia.es', 'LexNET'), false);
+  // Sin IA: autos y fecha no bastan si no hay juzgado ni NIG (un resumen de ChatGPT).
+  const resumen = extractWithPatterns('Resumen del caso', 'Preparar la vista de los autos 123/2027 el 15/12/2027 a las 10:00. Revisar la demanda.');
+  assert.equal(resumen.es_vista, false);
+  const cedula = extractWithPatterns('VISTA 20/11/2027 10:00 PLAZA 3 ORIHUELA', 'Autos 77/2027');
+  assert.equal(cedula.es_vista, true);
+});
