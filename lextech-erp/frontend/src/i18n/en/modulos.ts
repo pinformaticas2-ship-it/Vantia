@@ -3896,4 +3896,13 @@ registrarEn({
   "Selecciona el texto que quieres cambiar, o di qué hago con el documento entero.": "Select the text you want to change, or tell me what to do with the whole document.",
   "He cambiado el documento entero. Si no te convence, deshazlo con Ctrl+Z.": "I changed the whole document. If you don't like it, undo it with Ctrl+Z.",
   "Sin selección: se cambia el documento entero. Para cambiar solo una parte, selecciónala.": "Nothing selected: the whole document will be changed. To change only part of it, select it.",
+  // Importar expedientes desde documentos: pantalla rediseñada (30/11/2026)
+  "Fallida": "Failed",
+  "Sube el documento": "Upload the document",
+  "Un PDF suelto o un ZIP con varios (uno por expediente).": "A single PDF, or a ZIP with several (one per case).",
+  "Vantia lo lee": "Vantia reads it",
+  "Extrae partes, juzgado, procedimiento y plazos.": "It extracts the parties, court, proceedings and deadlines.",
+  "Revisas y creas": "You review and create",
+  "Compruebas los datos antes de crear cada expediente.": "You check the details before each case is created.",
+  "{creados} de {total} creados": "{creados} of {total} created",
 });

@@ -34,7 +34,7 @@ import { useAutoRefresh } from "../lib/useAutoRefresh";
 import { TIPOS, ESTADOS, EXP_EMPTY, ExpedienteModal, lbl, inp } from "../components/ExpedienteModal";
 import AppSelect from "../components/AppSelect";
 import { aviso, proximamente } from "../lib/avisos";
-import { t } from '../lib/i18n';
+import { t, locale as localeApp } from '../lib/i18n';
 
 type SortKey = "anio" | "num_exp" | "descripcion" | "tipo" | "cliente_nombre" | "contrario" | "juzgado" | "estado" | "fecha_inicio";
 type SortDir = "asc" | "desc";
@@ -2676,10 +2676,10 @@ function ZipUploadIllustration({ hasFile, clicked }: { hasFile: boolean; clicked
 }
 
 function batchStatusLabel(status: string) {
-  if (status === "completed")  return "Completada";
-  if (status === "failed")     return "Fallida";
-  if (status === "processing") return "Procesando";
-  if (status === "reviewing")  return "En revisión";
+  if (status === "completed")  return t("Completada");
+  if (status === "failed")     return t("Fallida");
+  if (status === "processing") return t("Procesando");
+  if (status === "reviewing")  return t("En revisión");
   return status;
 }
 
@@ -2709,32 +2709,34 @@ function ZipDropArea({ zipFileName, onSelectFile, onFileChange }: {
         const file = e.dataTransfer.files?.[0];
         if (file) onFileChange(file);
       }}
-      className={`mt-4 flex min-h-[240px] w-full flex-col items-center justify-center rounded-[24px] border-2 px-6 py-6 text-center transition-all duration-200 ${
+      className={`flex min-h-[170px] w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-4 sm:px-6 text-center transition-all duration-200 ${
         isDragging
           ? 'border-[#ab0433] bg-red-50/40 scale-[1.01]'
           : isClicked
             ? 'border-[#ab0433]/40 bg-red-50/20 scale-[0.995]'
-            : 'border-slate-200 bg-white hover:border-[#ab0433]/30 hover:bg-red-50/10'
+            : zipFileName
+              ? 'border-emerald-300 bg-emerald-50/30'
+              : 'border-slate-200 bg-slate-50/40 hover:border-[#ab0433]/30 hover:bg-red-50/10'
       }`}
     >
-      <div className="mb-4">
+      <div className="-my-3 mb-0 scale-[0.8]">
         <ZipUploadIllustration hasFile={!!zipFileName} clicked={isClicked} />
       </div>
 
-      <p className={`text-2xl font-semibold transition-colors duration-200 ${
+      <p className={`max-w-full truncate text-lg font-semibold transition-colors duration-200 ${
         isDragging || isClicked ? 'text-[#ab0433]' : 'text-slate-700'
       }`}>
         {isDragging ? t("¡Suelta el archivo aquí!")
           : isClicked ? t("Abriendo selector...")
           : zipFileName ?? t("Añade un ZIP o un PDF suelto")}
       </p>
-      <p className="mt-2 max-w-xl text-base leading-7 text-slate-400">
+      <p className="mt-1 max-w-xl text-sm leading-6 text-slate-400">
         {zipFileName
           ? t("Haz click para cambiar el archivo")
           : t("Arrastra un ZIP o un PDF aquí, o haz click para seleccionarlo")}
       </p>
       {zipFileName && (
-        <div className="mt-4 flex items-center gap-2 rounded-full bg-green-50 px-4 py-1.5">
+        <div className="mt-3 flex items-center gap-2 rounded-full bg-green-50 px-4 py-1.5">
           <CheckCircle2 size={14} className="text-green-500" />
           <span className="text-sm font-medium text-green-700">{t("Archivo listo para procesar")}</span>
         </div>
@@ -2859,47 +2861,75 @@ function DocumentImportView({
       />
 
       {/* Header */}
-      <div className="flex-shrink-0 px-6 lg:px-10 py-4 border-b border-slate-200 bg-white z-10 animate-card-in">
-        <div className="flex flex-col gap-2">
+      <div className="flex-shrink-0 px-4 sm:px-6 lg:px-10 py-3 border-b border-slate-200 bg-white z-10 animate-card-in">
+        <div className="flex flex-col gap-1.5">
           <button
             onClick={onBack}
             className="w-max inline-flex items-center gap-2 px-4 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-all shadow-sm"
           >
             <ChevronLeft size={13} />{t("Volver a Expedientes")}</button>
           <div>
-            <h1 className="text-2xl font-extrabold text-slate-800 leading-tight">{t("Importar Expedientes desde Documentos")}</h1>
-            <p className="text-sm text-slate-500 mt-1">{t("Sube un ZIP con varios documentos, o un único PDF suelto, para crear nuevos expedientes automáticamente.")}</p>
+            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-800 leading-tight">{t("Importar Expedientes desde Documentos")}</h1>
+            <p className="text-sm text-slate-500 mt-0.5 hidden sm:block">{t("Sube un ZIP con varios documentos, o un único PDF suelto, para crear nuevos expedientes automáticamente.")}</p>
           </div>
         </div>
       </div>
 
       {/* Two-column layout */}
-      <div className="modules-scrollbar flex-1 min-h-0 flex flex-col gap-6 overflow-auto bg-[#f4f6f8] p-6 lg:flex-row lg:gap-6 lg:p-8">
+      <div className="modules-scrollbar flex-1 min-h-0 flex flex-col gap-6 overflow-auto bg-[#f4f6f8] p-4 sm:p-6 lg:flex-row lg:gap-6 lg:p-6">
 
         {/* Left column — scrolls if content overflows */}
         <div className="min-w-0 flex flex-col gap-6 animate-card-in-1 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:pr-1 modules-scrollbar">
 
-          {/* Config card */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex-shrink-0">
+          {/* Import card — el archivo, las opciones y el botón juntos, para
+              que «Procesar e importar» se vea sin hacer scroll. */}
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col flex-shrink-0">
             <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-2 bg-slate-50/50">
-              <SlidersHorizontal size={14} className="text-slate-400" />
-              <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">{t("Configuración de Asignación (Opcional)")}</h3>
+              <Upload size={14} className="text-slate-400" />
+              <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">{t("Importar Expedientes")}</h3>
             </div>
-            <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-bold text-slate-800">{t("Asignar automáticamente organizaciones")}</p>
-                <p className="text-xs text-slate-500 mt-1">{t("Puedes asignar automáticamente los expedientes creados a otras organizaciones.")}</p>
+            <div className="p-5 lg:p-6 flex flex-col gap-4">
+              <ol className="grid grid-cols-3 gap-2">
+                {[
+                  { n: 1, title: t("Sube el documento"), text: t("Un PDF suelto o un ZIP con varios (uno por expediente).") },
+                  { n: 2, title: t("Vantia lo lee"), text: t("Extrae partes, juzgado, procedimiento y plazos.") },
+                  { n: 3, title: t("Revisas y creas"), text: t("Compruebas los datos antes de crear cada expediente.") },
+                ].map((paso) => (
+                  <li key={paso.n} className="flex flex-col items-start gap-1.5 rounded-lg border border-slate-100 bg-slate-50/60 px-2.5 py-2 sm:flex-row sm:gap-2.5 sm:px-3 sm:py-2.5">
+                    <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-[#ab0433]/10 text-[11px] font-bold text-[#ab0433]">{paso.n}</span>
+                    <span className="min-w-0">
+                      <span className="block text-xs font-bold text-slate-700">{paso.title}</span>
+                      <span className="hidden text-[11px] leading-4 text-slate-500 sm:block">{paso.text}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+              <ZipDropArea zipFileName={zipFileName} onSelectFile={onSelectFile} onFileChange={onFileChange} />
+            </div>
+
+            {/* Opciones de asignación (antes una tarjeta aparte que empujaba el botón fuera de la pantalla) */}
+            <div className="border-t border-slate-100">
+              <div className="px-6 py-3.5 flex items-center justify-between gap-4">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <SlidersHorizontal size={14} className="mt-0.5 flex-shrink-0 text-slate-400" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-800">{t("Asignar automáticamente organizaciones")} <span className="font-normal text-slate-400">· {t("opcional")}</span></p>
+                    <p className="text-xs text-slate-500 mt-0.5">{t("Puedes asignar automáticamente los expedientes creados a otras organizaciones.")}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={autoAssignOrganizations}
+                  aria-label={t("Asignar automáticamente organizaciones")}
+                  onClick={onToggleAutoAssign}
+                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${autoAssignOrganizations ? "bg-red-600" : "bg-slate-200"}`}
+                >
+                  <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${autoAssignOrganizations ? "translate-x-[22px]" : "translate-x-0.5"}`} />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={onToggleAutoAssign}
-                className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors ${autoAssignOrganizations ? "bg-red-600" : "bg-slate-200"}`}
-              >
-                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${autoAssignOrganizations ? "translate-x-[22px]" : "translate-x-0.5"}`} />
-              </button>
-            </div>
-            {autoAssignOrganizations && (
-              <div className="px-6 pb-6 pt-4 grid gap-4 md:grid-cols-2 border-t border-slate-100">
+              {autoAssignOrganizations && (
+                <div className="px-6 pb-5 grid gap-4 md:grid-cols-2">
                 <PrettyAssignSelect
                   label={t("Cliente")}
                   placeholder={t("Seleccionar cliente...")}
@@ -2926,19 +2956,8 @@ function DocumentImportView({
                     {procuradorOptions.map((v) => <option key={v} value={v} />)}
                   </datalist>
                 </label>
-              </div>
-            )}
-          </div>
-
-          {/* Import card */}
-          <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col flex-shrink-0">
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-2 bg-slate-50/50">
-              <Upload size={14} className="text-slate-400" />
-              <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">{t("Importar Expedientes")}</h3>
-            </div>
-            <div className="p-6 flex flex-col">
-              <p className="text-sm text-slate-500 mb-2">{t("Sube un ZIP con documentos del expediente (cada documento se procesará como un nuevo expediente), o un único PDF suelto para dar de alta un expediente a partir de él.")}</p>
-              <ZipDropArea zipFileName={zipFileName} onSelectFile={onSelectFile} onFileChange={onFileChange} />
+                </div>
+              )}
             </div>
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
@@ -3122,46 +3141,65 @@ function DocumentImportView({
                 <Loader2 size={15} className="animate-spin" />{t("Cargando historial...")}</div>
             ) : history.length === 0 ? (
               <div className="text-sm text-slate-400 py-10 text-center">{t("Aún no hay importaciones registradas.")}</div>
-            ) : history.slice(0, 5).map((batch) => (
-              <div key={batch.id} className="bg-white border border-slate-200 p-4 rounded-lg shadow-sm flex items-center justify-between group hover:border-slate-300 transition-colors">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className={`w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 border ${
-                    batch.status === "completed"
-                      ? "bg-emerald-50 text-emerald-600 border-emerald-100"
-                      : "bg-amber-50 text-amber-600 border-amber-100"
-                  }`}>
-                    <FileText size={15} />
-                  </div>
-                  <div className="flex flex-col min-w-0">
-                    <p className="text-sm font-bold text-slate-800 truncate">{batch.file_name}</p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      {new Date(batch.created_at).toLocaleString("es-ES")} · <span className="font-medium text-slate-700">{batch.completed_count}/{batch.total_count}{" "}{t("creados")}</span>
-                    </p>
+            ) : history.slice(0, 5).map((batch) => {
+              const total = batch.total_count || 0;
+              const creados = batch.completed_count || 0;
+              const pct = total > 0 ? Math.round((creados / total) * 100) : 0;
+              const tono = batch.status === "completed"
+                ? { icon: "bg-emerald-50 text-emerald-600 border-emerald-100", pill: "bg-emerald-50 text-emerald-700 border-emerald-100", bar: "bg-emerald-500" }
+                : batch.status === "failed"
+                  ? { icon: "bg-red-50 text-red-600 border-red-100", pill: "bg-red-50 text-red-700 border-red-100", bar: "bg-red-500" }
+                  : { icon: "bg-amber-50 text-amber-600 border-amber-100", pill: "bg-amber-50 text-amber-700 border-amber-200", bar: "bg-amber-500" };
+              const porRevisar = batch.status !== "completed";
+              return (
+                <div key={batch.id} className="group bg-white border border-slate-200 p-3.5 rounded-lg shadow-sm hover:border-slate-300 transition-colors">
+                  <div className="flex items-start gap-3">
+                    <div className={`w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 border ${tono.icon}`}>
+                      <FileText size={15} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-[13px] font-bold text-slate-800 leading-snug line-clamp-2 break-words" title={batch.file_name}>{batch.file_name}</p>
+                        <span className={`flex-shrink-0 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-md border ${tono.pill}`}>
+                          {batchStatusLabel(batch.status)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        {new Date(batch.created_at).toLocaleString(localeApp(), { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                      </p>
+                      <div className="mt-2.5 flex items-center gap-3">
+                        <div className="flex-1 min-w-0">
+                          <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+                            <div className={`h-full rounded-full ${tono.bar}`} style={{ width: `${pct}%` }} />
+                          </div>
+                          <p className="mt-1 text-[11px] font-medium text-slate-600">{t("{creados} de {total} creados", { creados, total })}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteBatch(batch.id)}
+                          title={t("Eliminar del historial")}
+                          aria-label={t("Eliminar del historial")}
+                          className="peligro p-1 text-slate-300 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onReviewBatch(batch)}
+                          className={`inline-flex flex-shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                            porRevisar
+                              ? "bg-[#ab0433] text-white hover:bg-[#92042c] shadow-sm"
+                              : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                          }`}
+                        >
+                          <Eye size={12} />{porRevisar ? t("Revisar") : t("Ver")}
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2.5 pl-3 flex-shrink-0">
-                  <button
-                    onClick={() => onReviewBatch(batch)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-100 transition-colors"
-                  >
-                    <Eye size={11} />{t("Revisar")}</button>
-                  <span className={`px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md border ${
-                    batch.status === "completed" ? "bg-emerald-50 text-emerald-700 border-emerald-100"
-                    : batch.status === "failed" ? "bg-red-50 text-red-700 border-red-100"
-                    : "bg-amber-50 text-amber-700 border-amber-200"
-                  }`}>
-                    {batchStatusLabel(batch.status)}
-                  </span>
-                  <button
-                    onClick={() => onDeleteBatch(batch.id)}
-                    title={t("Eliminar del historial")}
-                    className="peligro text-slate-300 hover:text-red-500 transition-colors opacity-0 group-hover:opacity-100"
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {history.length > 0 && (
