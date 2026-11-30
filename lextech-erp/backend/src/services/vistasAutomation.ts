@@ -339,6 +339,8 @@ export interface VistaDatos {
   resumen: string | null;
   /** Por qué la IA dice que es (o no) una vista. */
   motivo?: string | null;
+  /** 0-100: lo segura que está la IA de que es un señalamiento. */
+  confianza?: number | null;
 }
 
 const EMPTY_DATOS: VistaDatos = {
@@ -405,6 +407,7 @@ function sanitizeDatos(raw: any): VistaDatos {
     enlace_telematico: str(raw?.enlace_telematico, 500),
     resumen: str(raw?.resumen, 1500),
     motivo: str(raw?.motivo, 500),
+    confianza: Number.isFinite(Number(raw?.confianza)) ? Math.max(0, Math.min(100, Math.round(Number(raw.confianza)))) : null,
   };
 }
 
@@ -433,11 +436,12 @@ LEE EL CONTEXTO, no solo las palabras: quién lo envía, a quién y para qué.
   · borradores, escritos o resúmenes que alguien prepara o comenta, sin comunicar un señalamiento.
 - En la duda, si el remitente no es un órgano judicial, un procurador o una persona que comunica
   el señalamiento, es_vista = false.
-Explica en "motivo" (una frase) por qué es o no es una vista.
+Explica en "motivo" (una frase) por qué es o no es una vista. Si no estás segura, es_vista = false.
 
 Devuelve SOLO este JSON (sin markdown), con null en lo que no aparezca:
 {"es_vista": true|false,
  "motivo": "por qué es o no es una vista, según quién lo envía y qué comunica",
+ "confianza": número de 0 a 100 (lo segura que estás de que comunica un señalamiento real),
  "tipo_acto": "vista|juicio oral|audiencia previa|comparecencia|...",
  "fecha_vista": "YYYY-MM-DD", "hora_vista": "HH:MM", "duracion_min": número|null,
  "juzgado": "órgano judicial COMPLETO: tipo, número/sección/plaza y localidad",
@@ -1017,6 +1021,27 @@ export async function esRespuestaAutomatica(row: any): Promise<boolean> {
   return propio;
 }
 
+const CONFIANZA_MINIMA = 70;
+const HORAS_ESPERA_IA = 24;
+const MINUTOS_ENTRE_REINTENTOS = 30;
+/** Correos que la IA no pudo leer: cuándo volver a intentarlo. */
+const iaReintentos = new Map<string, number>();
+function reintentarIaMasTarde(emailId: string) {
+  iaReintentos.set(emailId, Date.now() + MINUTOS_ENTRE_REINTENTOS * 60_000);
+}
+/** Correos que todavía esperan a la IA (no se cogen en esta pasada). */
+export function correosEsperandoIa(): string[] {
+  const ahora = Date.now();
+  return [...iaReintentos].filter(([, t]) => t > ahora).map(([id]) => id);
+}
+/** Tras HORAS_ESPERA_IA desde que llegó sin poder usar la IA: se decide sin ella. */
+function iaAgotadaPara(emailId: string, row: any): boolean {
+  const llegada = new Date(row?.created_at || row?.sent_at || Date.now()).getTime();
+  const agotada = Date.now() - llegada > HORAS_ESPERA_IA * 3600_000;
+  if (agotada) iaReintentos.delete(emailId);
+  return agotada;
+}
+
 async function analyzeEmail(emailId: string, cfg: VistasConfig, organizacionId: string) {
   const row = await loadEmailContent(emailId);
   if (!row) return null;
@@ -1058,7 +1083,18 @@ async function analyzeEmail(emailId: string, cfg: VistasConfig, organizacionId: 
     }
   }
 
-  const ia = await extractWithGemini(row.subject || '', `${row.from_name || ''} <${row.from_email || ''}>`, text, attachments.map((a) => a.filename).filter(Boolean), pdfs);
+  let ia = await extractWithGemini(row.subject || '', `${row.from_name || ''} <${row.from_email || ''}>`, text, attachments.map((a) => a.filename).filter(Boolean), pdfs);
+  if (!ia && geminiAvailable() && !iaAgotadaPara(emailId, row)) {
+    // 30/11/2026: la IA no ha podido leerlo (cuota, caída...). Antes se decidía
+    // por patrones y se colaba cualquier correo con "vista", autos y una fecha.
+    // Ahora se espera y se vuelve a intentar; solo tras HORAS_ESPERA_IA horas sin IA
+    // se usan los patrones (estrictos).
+    reintentarIaMasTarde(emailId);
+    return null;
+  }
+  iaReintentos.delete(emailId);
+  // Solo es vista lo que la IA, entendiendo el correo, da por señalamiento seguro.
+  if (ia && ia.es_vista && ia.confianza != null && ia.confianza < CONFIANZA_MINIMA) ia = { ...ia, es_vista: false };
   const datos = ia || extractWithPatterns(row.subject || '', text);
   // Los autos/NIG que lea la IA (p.ej. de un PDF adjunto) también cuentan.
   if (!relacion?.expediente && (datos.num_autos || datos.nig)) {
@@ -1190,9 +1226,10 @@ async function processOrganizacion(org: { id: string; nombre: string; vistas_aut
         AND e.created_at >= $2
         AND COALESCE(e.sent_at, e.created_at) >= $2::timestamptz - interval '1 hour'
         AND NOT EXISTS (SELECT 1 FROM vistas_solicitudes vs WHERE vs.email_id = e.id)
+        AND NOT (e.id = ANY($3::uuid[]))
       ORDER BY COALESCE(e.sent_at, e.created_at) ASC
       LIMIT ${MAX_EMAILS_PER_TICK}`,
-    [mb.accountId || mb.gmailProfileId, org.vistas_auto_activated_at],
+    [mb.accountId || mb.gmailProfileId, org.vistas_auto_activated_at, correosEsperandoIa()],
   );
 
   for (const { id: emailId } of candidatos) {
