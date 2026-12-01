@@ -359,7 +359,7 @@ registrarEn({
   "La conexión con Instagram ha caducado o se ha retirado. Vuelve a conectar la cuenta.": "The Instagram connection has expired or was removed. Reconnect the account.",
   "La conexión con Instagram ha caducado. Vuelve a conectar la cuenta.": "The Instagram connection has expired. Reconnect the account.",
   "La conexión con Instagram ha caducado. Vuelve a intentarlo.": "The Instagram connection has expired. Try again.",
-  "La cuenta de Instagram no deja leer los mensajes desde otras aplicaciones. En la app de Instagram: Configuración → Mensajes y respuestas a historias → Herramientas conectadas → activa «Permitir acceso a los mensajes».": "The Instagram account doesn't allow other apps to read its messages. In the Instagram app: Settings → Messages and story replies → Connected tools → turn on \"Allow access to messages\".",
+  "La cuenta de Instagram no deja leer los mensajes desde otras aplicaciones. Solo se cambia desde la app del móvil, con la sesión iniciada en esa cuenta: perfil → menú ☰ → Mensajes y respuestas a historias → Herramientas conectadas → activa «Permitir acceso a los mensajes». Si no lo encuentras, escribe «Herramientas conectadas» en el buscador de ese menú.": "The Instagram account doesn't allow other apps to read its messages. It can only be changed in the mobile app, signed in to that account: profile → ☰ menu → Messages and story replies → Connected tools → turn on \"Allow access to messages\". If you can't find it, type \"Connected tools\" in that menu's search box.",
   "Meta no ha devuelto el token.": "Meta didn't return the token.",
   "No hay ninguna cuenta de Instagram conectada.": "No Instagram account is connected.",
   "Un reel tiene que ser un vídeo.": "A reel must be a video.",

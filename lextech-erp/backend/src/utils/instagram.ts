@@ -69,7 +69,7 @@ function mensajeError(code: any, subcode: any, msg: string): string {
     return 'Han pasado más de 24 horas desde el último mensaje de esta persona: Instagram no deja contestar hasta que vuelva a escribir.';
   }
   if (subcode === 2534041 || /disabled access to Instagram Direct/i.test(msg)) {
-    return 'La cuenta de Instagram no deja leer los mensajes desde otras aplicaciones. En la app de Instagram: Configuración → Mensajes y respuestas a historias → Herramientas conectadas → activa «Permitir acceso a los mensajes».';
+    return 'La cuenta de Instagram no deja leer los mensajes desde otras aplicaciones. Solo se cambia desde la app del móvil, con la sesión iniciada en esa cuenta: perfil → menú ☰ → Mensajes y respuestas a historias → Herramientas conectadas → activa «Permitir acceso a los mensajes». Si no lo encuentras, escribe «Herramientas conectadas» en el buscador de ese menú.';
   }
   if (code === 10 || code === 200) return 'Falta un permiso de Instagram. Vuelve a conectar la cuenta y acepta todos los permisos.';
   if (code === 4 || code === 17 || code === 32 || code === 613) return 'Instagram limita el número de peticiones. Espera un poco y vuelve a intentarlo.';
