@@ -9,12 +9,14 @@ import {
   guardarCuentaInstagram, cuentaInstagram, paginaDeInstagram, tokenLargaDuracion, firmaValida, perfilRemitente, enviarMensajeInstagram, listarMediosInstagram,
   crearContenedorInstagram, estadoContenedorInstagram, publicarContenedorInstagram, comentariosInstagram,
   responderComentarioInstagram, ocultarComentarioInstagram, borrarComentarioInstagram, paginaFacebookInstagram, nombrePaginaFacebook, enlaceMedioInstagram, permisosDelToken, type FormatoInstagram,
+  conversacionesInstagram, type ConversacionApiInstagram,
 } from '../utils/instagram';
 
 // Comunicación Externa → Instagram. Conectar va por redirección completa
 // (Vantia → Instagram → GET /api/instagram/callback → /dashboard/whatsapp?canal=instagram).
 // Los mensajes llegan por el webhook (una URL para todos los despachos: se
-// sabe de quién es cada uno por entry.id = cuenta de Instagram conectada).
+// sabe de quién es cada uno por entry.id = cuenta de Instagram conectada) y,
+// además, se piden a Meta al abrir la bandeja (sincronizarMensajesInstagram).
 
 const STATE_TTL_MIN = 15;
 const VENTANA_MS = 24 * 3600 * 1000;
@@ -268,27 +270,127 @@ export async function procesarWebhook(datos: any): Promise<void> {
       const texto = m.text ? String(m.text) : null;
       const adjuntos = Array.isArray(m.attachments) && m.attachments.length
         ? m.attachments.map((a: any) => ({ tipo: a?.type, url: a?.payload?.url || null })) : null;
-      const ins = await pool.query(
-        `INSERT INTO instagram_mensajes (organizacion_id, igsid, mid, direccion, texto, adjuntos, enviado_por, created_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-         ON CONFLICT (organizacion_id, mid) WHERE mid IS NOT NULL DO NOTHING RETURNING id`,
-        [org, igsid, m.mid, echo ? 'saliente' : 'entrante', texto, adjuntos ? JSON.stringify(adjuntos) : null, echo ? 'Desde Instagram' : null, fecha],
-      );
-      if (!ins.rowCount) continue; // ya estaba (p. ej. el eco de un mensaje enviado desde Vantia)
-      const resumen = texto || (adjuntos ? `[${adjuntos[0].tipo === 'image' ? 'Imagen' : adjuntos[0].tipo === 'video' ? 'Vídeo' : adjuntos[0].tipo === 'audio' ? 'Audio' : 'Adjunto'}]` : '');
-      await pool.query(
-        `INSERT INTO instagram_contactos (organizacion_id, igsid, last_message_at, last_message_text, last_inbound_at, no_leidos)
-         VALUES ($1,$2,$3,$4,$5,$6)
-         ON CONFLICT (organizacion_id, igsid) DO UPDATE SET
-           last_message_at = GREATEST(instagram_contactos.last_message_at, EXCLUDED.last_message_at),
-           last_message_text = CASE WHEN EXCLUDED.last_message_at >= COALESCE(instagram_contactos.last_message_at, EXCLUDED.last_message_at) THEN EXCLUDED.last_message_text ELSE instagram_contactos.last_message_text END,
-           last_inbound_at = COALESCE(GREATEST(instagram_contactos.last_inbound_at, EXCLUDED.last_inbound_at), instagram_contactos.last_inbound_at, EXCLUDED.last_inbound_at),
-           no_leidos = instagram_contactos.no_leidos + EXCLUDED.no_leidos`,
-        [org, igsid, fecha, resumen.slice(0, 300), echo ? null : fecha, echo ? 0 : 1],
-      );
+      const nuevo = await guardarMensajeRecibido(org, { igsid, mid: String(m.mid), saliente: echo, texto, adjuntos, fecha, contarNoLeido: !echo });
+      if (!nuevo) continue; // ya estaba (p. ej. el eco de un mensaje enviado desde Vantia)
       if (!echo) await completarPerfil(org, igsid).catch(() => {});
     }
   }
+}
+
+type Adjunto = { tipo: string; url: string | null };
+
+/**
+ * Guarda un mensaje (del webhook o de la sincronización) y actualiza el
+ * contacto. Devuelve false si ya estaba: el mid es único por despacho, así que
+ * webhook y sincronización nunca lo duplican aunque lleguen a la vez.
+ */
+async function guardarMensajeRecibido(org: string, m: { igsid: string; mid: string; saliente: boolean; texto: string | null;
+  adjuntos: Adjunto[] | null; fecha: Date; contarNoLeido: boolean }): Promise<boolean> {
+  const ins = await pool.query(
+    `INSERT INTO instagram_mensajes (organizacion_id, igsid, mid, direccion, texto, adjuntos, enviado_por, created_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+     ON CONFLICT (organizacion_id, mid) WHERE mid IS NOT NULL DO NOTHING RETURNING id`,
+    [org, m.igsid, m.mid, m.saliente ? 'saliente' : 'entrante', m.texto, m.adjuntos ? JSON.stringify(m.adjuntos) : null,
+      m.saliente ? 'Desde Instagram' : null, m.fecha],
+  );
+  if (!ins.rowCount) return false;
+  const a = m.adjuntos?.[0];
+  const resumen = m.texto || (a ? `[${a.tipo === 'image' ? 'Imagen' : a.tipo === 'video' ? 'Vídeo' : a.tipo === 'audio' ? 'Audio' : 'Adjunto'}]` : '');
+  await pool.query(
+    `INSERT INTO instagram_contactos (organizacion_id, igsid, last_message_at, last_message_text, last_inbound_at, no_leidos)
+     VALUES ($1,$2,$3,$4,$5,$6)
+     ON CONFLICT (organizacion_id, igsid) DO UPDATE SET
+       last_message_at = GREATEST(instagram_contactos.last_message_at, EXCLUDED.last_message_at),
+       last_message_text = CASE WHEN EXCLUDED.last_message_at >= COALESCE(instagram_contactos.last_message_at, EXCLUDED.last_message_at) THEN EXCLUDED.last_message_text ELSE instagram_contactos.last_message_text END,
+       last_inbound_at = COALESCE(GREATEST(instagram_contactos.last_inbound_at, EXCLUDED.last_inbound_at), instagram_contactos.last_inbound_at, EXCLUDED.last_inbound_at),
+       no_leidos = instagram_contactos.no_leidos + EXCLUDED.no_leidos`,
+    [org, m.igsid, m.fecha, resumen.slice(0, 300), m.saliente ? null : m.fecha, m.contarNoLeido ? 1 : 0],
+  );
+  return true;
+}
+
+// ── Sincronización con la API de conversaciones (01/12/2026) ──────────────
+// Los mensajes antes solo entraban por el webhook, y si Meta no lo manda la
+// bandeja se quedaba vacía aunque en Instagram hubiera mensajes. Ahora, al
+// abrir o refrescar la bandeja, se piden también las últimas conversaciones
+// a Meta. Como mucho una vez cada SYNC_CADA_MS por despacho; si varias
+// personas del despacho tienen la bandeja abierta, comparten la misma pasada.
+const SYNC_CADA_MS = 15_000;
+const NO_LEIDO_SI_RECIENTE_MS = 48 * 3600 * 1000; // la primera pasada no marca como no leído el historial antiguo
+const syncEstado = new Map<string, { at: number; enCurso: Promise<void> | null; error: string | null }>();
+
+export function errorSincronizacionInstagram(org: string): string | null {
+  return syncEstado.get(org)?.error ?? null;
+}
+
+export async function sincronizarMensajesInstagram(org: string, o: { forzar?: boolean } = {}): Promise<void> {
+  const e = syncEstado.get(org) || { at: 0, enCurso: null, error: null };
+  syncEstado.set(org, e);
+  if (e.enCurso) return e.enCurso;
+  if (!o.forzar && Date.now() - e.at < SYNC_CADA_MS) return;
+  e.at = Date.now();
+  e.enCurso = (async () => {
+    try {
+      const cuenta = await cuentaInstagram(org);
+      const convs = await conversacionesInstagram(cuenta);
+      for (const conv of convs) await guardarConversacion(org, cuenta, conv);
+      e.error = null;
+    } catch (err: any) {
+      e.error = err?.message || String(err);
+      console.warn('[instagram] sincronización de mensajes', org, e.error);
+    } finally {
+      e.enCurso = null;
+    }
+  })();
+  return e.enCurso;
+}
+
+async function guardarConversacion(org: string, cuenta: { igUserId: string; username: string | null }, conv: ConversacionApiInstagram) {
+  const propia = (p?: { id?: string; username?: string }) =>
+    Boolean(p && (String(p.id || '') === cuenta.igUserId || (cuenta.username && p.username === cuenta.username)));
+  const otro = (conv.participants?.data || []).find((p) => p?.id && !propia(p));
+  if (!otro?.id) return;
+  const igsid = String(otro.id);
+  // De más antiguo a más reciente, para que el último texto del contacto sea el correcto.
+  const mensajes = [...(conv.messages?.data || [])].reverse();
+  let algunoNuevo = false;
+  for (const msg of mensajes) {
+    if (!msg?.id) continue;
+    const saliente = String(msg.from?.id || '') !== igsid;
+    const texto = msg.message ? String(msg.message) : null;
+    const lista = msg.attachments?.data || [];
+    const adjuntos: Adjunto[] | null = lista.length
+      ? lista.map((x) => ({
+        tipo: x.video_data ? 'video' : x.image_data ? 'image' : (x.mime_type || '').startsWith('audio') ? 'audio' : 'file',
+        url: x.video_data?.url || x.image_data?.url || x.file_url || null,
+      })) : null;
+    if (!texto && !adjuntos) continue;
+    const fecha = msg.created_time ? new Date(msg.created_time) : new Date();
+    if (saliente && texto) {
+      // Enviado desde Vantia: ya está guardado (con quién lo envió), aunque Meta lo identifique con otro id.
+      const { rowCount } = await pool.query(
+        `SELECT 1 FROM instagram_mensajes WHERE organizacion_id=$1 AND igsid=$2 AND direccion='saliente' AND texto=$3
+            AND created_at BETWEEN $4::timestamptz - INTERVAL '10 minutes' AND $4::timestamptz + INTERVAL '10 minutes' LIMIT 1`,
+        [org, igsid, texto, fecha],
+      );
+      if (rowCount) continue;
+    }
+    const nuevo = await guardarMensajeRecibido(org, {
+      igsid, mid: String(msg.id), saliente, texto, adjuntos, fecha,
+      contarNoLeido: !saliente && Date.now() - fecha.getTime() < NO_LEIDO_SI_RECIENTE_MS,
+    });
+    if (nuevo) algunoNuevo = true;
+  }
+  if (otro.username) {
+    await pool.query(`UPDATE instagram_contactos SET username=COALESCE(username, $3) WHERE organizacion_id=$1 AND igsid=$2`, [org, igsid, otro.username]);
+  }
+  if (algunoNuevo) await completarPerfil(org, igsid).catch(() => {});
+}
+
+/** Sincroniza antes de leer la bandeja, sin hacer esperar más de unos segundos. */
+async function sincronizarAntesDeLeer(org: string) {
+  if (process.env.INSTAGRAM_SYNC_AUTO === '0') return;
+  await Promise.race([sincronizarMensajesInstagram(org).catch(() => {}), new Promise((r) => setTimeout(r, 6000))]);
 }
 
 /** Nombre, usuario y foto de quien escribe (una vez al día como mucho). */
@@ -313,6 +415,7 @@ async function completarPerfil(org: string, igsid: string) {
 export async function listarConversaciones(req: Request, res: Response) {
   try {
     const { org } = ctx(req);
+    await sincronizarAntesDeLeer(org);
     const { rows } = await pool.query(
       `SELECT c.igsid, c.username, c.name, c.profile_pic, c.client_id, c.last_message_at, c.last_message_text, c.no_leidos,
               c.last_inbound_at,
@@ -323,12 +426,15 @@ export async function listarConversaciones(req: Request, res: Response) {
         ORDER BY c.last_message_at DESC NULLS LAST
         LIMIT 300`, [org],
     );
-    return ok(res, rows.map((r) => ({
+    const conversaciones = rows.map((r) => ({
       igsid: r.igsid, username: r.username, nombre: r.name, foto: r.profile_pic, noLeidos: r.no_leidos,
       ultimoMensaje: r.last_message_text, ultimoMensajeAt: r.last_message_at,
       ventanaAbierta: Boolean(r.last_inbound_at && Date.now() - new Date(r.last_inbound_at).getTime() < VENTANA_AGENTE_MS),
       clienteId: r.client_id, cliente: r.client_id ? (r.commercial_name || `${r.first_name || ''} ${r.last_name || ''}`.trim()) : null,
-    })));
+    }));
+    // ?conEstado=1 (la bandeja): también si falló la última consulta a Meta.
+    if (req.query?.conEstado) return ok(res, { conversaciones, errorSincronizacion: errorSincronizacionInstagram(org) });
+    return ok(res, conversaciones);
   } catch (e) { return err(res, e); }
 }
 
@@ -337,6 +443,7 @@ export async function verConversacion(req: Request, res: Response) {
   try {
     const { org } = ctx(req);
     const igsid = String(req.params.igsid);
+    await sincronizarAntesDeLeer(org);
     const { rows: c } = await pool.query(`SELECT last_inbound_at FROM instagram_contactos WHERE organizacion_id=$1 AND igsid=$2`, [org, igsid]);
     if (!c.length) return res.status(404).json({ success: false, error: 'Conversación no encontrada.' });
     const { rows } = await pool.query(

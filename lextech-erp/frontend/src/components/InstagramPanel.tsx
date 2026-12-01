@@ -331,13 +331,17 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorSync, setErrorSync] = useState<string | null>(null);
   const fin = useRef<HTMLDivElement>(null);
   const selRef = useRef("");
   selRef.current = sel;
 
   const cargarLista = useCallback(async () => {
     try {
-      const l: Conversacion[] = await api("/api/instagram/conversaciones");
+      // ?conEstado=1: además de la lista, si falló la última consulta de mensajes a Meta.
+      const d = await api("/api/instagram/conversaciones?conEstado=1");
+      const l: Conversacion[] = Array.isArray(d) ? d : d?.conversaciones || [];
+      setErrorSync(Array.isArray(d) ? null : d?.errorSincronizacion || null);
       // La abierta se está leyendo: aunque la respuesta llegue antes de marcarla, sin contador.
       setLista(l.map((c) => (c.igsid === selRef.current ? { ...c, noLeidos: 0 } : c)));
     } catch { /* se reintenta en la siguiente pasada */ } finally { setCargando(false); }
@@ -346,7 +350,8 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
     try { setHilo(await api(`/api/instagram/conversaciones/${encodeURIComponent(igsid)}`)); } catch (e: any) { setError(e.message); }
   }, [api]);
 
-  // Sin tiempo real: se consulta cada 10 s (los mensajes los recibe el webhook).
+  // Sin tiempo real: se consulta cada 10 s. Los mensajes entran por el webhook y,
+  // además, el servidor los pide a Meta al listar (por si el webhook no llega).
   useEffect(() => {
     void cargarLista();
     const t = setInterval(() => { void cargarLista(); if (sel) void cargarHilo(sel); }, 10000);
@@ -379,6 +384,12 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Buscar conversación...")} className="w-full bg-transparent text-sm text-slate-700 outline-none placeholder:text-slate-400" />
           </div>
         </div>
+        {errorSync && (
+          <p className="mx-3 mt-3 flex items-start gap-1.5 rounded-xl bg-amber-50 px-3 py-2 text-[11px] leading-4 text-amber-800">
+            <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+            <span>{t("No se han podido traer los mensajes nuevos de Instagram:")}{" "}{t(errorSync)}</span>
+          </p>
+        )}
         <div className="min-h-0 flex-1 overflow-y-auto">
           {cargando && !lista.length ? <div className="flex justify-center py-10"><Spinner size="sm" muted /></div>
           : !filtrados.length ? (

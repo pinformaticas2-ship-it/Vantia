@@ -16,6 +16,7 @@ if (TEST_DB) {
   process.env.META_APP_SECRET = 'secreto_test';
   process.env.INSTAGRAM_CONFIG_ID = 'config_test';
   process.env.INSTAGRAM_WEBHOOK_VERIFY_TOKEN = 'verifica_test';
+  process.env.INSTAGRAM_SYNC_AUTO = '0'; // la sincronización con Meta se prueba aparte, con la API simulada
 }
 
 let pool: any;
@@ -228,4 +229,59 @@ test('instagram: conectar con un identificador pegado (pruebas)', { skip }, asyn
   } finally { (global as any).fetch = realFetch; }
   const { rows } = await pool.query(`SELECT ig_user_id, webhook_ok FROM instagram_cuentas WHERE organizacion_id=$1`, [nueva]);
   assert.deepEqual(rows[0], { ig_user_id: '1787000', webhook_ok: true });
+});
+
+test('instagram: los mensajes se traen de Meta aunque no llegue el webhook (01/12/2026)', { skip }, async () => {
+  const realFetch = global.fetch;
+  const ahora = Date.now();
+  const iso = (min: number) => new Date(ahora - min * 60000).toISOString();
+  let falla = false;
+  const llamadas: string[] = [];
+  (global as any).fetch = async (u: string) => {
+    llamadas.push(u);
+    if (falla) return new Response(JSON.stringify({ error: { message: 'Permisos insuficientes', code: 200 } }), { status: 400 });
+    if (u.includes('/conversations')) {
+      return new Response(JSON.stringify({ data: [{
+        id: 'conv9', participants: { data: [{ id: '1784000', username: 'despacho' }, { id: 'cliente9', username: 'pepe.lopez' }] },
+        // Meta los devuelve del más reciente al más antiguo.
+        messages: { data: [
+          { id: 'mx3', message: '¿Me podéis llamar?', from: { id: 'cliente9', username: 'pepe.lopez' }, created_time: iso(1) },
+          { id: 'mx2', message: 'Hola Pepe, ¿en qué te ayudamos?', from: { id: '1784000', username: 'despacho' }, created_time: iso(2) },
+          { id: 'mx1', from: { id: 'cliente9' }, created_time: iso(3), attachments: { data: [{ video_data: { url: 'https://x/v.mp4' } }] } },
+        ] },
+      }] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ name: 'Pepe López', username: 'pepe.lopez' }), { status: 200 });
+  };
+  try {
+    await ig.sincronizarMensajesInstagram(org, { forzar: true });
+    await ig.sincronizarMensajesInstagram(org, { forzar: true }); // dos pasadas: sin duplicar
+    assert.ok(llamadas.some((u) => /\/1784000\/conversations\?platform=instagram/.test(u)));
+    // El webhook del mismo mensaje tampoco lo duplica.
+    await ig.procesarWebhook({ object: 'instagram', entry: [{ id: '1784000', messaging: [
+      { sender: { id: 'cliente9' }, recipient: { id: '1784000' }, timestamp: ahora - 60000, message: { mid: 'mx3', text: '¿Me podéis llamar?' } }] }] });
+
+    const lista = (await call(ig.listarConversaciones, { query: { conEstado: '1' } })).body.data;
+    assert.equal(lista.errorSincronizacion, null);
+    const c = lista.conversaciones.find((x: any) => x.igsid === 'cliente9');
+    assert.ok(c, 'la conversación aparece en la bandeja');
+    assert.equal(c.noLeidos, 2, 'los dos mensajes del cliente, no el del despacho');
+    assert.equal(c.ultimoMensaje, '¿Me podéis llamar?');
+    assert.equal(c.nombre, 'Pepe López');
+    const hilo = (await call(ig.verConversacion, { params: { igsid: 'cliente9' } })).body.data;
+    assert.deepEqual(hilo.mensajes.map((m: any) => [m.direccion, m.texto]), [
+      ['entrante', null], ['saliente', 'Hola Pepe, ¿en qué te ayudamos?'], ['entrante', '¿Me podéis llamar?']]);
+    assert.equal(hilo.mensajes[0].adjuntos[0].tipo, 'video');
+    assert.equal(hilo.ventanaAbierta, true);
+    assert.equal((await call(ig.verConversacion, { params: { igsid: 'cliente9' }, org: otraOrg })).status, 404, 'otro despacho no la ve');
+
+    // Si Meta rechaza la consulta, la bandeja lo dice (y sigue enseñando lo que ya había).
+    falla = true;
+    await ig.sincronizarMensajesInstagram(org, { forzar: true });
+    const conError = (await call(ig.listarConversaciones, { query: { conEstado: '1' } })).body.data;
+    assert.match(conError.errorSincronizacion, /Permisos insuficientes|permiso/i);
+    assert.ok(conError.conversaciones.some((x: any) => x.igsid === 'cliente9'));
+    // Sin ?conEstado, la respuesta sigue siendo la lista de siempre.
+    assert.ok(Array.isArray((await call(ig.listarConversaciones)).body.data));
+  } finally { (global as any).fetch = realFetch; }
 });

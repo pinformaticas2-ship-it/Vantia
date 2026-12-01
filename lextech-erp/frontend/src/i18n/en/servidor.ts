@@ -379,4 +379,6 @@ registrarEn({
   "Acceder a la cuenta dentro del portfolio empresarial de Meta": "Access the account within the Meta business portfolio",
   "Saber quién ha iniciado sesión con Facebook": "Know who logged in with Facebook",
   "Ver en Instagram": "View on Instagram",
+  // Instagram: mensajes traídos de Meta al abrir la bandeja (01/12/2026)
+  "No se han podido traer los mensajes nuevos de Instagram:": "Couldn't fetch new Instagram messages:",
 });

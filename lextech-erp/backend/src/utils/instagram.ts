@@ -277,6 +277,31 @@ export async function enviarMensajeInstagram(c: CuentaInstagram, destino: { igsi
   return igFetch(g(`${c.pageId || c.igUserId}/messages`), { token: c.token, body: { recipient, message: { text: texto }, ...etiqueta } });
 }
 
+export interface MensajeApiInstagram {
+  id: string; message?: string; created_time?: string;
+  from?: { id?: string; username?: string };
+  attachments?: { data?: { image_data?: { url?: string }; video_data?: { url?: string }; file_url?: string; mime_type?: string }[] };
+}
+export interface ConversacionApiInstagram {
+  id: string; updated_time?: string;
+  participants?: { data?: { id?: string; username?: string }[] };
+  messages?: { data?: MensajeApiInstagram[] };
+}
+
+/**
+ * Últimas conversaciones de la cuenta, con sus mensajes más recientes
+ * (01/12/2026). Así la bandeja no depende solo del webhook: si Meta no avisa
+ * (app en revisión, «permitir acceso a los mensajes» desactivado...), los
+ * mensajes se traen igualmente al abrir la bandeja. Por Facebook Login se
+ * piden a la Página vinculada; sin Página, a la propia cuenta.
+ */
+export async function conversacionesInstagram(c: CuentaInstagram, limite = 25): Promise<ConversacionApiInstagram[]> {
+  const campos = 'id,updated_time,participants,messages.limit(20){id,message,from,created_time,attachments{image_data,video_data,file_url,mime_type}}';
+  const base = c.pageId || c.igUserId;
+  const d = await igFetch(g(`${base}/conversations?platform=instagram&fields=${encodeURIComponent(campos)}&limit=${limite}`), { token: c.token });
+  return d?.data || [];
+}
+
 // ── Publicaciones ──────────────────────────────────────────────────────────
 
 const MEDIA_FIELDS = 'id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count';
