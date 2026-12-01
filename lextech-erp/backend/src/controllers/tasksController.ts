@@ -197,106 +197,187 @@ export const getMyTasks = async (req: any, res: Response) => {
   }
 };
 
+// ── Crear una tarea (01/12/2026: separado del handler) ─────────
+// Lo usan el alta normal (/client/:clientId), el alta desde el expediente
+// (/expediente/:expedienteId, que no exige cliente) y los procesos que crean
+// tareas solos: el plazo de una notificación y las plantillas de tareas de
+// cada etapa del expediente. Siempre con su evento de Agenda si tiene fecha.
+export interface DatosTarea {
+  clientId?: string | null;
+  titulo: string;
+  descripcion?: string | null;
+  plazo?: string | null;
+  fecha_aviso?: string | null;
+  estado?: string | null;
+  prioridad?: string | null;
+  expediente?: string | null;
+  expediente_id?: string | null;
+  tipo?: string | null;
+  juzgado?: string | null;
+  num_proc?: string | null;
+  importe?: any;
+  notas?: string | null;
+  etapa?: string | null;
+  horas?: any;
+  /** Responsable: si no se indica, quien la crea. */
+  userId?: string | null;
+}
+
+const txt = (v: any) => (typeof v === 'string' ? v.trim() || null : v == null ? null : String(v).trim() || null);
+const num = (v: any) => {
+  if (v === '' || v == null) return null;
+  const n = parseFloat(String(v).replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+};
+
+export async function crearTarea(organizacionId: string, creadorId: string, d: DatosTarea): Promise<any> {
+  let responsableId = d.userId || creadorId;
+  if (d.userId && d.userId !== creadorId) {
+    const m = await pool.query(`SELECT 1 FROM organizacion_miembros WHERE organizacion_id = $1 AND user_id = $2`, [organizacionId, d.userId]);
+    if (!m.rows.length) responsableId = creadorId;
+  }
+  const creadorNombre = await resolveUserName(creadorId);
+  let clientId = d.clientId || null;
+  let expedienteRef = txt(d.expediente);
+  if (d.expediente_id) {
+    const { rows } = await pool.query(
+      `SELECT cliente_id, COALESCE(NULLIF(ref_expediente,''), anio || '/' || num_exp) AS ref
+         FROM expedientes WHERE id = $1 AND organizacion_id = $2`,
+      [d.expediente_id, organizacionId]);
+    if (!rows.length) throw Object.assign(new Error('Expediente no encontrado'), { status: 404 });
+    if (!clientId) clientId = rows[0].cliente_id || null;
+    if (!expedienteRef) expedienteRef = rows[0].ref;
+  }
+  let clientName: string | null = null;
+  if (clientId) {
+    const clientRow = await pool.query(
+      `SELECT COALESCE(commercial_name, first_name || ' ' || COALESCE(last_name,'')) AS name FROM entities WHERE id = $1 AND organizacion_id = $2`,
+      [clientId, organizacionId]
+    );
+    if (!clientRow.rows.length) clientId = null; // de otro despacho: no se enlaza
+    clientName = clientRow.rows[0]?.name || null;
+  }
+
+  const result = await pool.query(
+    `INSERT INTO client_tasks
+       (client_id, client_name, titulo, descripcion, plazo, fecha_aviso, estado, prioridad,
+        expediente, expediente_id, tipo, juzgado, num_proc, importe, notas, etapa, created_by, user_id, organizacion_id, horas)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+     RETURNING *`,
+    [
+      clientId, clientName,
+      String(d.titulo).trim(),
+      txt(d.descripcion),
+      d.plazo || null,
+      d.fecha_aviso || null,
+      d.estado || 'pendiente',
+      d.prioridad || 'media',
+      expedienteRef,
+      d.expediente_id || null,
+      d.tipo || 'otro',
+      txt(d.juzgado),
+      txt(d.num_proc),
+      num(d.importe),
+      txt(d.notas),
+      txt(d.etapa),
+      creadorNombre,
+      responsableId,
+      organizacionId,
+      num(d.horas),
+    ]
+  );
+  const createdTask = result.rows[0];
+  emitirConCliente(organizacionId, 'tarea.creada', {
+    tarea: {
+      id: createdTask.id, titulo: createdTask.titulo, tipo: createdTask.tipo || '', prioridad: createdTask.prioridad || '',
+      plazo: createdTask.plazo ? new Date(createdTask.plazo).toLocaleDateString('es-ES', { timeZone: 'UTC' }) : '',
+    },
+    responsable: { id: createdTask.user_id || creadorId },
+    expediente: createdTask.expediente_id ? { id: createdTask.expediente_id } : undefined,
+  }, { clienteId: createdTask.client_id, expedienteId: createdTask.expediente_id }, creadorId);
+
+  // La sincronización con la Agenda es un extra sobre la tarea ya guardada:
+  // si falla, no debe hacer parecer que la tarea (que sí se creó arriba) falló.
+  const agendaPayload = buildTaskAgendaPayload(createdTask);
+  if (agendaPayload) {
+    try {
+      const responsableNombre = responsableId === creadorId ? creadorNombre : await resolveUserName(responsableId);
+      const agendaRes = await pool.query(
+        `INSERT INTO agenda_events
+           (user_id, user_name, title, description, start_at, end_at, all_day,
+            type, status, expediente_id, cliente_id, organization_context, source, task_id, organizacion_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+         RETURNING id`,
+        [
+          responsableId, responsableNombre,
+          agendaPayload.title, agendaPayload.description, agendaPayload.start_at, agendaPayload.end_at, agendaPayload.all_day,
+          agendaPayload.type, agendaPayload.status, agendaPayload.expediente_id, agendaPayload.cliente_id,
+          agendaPayload.organization_context, agendaPayload.source, agendaPayload.task_id, organizacionId,
+        ]
+      );
+      await pool.query(`UPDATE client_tasks SET agenda_event_id = $1, updated_at = NOW() WHERE id = $2`, [agendaRes.rows[0].id, createdTask.id]);
+      createdTask.agenda_event_id = agendaRes.rows[0].id;
+    } catch (agendaErr: any) {
+      console.error('No se pudo sincronizar la tarea con la Agenda:', agendaErr?.message || agendaErr);
+    }
+  }
+  return createdTask;
+}
+
 // ── POST /api/tasks/client/:clientId ───────────────────────────
 export const createTask = async (req: any, res: Response) => {
   const { clientId } = req.params;
-  const { titulo, descripcion, plazo, fecha_aviso, estado, prioridad, expediente, expediente_id, tipo, juzgado, num_proc, importe, notas, etapa } = req.body;
-
-  if (!titulo?.trim()) return res.status(400).json({ error: 'El título es obligatorio' });
-
-  const userId   = req.auth?.userId || 'SYSTEM';
-  const userName = await resolveUserName(userId);
-
+  if (!req.body?.titulo?.trim()) return res.status(400).json({ error: 'El título es obligatorio' });
+  const userId = req.auth?.userId || 'SYSTEM';
   try {
-    // Obtener nombre del cliente para guardarlo en la tarea
-    const clientRow = await pool.query(
-      `SELECT COALESCE(commercial_name, first_name || ' ' || COALESCE(last_name,'')) AS name FROM entities WHERE id = $1 AND organizacion_id = $2`,
-      [clientId, req.organizacionId]
-    );
-    const clientName = clientRow.rows[0]?.name || null;
-
-    const result = await pool.query(
-      `INSERT INTO client_tasks
-         (client_id, client_name, titulo, descripcion, plazo, fecha_aviso, estado, prioridad,
-          expediente, expediente_id, tipo, juzgado, num_proc, importe, notas, etapa, created_by, user_id, organizacion_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
-       RETURNING *`,
-      [
-        clientId, clientName,
-        titulo.trim(),
-        descripcion?.trim() || null,
-        plazo || null,
-        fecha_aviso || null,
-        estado || 'pendiente',
-        prioridad || 'media',
-        expediente?.trim() || null,
-        expediente_id || null,
-        tipo || 'otro',
-        juzgado?.trim() || null,
-        num_proc?.trim() || null,
-        importe ? parseFloat(importe) : null,
-        notas?.trim() || null,
-        etapa?.trim() || null,
-        userName,
-        userId,
-        req.organizacionId,
-      ]
-    );
-    const createdTask = result.rows[0];
-    emitirConCliente(req.organizacionId, 'tarea.creada', {
-      tarea: {
-        id: createdTask.id, titulo: createdTask.titulo, tipo: createdTask.tipo || '', prioridad: createdTask.prioridad || '',
-        plazo: createdTask.plazo ? new Date(createdTask.plazo).toLocaleDateString('es-ES', { timeZone: 'UTC' }) : '',
-      },
-      responsable: { id: createdTask.user_id || userId },
-      expediente: createdTask.expediente_id ? { id: createdTask.expediente_id } : undefined,
-    }, { clienteId: createdTask.client_id }, userId);
-    const agendaPayload = buildTaskAgendaPayload(createdTask);
-
-    // La sincronización con la Agenda es un extra sobre la tarea ya guardada:
-    // si falla, no debe hacer parecer que la tarea (que sí se creó arriba) falló.
-    if (agendaPayload) {
-      try {
-        const agendaRes = await pool.query(
-          `INSERT INTO agenda_events
-             (user_id, user_name, title, description, start_at, end_at, all_day,
-              type, status, expediente_id, cliente_id, organization_context, source, task_id, organizacion_id)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
-           RETURNING *`,
-          [
-            userId,
-            userName,
-            agendaPayload.title,
-            agendaPayload.description,
-            agendaPayload.start_at,
-            agendaPayload.end_at,
-            agendaPayload.all_day,
-            agendaPayload.type,
-            agendaPayload.status,
-            agendaPayload.expediente_id,
-            agendaPayload.cliente_id,
-            agendaPayload.organization_context,
-            agendaPayload.source,
-            agendaPayload.task_id,
-            req.organizacionId,
-          ]
-        );
-
-        const linkedAgenda = agendaRes.rows[0];
-        await pool.query(
-          `UPDATE client_tasks SET agenda_event_id = $1, updated_at = NOW() WHERE id = $2`,
-          [linkedAgenda.id, createdTask.id]
-        );
-        createdTask.agenda_event_id = linkedAgenda.id;
-      } catch (agendaErr: any) {
-        console.error('No se pudo sincronizar la tarea con la Agenda:', agendaErr?.message || agendaErr);
-      }
-    }
-
-    logActivityForReq(req, `Tarea creada: ${titulo.trim()}`, 'CLIENT', clientId);
+    const own = await pool.query(`SELECT 1 FROM entities WHERE id = $1 AND organizacion_id = $2`, [clientId, req.organizacionId]);
+    if (!own.rows.length) return res.status(404).json({ error: 'Cliente no encontrado' });
+    const createdTask = await crearTarea(req.organizacionId, userId, { ...req.body, clientId, userId: null });
+    logActivityForReq(req, `Tarea creada: ${createdTask.titulo}`, 'CLIENT', clientId);
     res.status(201).json({ data: createdTask });
   } catch (e: any) {
+    res.status(e.status || 500).json({ error: e.status ? e.message : explainTaskError(e) });
+  }
+};
+
+// ── Tareas de un expediente (01/12/2026) ──────────────────────
+// Antes la ficha del expediente pedía /me (solo las tareas de quien mira) y
+// filtraba: las de los compañeros no aparecían. Ahora todas las del
+// expediente, de cualquier responsable del despacho.
+export const getExpedienteTasks = async (req: any, res: Response) => {
+  const { expedienteId } = req.params;
+  try {
+    const result = await pool.query(
+      `SELECT ct.*,
+              COALESCE(e.commercial_name, e.first_name || ' ' || COALESCE(e.last_name,'')) AS client_name_resolved,
+              ag.meet_url AS meet_url
+         FROM client_tasks ct
+         LEFT JOIN entities e ON e.id = ct.client_id
+         LEFT JOIN agenda_events ag ON ag.id = ct.agenda_event_id
+        WHERE ct.expediente_id = $1 AND ct.organizacion_id = $2
+        ORDER BY CASE ct.estado WHEN 'urgente' THEN 0 WHEN 'pendiente' THEN 1 ELSE 2 END,
+                 ct.plazo ASC NULLS LAST, ct.created_at DESC`,
+      [expedienteId, req.organizacionId]
+    );
+    res.json({ data: result.rows });
+  } catch (e: any) {
     res.status(500).json({ error: explainTaskError(e) });
+  }
+};
+
+// ── POST /api/tasks/expediente/:expedienteId ── sin exigir cliente ──
+export const createExpedienteTask = async (req: any, res: Response) => {
+  const { expedienteId } = req.params;
+  if (!req.body?.titulo?.trim()) return res.status(400).json({ error: 'El título es obligatorio' });
+  const userId = req.auth?.userId || 'SYSTEM';
+  try {
+    const createdTask = await crearTarea(req.organizacionId, userId, {
+      ...req.body, clientId: null, expediente_id: expedienteId, userId: req.body?.responsable_id || null,
+    });
+    logActivityForReq(req, `Tarea creada: ${createdTask.titulo}`, 'EXPEDIENTE', expedienteId);
+    res.status(201).json({ data: createdTask });
+  } catch (e: any) {
+    res.status(e.status || 500).json({ error: e.status ? e.message : explainTaskError(e) });
   }
 };
 
@@ -1075,6 +1156,9 @@ export const deleteTaskFile = async (req: any, res: Response) => {
 export const updateTask = async (req: any, res: Response) => {
   const { id } = req.params;
   const { titulo, descripcion, plazo, fecha_aviso, estado, prioridad, expediente, tipo, juzgado, num_proc, importe, notas, etapa } = req.body;
+  // horas (01/12/2026): solo se cambian si vienen en la petición.
+  const horasRaw = req.body?.horas;
+  const horas = horasRaw === undefined ? undefined : (horasRaw === '' || horasRaw == null ? null : parseFloat(String(horasRaw).replace(',', '.')));
 
   try {
     const existingQ = await pool.query(`SELECT * FROM client_tasks WHERE id = $1 AND organizacion_id = $2`, [id, req.organizacionId]);
@@ -1087,7 +1171,8 @@ export const updateTask = async (req: any, res: Response) => {
       `UPDATE client_tasks
        SET titulo=$1, descripcion=$2, plazo=$3, fecha_aviso=$4, estado=$5, prioridad=$6,
            expediente=$7, tipo=$8, juzgado=$9, num_proc=$10,
-           importe=$11, notas=$12, etapa=$13, updated_at=NOW()
+           importe=$11, notas=$12, etapa=$13, updated_at=NOW(),
+           horas = CASE WHEN $16::boolean THEN $17::numeric ELSE horas END
        WHERE id=$14 AND organizacion_id=$15
        RETURNING *`,
       [
@@ -1106,9 +1191,16 @@ export const updateTask = async (req: any, res: Response) => {
         etapa?.trim() || null,
         id,
         req.organizacionId,
+        horas !== undefined,
+        horas === undefined || horas === null || !Number.isFinite(horas) ? null : horas,
       ]
     );
     const updatedTask = result.rows[0];
+    if (updatedTask.notificacion_id && existingTask.estado !== updatedTask.estado) {
+      await pool.query(
+        `UPDATE exp_notificaciones SET estado = $2 WHERE id = $1 AND estado <> 'archivada' AND estado <> $2`,
+        [updatedTask.notificacion_id, updatedTask.estado === 'completada' ? 'respondida' : 'pendiente']);
+    }
     const agendaPayload = buildTaskAgendaPayload(updatedTask);
 
     // Igual que en la creación: la tarea ya se actualizó arriba, así que un fallo
@@ -1204,6 +1296,12 @@ export const patchTaskEstado = async (req: any, res: Response) => {
         `UPDATE agenda_events SET status = $1, updated_at = NOW() WHERE id = $2`,
         [mapTaskEstadoToAgendaStatus(estado), updatedTask.agenda_event_id]
       );
+    }
+    // El plazo de una notificación judicial: hecha la tarea, notificación respondida (y al revés).
+    if (updatedTask.notificacion_id) {
+      await pool.query(
+        `UPDATE exp_notificaciones SET estado = $2 WHERE id = $1 AND estado <> 'archivada' AND estado <> $2`,
+        [updatedTask.notificacion_id, estado === 'completada' ? 'respondida' : 'pendiente']);
     }
     const estadoLabel = estado === 'completada' ? 'completada' : estado === 'urgente' ? 'marcada urgente' : 'reabierta';
     logActivityForReq(req, `Tarea ${estadoLabel}: ${updatedTask.titulo}`, 'TASK', id);

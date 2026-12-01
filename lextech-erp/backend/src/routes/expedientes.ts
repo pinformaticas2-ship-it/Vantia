@@ -39,6 +39,17 @@ import { getConversacionesExpediente } from '../controllers/chatController';
 import noteRoutes from './noteRoutes';
 import { getDosierClaude, descargarDosierClaude } from '../controllers/dosierClaudeController';
 import { requireModulePermission } from '../middleware/requireModulePermission';
+import multer from 'multer';
+import { calcularPlazo, verConfigPlazos, guardarConfigPlazos } from '../controllers/notificacionesController';
+import {
+  verEtapas, guardarEtapasYPlantillas, patchEtapa, sugerencias, verConflicto, verEconomico, verResumen,
+  antesDeCerrar, verCorreosJuzgado, leerNotificacion,
+} from '../controllers/expedienteFlujoController';
+import { crearFirma, listarFirmas, anularFirma } from '../controllers/firmasController';
+
+import { expedienteDelDespacho } from '../middleware/expedienteDelDespacho';
+const leerUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
+
 
 const router = Router();
 router.use(requireModulePermission('expedientes'));
@@ -51,7 +62,24 @@ router.post('/counter-config',       requireAuth, setCounterConfig);
 router.get('/imports', requireAuth, getImportHistory);
 router.get('/imports/:id', requireAuth, getImportBatchDetail);
 router.get('/notificaciones/pendientes', requireAuth, listNotificacionesPendientes);
+router.get('/plazos/calcular', requireAuth, calcularPlazo);
+router.get('/plazos/config',   requireAuth, verConfigPlazos);
+router.put('/plazos/config',   requireAuth, guardarConfigPlazos);
+router.get('/etapas',          requireAuth, verEtapas);
+router.put('/etapas',          requireAuth, guardarEtapasYPlantillas);
+router.get('/sugerencias',     requireAuth, sugerencias);
+router.get('/conflicto',       requireAuth, verConflicto);
+router.use('/:id/notes', requireAuth, expedienteDelDespacho);
 router.use('/:id/notes', noteRoutes);
+router.get('/:id/resumen',          requireAuth, expedienteDelDespacho, verResumen);
+router.get('/:id/economico',        requireAuth, expedienteDelDespacho, verEconomico);
+router.get('/:id/antes-de-cerrar',  requireAuth, expedienteDelDespacho, antesDeCerrar);
+router.get('/:id/correos-juzgado',  requireAuth, expedienteDelDespacho, verCorreosJuzgado);
+router.patch('/:id/etapa',          requireAuth, expedienteDelDespacho, patchEtapa);
+router.post('/:id/notificaciones/leer', requireAuth, expedienteDelDespacho, expedienteDelDespacho, leerUpload.single('archivo'), leerNotificacion);
+router.get('/:id/firmas',           requireAuth, expedienteDelDespacho, listarFirmas);
+router.post('/:id/firmas',          requireAuth, expedienteDelDespacho, crearFirma);
+router.delete('/:id/firmas/:firmaId', requireAuth, expedienteDelDespacho, anularFirma);
 router.get('/:id/related', requireAuth, getRelatedExpedientes);
 router.post('/:id/related', requireAuth, addRelatedExpediente);
 router.delete('/:id/related/:relatedId', requireAuth, removeRelatedExpediente);
@@ -67,16 +95,16 @@ router.put('/:id',    requireAuth, updateExpediente);
 router.patch('/:id/cliente', requireAuth, linkExpedienteCliente);
 router.delete('/:id', requireAuth, deleteExpediente);
 
-router.get('/:id/notificaciones',          requireAuth, listNotificaciones);
-router.post('/:id/notificaciones',         requireAuth, createNotificacion);
-router.put('/:id/notificaciones/:nid',     requireAuth, updateNotificacion);
-router.delete('/:id/notificaciones/:nid',  requireAuth, deleteNotificacion);
+router.get('/:id/notificaciones',          requireAuth, expedienteDelDespacho, listNotificaciones);
+router.post('/:id/notificaciones',         requireAuth, expedienteDelDespacho, createNotificacion);
+router.put('/:id/notificaciones/:nid',     requireAuth, expedienteDelDespacho, updateNotificacion);
+router.delete('/:id/notificaciones/:nid',  requireAuth, expedienteDelDespacho, deleteNotificacion);
 
-router.get('/:id/emails',                 requireAuth, getEmailsByExpediente);
-router.get('/:id/conversaciones',         requireAuth, getConversacionesExpediente);
-router.get('/:id/apuntes',                requireAuth, listApuntes);
-router.post('/:id/apuntes',               requireAuth, createApunte);
-router.put('/:id/apuntes/:apunteId',      requireAuth, updateApunte);
-router.delete('/:id/apuntes/:apunteId',   requireAuth, deleteApunte);
+router.get('/:id/emails',                 requireAuth, expedienteDelDespacho, getEmailsByExpediente);
+router.get('/:id/conversaciones',         requireAuth, expedienteDelDespacho, getConversacionesExpediente);
+router.get('/:id/apuntes',                requireAuth, expedienteDelDespacho, listApuntes);
+router.post('/:id/apuntes',               requireAuth, expedienteDelDespacho, createApunte);
+router.put('/:id/apuntes/:apunteId',      requireAuth, expedienteDelDespacho, updateApunte);
+router.delete('/:id/apuntes/:apunteId',   requireAuth, expedienteDelDespacho, deleteApunte);
 
 export default router;

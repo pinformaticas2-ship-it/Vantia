@@ -270,6 +270,11 @@ export const createFactura = async (req: any, res: Response) => {
   }
 
   try {
+    // El expediente (si se indica) tiene que ser de este despacho.
+    if (sanitizeText(expedienteId)) {
+      const own = await pool.query(`SELECT 1 FROM expedientes WHERE id::text = $1 AND organizacion_id = $2`, [sanitizeText(expedienteId), organizacionId]);
+      if (!own.rows.length) return res.status(400).json({ success: false, error: 'El expediente no es de este despacho.' });
+    }
     await ensureFacturaNumberAvailable(organizacionId, num, serie);
     const result = await pool.query(
       `INSERT INTO facturacion_facturas
@@ -303,6 +308,22 @@ export const createFactura = async (req: any, res: Response) => {
       ],
     );
     await logActivityForReq(req, `Factura creada: ${sanitizeText(num)}`, 'FACTURACION_FACTURA', result.rows[0].id, sanitizeText(contacto) || undefined, 'CREATE');
+
+    // «Facturar lo pendiente» desde el expediente (01/12/2026): las
+    // actuaciones y honorarios incluidos quedan marcados con esta factura para
+    // no volver a facturarlos. Solo los de ese expediente y sin factura aún.
+    const exp = sanitizeText(expedienteId);
+    const vinc = req.body?.vincular || {};
+    const ids = (v: any) => (Array.isArray(v) ? v.filter((x: any) => typeof x === 'string' && /^[0-9a-f-]{36}$/i.test(x)).slice(0, 500) : []);
+    if (exp && (ids(vinc.tareas).length || ids(vinc.apuntes).length)) {
+      await pool.query(
+        `UPDATE client_tasks SET factura_id = $1 WHERE id = ANY($2::uuid[]) AND expediente_id = $3 AND organizacion_id = $4 AND factura_id IS NULL`,
+        [result.rows[0].id, ids(vinc.tareas), exp, organizacionId]);
+      await pool.query(
+        `UPDATE expediente_apuntes a SET factura_id = $1 FROM expedientes e
+          WHERE a.id = ANY($2::uuid[]) AND a.expediente_id = $3 AND e.id = a.expediente_id AND e.organizacion_id = $4 AND a.factura_id IS NULL`,
+        [result.rows[0].id, ids(vinc.apuntes), exp, organizacionId]);
+    }
 
     // Auto-push to Quipu in background if connected
     const newId = result.rows[0].id;

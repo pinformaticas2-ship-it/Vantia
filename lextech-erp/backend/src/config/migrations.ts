@@ -3694,6 +3694,81 @@ export async function runMigrations(): Promise<void> {
       console.warn('⚠️  automatizaciones_flujos:', e?.message || e);
     }
 
+    // ── Ficha del expediente encadenada (01/12/2026) ───────────────
+    // Notificación → plazo → tarea/agenda; etapas con tareas de plantilla;
+    // festivos del despacho; actuaciones con horas y facturación; apuntes
+    // por categoría (provisión, gasto, honorarios); firma de documentos.
+    try {
+      for (const sql of [
+        `ALTER TABLE client_tasks ADD COLUMN IF NOT EXISTS horas NUMERIC(8,2)`,
+        `ALTER TABLE client_tasks ADD COLUMN IF NOT EXISTS factura_id UUID`,
+        `ALTER TABLE client_tasks ADD COLUMN IF NOT EXISTS notificacion_id UUID`,
+        `ALTER TABLE client_tasks ADD COLUMN IF NOT EXISTS plantilla_id UUID`,
+        `CREATE INDEX IF NOT EXISTS idx_client_tasks_expediente ON client_tasks (expediente_id) WHERE expediente_id IS NOT NULL`,
+        `ALTER TABLE exp_notificaciones ADD COLUMN IF NOT EXISTS plazo_dias INTEGER`,
+        `ALTER TABLE exp_notificaciones ADD COLUMN IF NOT EXISTS plazo_unidad VARCHAR(10)`,
+        `ALTER TABLE exp_notificaciones ADD COLUMN IF NOT EXISTS task_id UUID`,
+        `ALTER TABLE exp_notificaciones ADD COLUMN IF NOT EXISTS email_id UUID`,
+        `ALTER TABLE expediente_apuntes ADD COLUMN IF NOT EXISTS categoria VARCHAR(20) NOT NULL DEFAULT 'otro'`,
+        `ALTER TABLE expediente_apuntes ADD COLUMN IF NOT EXISTS factura_id UUID`,
+        `ALTER TABLE expedientes ADD COLUMN IF NOT EXISTS contrario_nif VARCHAR(30)`,
+        `CREATE TABLE IF NOT EXISTS org_plazos_config (
+           organizacion_id UUID PRIMARY KEY REFERENCES organizaciones(id) ON DELETE CASCADE,
+           excluir_agosto  BOOLEAN NOT NULL DEFAULT true,
+           excluir_navidad BOOLEAN NOT NULL DEFAULT true,
+           updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+        `CREATE TABLE IF NOT EXISTS org_festivos (
+           organizacion_id UUID NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+           fecha           DATE NOT NULL,
+           nombre          VARCHAR(120),
+           PRIMARY KEY (organizacion_id, fecha))`,
+        `CREATE TABLE IF NOT EXISTS expediente_etapas (
+           id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+           organizacion_id UUID NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+           tipo            VARCHAR(60) NOT NULL,
+           nombre          VARCHAR(200) NOT NULL,
+           orden           INTEGER NOT NULL DEFAULT 0,
+           UNIQUE (organizacion_id, tipo, nombre))`,
+        `CREATE TABLE IF NOT EXISTS expediente_plantillas_tareas (
+           id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+           organizacion_id UUID NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+           tipo            VARCHAR(60) NOT NULL,
+           etapa           VARCHAR(200),
+           titulo          VARCHAR(300) NOT NULL,
+           tipo_tarea      VARCHAR(50) NOT NULL DEFAULT 'otro',
+           dias            INTEGER,
+           habiles         BOOLEAN NOT NULL DEFAULT true,
+           prioridad       VARCHAR(10) NOT NULL DEFAULT 'media',
+           orden           INTEGER NOT NULL DEFAULT 0)`,
+        `CREATE INDEX IF NOT EXISTS idx_exp_plantillas_tareas ON expediente_plantillas_tareas (organizacion_id, tipo)`,
+        `CREATE TABLE IF NOT EXISTS firmas_documentos (
+           id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+           organizacion_id UUID NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+           expediente_id   UUID NOT NULL REFERENCES expedientes(id) ON DELETE CASCADE,
+           file_id         UUID NOT NULL,
+           documento       VARCHAR(300) NOT NULL,
+           token           VARCHAR(64) NOT NULL UNIQUE,
+           estado          VARCHAR(20) NOT NULL DEFAULT 'pendiente',
+           firmante_nombre VARCHAR(200) NOT NULL,
+           firmante_email  VARCHAR(200),
+           firmante_nif    VARCHAR(30),
+           hash_original   VARCHAR(64),
+           pdf_original    BYTEA,
+           firmado_at      TIMESTAMPTZ,
+           firmado_ip      VARCHAR(80),
+           firmado_agente  TEXT,
+           signed_file_id  UUID,
+           expires_at      TIMESTAMPTZ NOT NULL DEFAULT NOW() + INTERVAL '30 days',
+           created_by      VARCHAR(150),
+           created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+        `CREATE INDEX IF NOT EXISTS idx_firmas_documentos_exp ON firmas_documentos (expediente_id, created_at DESC)`,
+      ]) {
+        await client.query(sql);
+      }
+    } catch (e: any) {
+      console.warn('⚠️  ficha del expediente encadenada:', e?.message || e);
+    }
+
     // ── Permisos en schema public (requerido en PostgreSQL 15+) ────
     for (const grant of [
       `GRANT USAGE ON SCHEMA public TO admin`,

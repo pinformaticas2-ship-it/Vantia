@@ -18,6 +18,8 @@ import emailRoutes          from './routes/email';
 import emailEngineWebhookRoute from './routes/emailEngineWebhook';
 import sharedTemplatesRoutes from './routes/sharedTemplates';
 import firmaImagenesRoutes, { servirFirmaImagen } from './routes/firmaImagenes';
+import { verFirmaPublica, pdfFirmaPublica, firmarPublico } from './controllers/firmasController';
+import { publicFormLimiter } from './middleware/rateLimits';
 import whatsappRoutes       from './routes/whatsapp';
 import tiktokRoutes         from './routes/tiktok';
 import instagramRoutes      from './routes/instagram';
@@ -281,6 +283,10 @@ app.use('/api/shared-templates',  sharedTemplatesRoutes);
 // Imágenes de las firmas de correo: subir (con sesión) y servir (público, lo pide el destinatario).
 app.use('/api/firma-imagenes',    firmaImagenesRoutes);
 app.get('/api/public/firma-imagen/:file', servirFirmaImagen);
+// Firma de documentos del expediente (público, con el enlace personal): 01/12/2026.
+app.get('/api/public/firma/:token', publicFormLimiter, verFirmaPublica);
+app.get('/api/public/firma/:token/pdf', publicFormLimiter, pdfFirmaPublica);
+app.post('/api/public/firma/:token', publicFormLimiter, express.json({ limit: '3mb' }), firmarPublico);
 app.use('/api/whatsapp',          whatsappRoutes);
 app.use('/api/tiktok',            tiktokRoutes);
 app.use('/api/instagram',         instagramRoutes);

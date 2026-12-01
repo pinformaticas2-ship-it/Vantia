@@ -51,6 +51,16 @@ export const DISPARADORES: Record<string, { etiqueta: string; descripcion: strin
     variables: [V('expediente.ref', 'Número de expediente'), V('expediente.descripcion', 'Asunto'), V('expediente.tipo', 'Tipo'), ...CLIENTE, ...COMUNES],
     ejemplo: { expediente: { id: null, ref: '2026/0042', descripcion: 'Reclamación de cantidad', tipo: 'judicial' }, cliente: { nombre: 'María López', email: 'maria@example.com' } },
   },
+  'expediente.etapa': {
+    etiqueta: 'Un expediente cambia de etapa', descripcion: 'Al elegir otra etapa en la ficha del expediente (usa una condición para elegir la etapa).', muestra: 'expediente',
+    variables: [V('expediente.ref', 'Número de expediente'), V('expediente.descripcion', 'Asunto'), V('expediente.tipo', 'Tipo'), V('expediente.etapa', 'Etapa nueva'), V('expediente.etapa_anterior', 'Etapa anterior'), ...CLIENTE, ...COMUNES],
+    ejemplo: { expediente: { id: null, ref: '2026/0042', descripcion: 'Reclamación de cantidad', tipo: 'judicial', etapa: 'Juicio', etapa_anterior: 'Audiencia previa' }, cliente: { nombre: 'María López', email: 'maria@example.com' } },
+  },
+  'notificacion.recibida': {
+    etiqueta: 'Se registra una notificación judicial', descripcion: 'Al apuntar una notificación en la ficha del expediente (a mano, leída con IA o desde un correo).', muestra: 'expediente',
+    variables: [V('notificacion.tipo', 'Qué se notifica'), V('notificacion.titulo', 'Título'), V('notificacion.fecha', 'Fecha de notificación'), V('notificacion.vence', 'Vencimiento del plazo'), V('expediente.ref', 'Número de expediente'), V('expediente.descripcion', 'Asunto'), ...CLIENTE, ...COMUNES],
+    ejemplo: { notificacion: { tipo: 'Sentencia', titulo: 'Sentencia 1ª instancia', fecha: '01/12/2026', vence: '13/01/2027' }, expediente: { id: null, ref: '2026/0042', descripcion: 'Reclamación de cantidad' }, cliente: { nombre: 'María López', email: 'maria@example.com' } },
+  },
   'cita.creada': {
     etiqueta: 'Se añade una cita a la agenda', descripcion: 'Cualquier evento nuevo de la Agenda, también las reservas de la página pública.', muestra: 'cita',
     variables: [V('cita.titulo', 'Título'), V('cita.tipo', 'Tipo'), V('cita.fecha', 'Fecha'), V('cita.hora', 'Hora'), V('cita.lugar', 'Lugar'), V('cita.reserva', 'Reservada por el cliente («sí»)'), V('responsable.nombre', 'De quién es la cita'), ...CLIENTE, ...COMUNES],

@@ -3,6 +3,8 @@ import pool from '../config/database';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VALID_TIPOS = ['cargo', 'abono'] as const;
+// 01/12/2026: provisión de fondos (abono), gasto/suplido o honorarios (cargo), u otro.
+const VALID_CATEGORIAS = ['provision', 'gasto', 'honorario', 'otro'];
 
 function userName(req: any): string {
   const c = req.auth?.sessionClaims;
@@ -33,7 +35,10 @@ export const createApunte = async (req: any, res: Response) => {
   const { id } = req.params;
   if (!UUID_RE.test(id)) return res.status(400).json({ success: false, error: 'ID inválido.' });
 
-  const { concepto, tipo = 'cargo', importe, fecha, notas } = req.body;
+  const { concepto, importe, fecha, notas } = req.body;
+  const categoria = VALID_CATEGORIAS.includes(req.body?.categoria) ? req.body.categoria : 'otro';
+  // La provisión siempre entra (abono); gastos y honorarios siempre son cargo.
+  const tipo = categoria === 'provision' ? 'abono' : categoria === 'otro' ? (req.body?.tipo || 'cargo') : 'cargo';
   if (!concepto?.trim()) return res.status(400).json({ success: false, error: 'El concepto es obligatorio.' });
   if (!VALID_TIPOS.includes(tipo)) return res.status(400).json({ success: false, error: 'Tipo inválido.' });
   const importeNum = parseFloat(importe);
@@ -41,9 +46,9 @@ export const createApunte = async (req: any, res: Response) => {
 
   try {
     const result = await pool.query(
-      `INSERT INTO expediente_apuntes (expediente_id, concepto, tipo, importe, fecha, notas, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-      [id, concepto.trim(), tipo, importeNum, fecha || new Date().toISOString().slice(0, 10), notas?.trim() || null, userName(req)]
+      `INSERT INTO expediente_apuntes (expediente_id, concepto, tipo, importe, fecha, notas, created_by, categoria)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+      [id, concepto.trim(), tipo, importeNum, fecha || new Date().toISOString().slice(0, 10), notas?.trim() || null, userName(req), categoria]
     );
     return res.status(201).json({ success: true, data: result.rows[0] });
   } catch (e: any) {
@@ -72,7 +77,13 @@ export const updateApunte = async (req: any, res: Response) => {
     updates.push(`importe = $${vals.length + 1}`); vals.push(n);
   }
   if (fecha !== undefined) { updates.push(`fecha = $${vals.length + 1}`); vals.push(fecha); }
-  if (notas !== undefined) { updates.push(`notas = $${vals.length + 1}`); vals.push(notas?.trim() || null); }
+  if (notas !== undefined) { updates.push(`notas = ${vals.length + 1}`); vals.push(notas?.trim() || null); }
+  if (req.body?.categoria !== undefined) {
+    if (!VALID_CATEGORIAS.includes(req.body.categoria)) return res.status(400).json({ success: false, error: 'Categoría inválida.' });
+    updates.push(`categoria = $${vals.length + 1}`); vals.push(req.body.categoria);
+    if (req.body.categoria === 'provision') updates.push(`tipo = 'abono'`);
+    else if (req.body.categoria !== 'otro') updates.push(`tipo = 'cargo'`);
+  }
 
   if (!updates.length) return res.status(400).json({ success: false, error: 'Nada que actualizar.' });
 

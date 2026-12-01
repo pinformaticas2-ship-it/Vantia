@@ -9,6 +9,8 @@ import {
   getTasks,
   getMyTasks,
   createTask,
+  getExpedienteTasks,
+  createExpedienteTask,
   updateTask,
   patchTaskEstado,
   deleteTask,
@@ -72,6 +74,8 @@ router.patch('/etapas/reorder',     requireAuth, reorderEtapas);
 router.delete('/etapas/:id',        requireAuth, deleteEtapa);
 
 router.get('/me',                   requireAuth, getMyTasks);
+router.get('/expediente/:expedienteId',  requireAuth, getExpedienteTasks);
+router.post('/expediente/:expedienteId', requireAuth, createExpedienteTask);
 router.get('/indicators/expediente/:expedienteId', requireAuth, getExpedienteIndicators);
 router.get('/indicators/:clientId',               requireAuth, getIndicators);
 router.get('/client/:clientId',     requireAuth, getTasks);
