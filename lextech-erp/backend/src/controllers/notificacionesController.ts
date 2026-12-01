@@ -60,7 +60,7 @@ const fechaEs = (iso?: string | null) => (iso ? String(iso).slice(0, 10).split('
 export async function createNotificacion(req: Request, res: Response) {
   const { id } = req.params;
   const org = (req as any).organizacionId;
-  const { tipo, titulo, descripcion, fecha_recepcion, estado, plazo_dias, plazo_unidad, crear_tarea, responsable_id, accion, email_id } = req.body;
+  const { tipo, titulo, descripcion, fecha_recepcion, estado, plazo_dias, plazo_unidad, crear_tarea, responsable_id, accion, email_id, tarea_descripcion } = req.body;
   let { fecha_limite } = req.body;
   const userId = (req as any).auth?.userId || 'SYSTEM';
   if (!titulo || !fecha_recepcion) {
@@ -92,7 +92,9 @@ export async function createNotificacion(req: Request, res: Response) {
       try {
         tarea = await crearTarea(org, userId, {
           titulo: que.slice(0, 300),
-          descripcion: `${TIPOS_LEGIBLES[notif.tipo] || notif.tipo} notificada el ${fechaEs(fechaIso(notif.fecha_recepcion))}${notif.plazo_dias != null ? ` · ${notif.plazo_dias} días ${notif.plazo_unidad === 'naturales' ? 'naturales' : 'hábiles'}` : ''}.`,
+          // La ficha la manda ya en el idioma de quien la usa; si no, en español.
+          descripcion: typeof tarea_descripcion === 'string' && tarea_descripcion.trim() ? tarea_descripcion.trim().slice(0, 2000)
+            : `${TIPOS_LEGIBLES[notif.tipo] || notif.tipo} notificada el ${fechaEs(fechaIso(notif.fecha_recepcion))}${notif.plazo_dias != null ? ` · ${notif.plazo_dias} días ${notif.plazo_unidad === 'naturales' ? 'naturales' : 'hábiles'}` : ''}.`,
           plazo: vence, fecha_aviso: aviso, tipo: 'plazo_procesal', prioridad: 'alta',
           expediente_id: id, userId: responsable_id || null,
         });

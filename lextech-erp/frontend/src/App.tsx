@@ -37,6 +37,7 @@ import WhatsApp from './pages/WhatsApp';
 import AltaConEnlace from './pages/AltaConEnlace';
 import FormularioCliente from './pages/FormularioCliente';
 import AgendaBookingPublic from './pages/AgendaBookingPublic';
+import FirmarDocumento from './pages/FirmarDocumento';
 import Facturacion from './pages/Facturacion';
 import Configuracion from './pages/Configuracion';
 import Soporte from './pages/Soporte';
@@ -118,6 +119,8 @@ export default function App() {
           <Route path="/formulario-cliente/:token" element={<FormularioCliente />} />
           {/* Página pública de reservas (Agenda de citas) */}
           <Route path="/reservar/:token" element={<AgendaBookingPublic />} />
+          {/* Firma de un documento con el enlace personal (01/12/2026) */}
+          <Route path="/firmar/:token" element={<FirmarDocumento />} />
           {/* Aterrizaje del popup de OAuth de Dropbox -- no necesita layout ni sesión propia */}
           <Route path="/dropbox-oauth-callback" element={<DropboxOAuthCallback />} />
           {/* Términos y privacidad públicos (los exige TikTok para conectar cuentas) */}
@@ -139,6 +142,7 @@ export default function App() {
         <Routes>
           <Route path="/formulario-cliente/:token" element={<FormularioCliente />} />
           <Route path="/reservar/:token" element={<AgendaBookingPublic />} />
+          <Route path="/firmar/:token" element={<FirmarDocumento />} />
           <Route path="/dropbox-oauth-callback" element={<DropboxOAuthCallback />} />
           <Route path="/terminos" element={<Terminos />} />
           <Route path="/privacidad" element={<Privacidad />} />

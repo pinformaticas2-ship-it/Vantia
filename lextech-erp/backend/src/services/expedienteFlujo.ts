@@ -12,6 +12,7 @@
 import pool from '../config/database';
 import { crearTarea } from '../controllers/tasksController';
 import { emitirConCliente } from './motorAutomatizaciones';
+import { idiomasDe } from '../utils/idiomaAviso';
 
 const iso = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 
@@ -196,6 +197,7 @@ export async function aplicarPlantillas(organizacionId: string, expedienteId: st
   const cfg = await configPlazos(organizacionId);
   const hoy = new Date().toISOString().slice(0, 10);
   const creadas: any[] = [];
+  const ingles = (await idiomasDe([userId]).catch(() => new Map())).get(userId) === 'en';
   for (const p of plantillas) {
     // Bloqueo por (expediente, plantilla) para que dos cambios de etapa a la
     // vez no creen la misma tarea dos veces.
@@ -208,7 +210,7 @@ export async function aplicarPlantillas(organizacionId: string, expedienteId: st
       const plazo = p.dias == null ? null : calcularVencimiento(hoy, p.dias, p.habiles ? 'habiles' : 'naturales', cfg);
       const t = await crearTarea(organizacionId, userId, {
         titulo: p.titulo, tipo: p.tipo_tarea, prioridad: p.prioridad, plazo, expediente_id: expedienteId,
-        etapa: null, descripcion: etapa ? `Tarea de la etapa «${etapa}»` : null,
+        etapa: null, descripcion: etapa ? (ingles ? `Task for the «${etapa}» stage` : `Tarea de la etapa «${etapa}»`) : null,
       });
       await pool.query(`UPDATE client_tasks SET plantilla_id = $1 WHERE id = $2`, [p.id, t.id]);
       creadas.push(t);

@@ -18,6 +18,7 @@ import { ensureFileOnDisk, previewWordAsPdf, saveExpedienteAttachmentFromBuffer 
 import { enviarCorreoDelDespacho, escaparHtml, SinCuentaCorreo } from '../utils/correoDespacho';
 import { getClientIp } from '../utils/clientIp';
 import { logActivityForReq } from './activityController';
+import { idiomasDe } from '../utils/idiomaAviso';
 
 const org = (req: Request) => (req as any).organizacionId as string;
 const uid = (req: Request) => (req as any).auth?.userId || 'SYSTEM';
@@ -227,9 +228,16 @@ export async function firmarPublico(req: Request, res: Response) {
       [f.id, cuando, ip, agente, archivo.id]);
     await db.query('COMMIT');
     if (f.created_by && f.created_by !== 'SYSTEM') {
-      pool.query(
-        `INSERT INTO avisos_internos (organizacion_id, user_id, titulo, cuerpo, url) VALUES ($1,$2,$3,$4,$5)`,
-        [f.organizacion_id, f.created_by, `${f.firmante_nombre} ha firmado «${f.documento}»`, 'El documento firmado está en los adjuntos del expediente.', `/dashboard/expedientes/${f.expediente_id}?tab=documentos`]).catch(() => {});
+      // Aviso en la campana de quien lo envió, en su idioma.
+      idiomasDe([f.created_by]).then((m) => {
+        const en = m.get(f.created_by) === 'en';
+        return pool.query(
+          `INSERT INTO avisos_internos (organizacion_id, user_id, titulo, cuerpo, url) VALUES ($1,$2,$3,$4,$5)`,
+          [f.organizacion_id, f.created_by,
+            en ? `${f.firmante_nombre} has signed «${f.documento}»` : `${f.firmante_nombre} ha firmado «${f.documento}»`,
+            en ? 'The signed document is in the case attachments.' : 'El documento firmado está en los adjuntos del expediente.',
+            `/dashboard/expedientes/${f.expediente_id}?tab=documentos&sub=adjuntos`]);
+      }).catch(() => {});
     }
     res.json({ success: true, data: { firmadoAt: cuando } });
   } catch (e: any) {

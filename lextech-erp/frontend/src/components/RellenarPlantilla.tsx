@@ -56,7 +56,7 @@ const ORIGEN: Record<Campo['origen'], { label: string; cls: string }> = {
   defecto: { label: 'Por defecto', cls: 'bg-violet-50 text-violet-700 border-violet-200' },
 }
 
-export default function RellenarPlantilla({ path, nombre, expedienteId, clienteId, onVolver, onGenerado, generar: generarFuera, textoBoton = 'Generar documento' }: {
+export default function RellenarPlantilla({ path, nombre, expedienteId, clienteId, onVolver, onGenerado, generar: generarFuera, textoBoton = 'Generar documento', soloFaltanInicial = false }: {
   path: string;
   nombre: string;
   /** De qué se sacan los datos: un expediente o, desde la ficha del cliente, un cliente. */
@@ -67,13 +67,22 @@ export default function RellenarPlantilla({ path, nombre, expedienteId, clienteI
   /** Si se pasa, genera y guarda quien llama (p. ej. los documentos base del expediente). */
   generar?: (valores: Record<string, string>) => Promise<void>;
   textoBoton?: string;
+  /** Abrir mostrando solo los datos que faltan (al «Completar datos» de un documento). */
+  soloFaltanInicial?: boolean;
 }) {
   const { getToken } = useAuth();
   const [campos, setCampos] = useState<Campo[] | null>(null);
   const [valores, setValores] = useState<Record<string, string>>({});
   const [convertida, setConvertida] = useState(false);
   const [error, setError] = useState('');
-  const [soloFaltan, setSoloFaltan] = useState(false);
+  const [soloFaltan, setSoloFaltan] = useState(soloFaltanInicial);
+  // Los que faltaban al activar «Solo los que faltan»: así un campo no
+  // desaparece en cuanto se empieza a escribir en él.
+  const [faltaban, setFaltaban] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    if (!soloFaltan) { setFaltaban(null); return; }
+    if (campos && !faltaban) setFaltaban(new Set(campos.filter((c) => !(valores[c.clave] || '').trim()).map((c) => c.clave)));
+  }, [soloFaltan, campos]); // eslint-disable-line react-hooks/exhaustive-deps
   const [dejarMarcados, setDejarMarcados] = useState(true);
   const [generando, setGenerando] = useState(false);
   const [puedeAjustar, setPuedeAjustar] = useState(false);
@@ -126,12 +135,12 @@ export default function RellenarPlantilla({ path, nombre, expedienteId, clienteI
   const grupos = useMemo(() => {
     const out: { grupo: string; campos: Campo[] }[] = [];
     for (const c of campos || []) {
-      if (soloFaltan && (valores[c.clave] || '').trim()) continue;
+      if (soloFaltan && (faltaban ? !faltaban.has(c.clave) : (valores[c.clave] || '').trim())) continue;
       const g = out.find((x) => x.grupo === c.grupo) || (out.push({ grupo: c.grupo, campos: [] }), out[out.length - 1]);
       g.campos.push(c);
     }
     return out;
-  }, [campos, soloFaltan, valores]);
+  }, [campos, soloFaltan, valores, faltaban]);
 
   const generar = async () => {
     if (!campos) return;

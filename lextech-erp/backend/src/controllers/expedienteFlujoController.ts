@@ -167,10 +167,10 @@ export async function verEconomico(req: Request, res: Response) {
   try {
     const eco = await economicoDe(org(req), req.params.id);
     const { rows: pendientes } = await pool.query(
-      `SELECT 'actuacion' AS origen, id, titulo AS concepto, importe::float AS importe, horas::float AS horas, COALESCE(plazo, created_at::date) AS fecha
+      `SELECT 'actuacion' AS origen, id, titulo AS concepto, importe::float AS importe, horas::float AS horas, to_char(COALESCE(plazo, created_at::date), 'YYYY-MM-DD') AS fecha
          FROM client_tasks WHERE expediente_id = $1 AND organizacion_id = $2 AND tipo = 'actuacion' AND factura_id IS NULL AND COALESCE(importe,0) > 0
        UNION ALL
-       SELECT 'apunte', id, concepto, importe::float, NULL, fecha FROM expediente_apuntes
+       SELECT 'apunte', id, concepto, importe::float, NULL, to_char(fecha, 'YYYY-MM-DD') FROM expediente_apuntes
         WHERE expediente_id = $1 AND categoria = 'honorario' AND tipo = 'cargo' AND factura_id IS NULL AND importe > 0
        ORDER BY fecha`, [req.params.id, org(req)]);
     res.json({ success: true, data: { ...eco, pendientes } });
@@ -191,7 +191,7 @@ export async function verResumen(req: Request, res: Response) {
                 COUNT(*) FILTER (WHERE tipo = 'actuacion')::int AS actuaciones
            FROM client_tasks WHERE expediente_id = $1 AND organizacion_id = $2`, [id, o]),
       q(`SELECT COUNT(*) FILTER (WHERE estado = 'pendiente')::int AS pendientes, COUNT(*)::int AS total FROM exp_notificaciones WHERE expediente_id = $1`, [id]),
-      q(`SELECT id, titulo, COALESCE(plazo, created_at::date) AS fecha, created_by FROM client_tasks
+      q(`SELECT id, titulo, to_char(COALESCE(plazo, created_at::date), 'YYYY-MM-DD') AS fecha, created_by FROM client_tasks
           WHERE expediente_id = $1 AND organizacion_id = $2 AND tipo = 'actuacion' ORDER BY created_at DESC LIMIT 1`, [id, o]),
       q(`SELECT COUNT(*) FILTER (WHERE COALESCE(pendientes,0) > 0 OR estado = 'error')::int AS por_completar FROM expediente_docs_base WHERE expediente_id = $1 AND organizacion_id = $2`, [id, o]),
       q(`SELECT COUNT(*)::int AS n FROM client_files WHERE client_id = $1`, [id]),
@@ -203,7 +203,7 @@ export async function verResumen(req: Request, res: Response) {
            WHERE expediente_id = $1 AND organizacion_id = $2 AND estado <> 'completada' AND tipo <> 'actuacion' AND plazo IS NOT NULL
            ORDER BY plazo LIMIT 5)
          UNION ALL
-         (SELECT 'agenda', id, title, start_at::text, type, status FROM agenda_events
+         (SELECT 'agenda', id, title, to_char(start_at AT TIME ZONE 'Europe/Madrid', 'YYYY-MM-DD HH24:MI') AS fecha, type, status FROM agenda_events
            WHERE expediente_id = $1 AND organizacion_id = $2 AND task_id IS NULL AND start_at >= NOW() - INTERVAL '12 hours' AND COALESCE(status,'') <> 'cancelado'
            ORDER BY start_at LIMIT 5)`, [id, o]),
       economicoDe(o, id).catch(() => null),
@@ -236,8 +236,8 @@ export async function antesDeCerrar(req: Request, res: Response) {
   const o = org(req);
   try {
     const [tareas, notifs, docs, eco, firmas] = await Promise.all([
-      pool.query(`SELECT id, titulo, plazo, tipo FROM client_tasks WHERE expediente_id = $1 AND organizacion_id = $2 AND estado <> 'completada' AND tipo <> 'actuacion' ORDER BY plazo NULLS LAST LIMIT 20`, [id, o]),
-      pool.query(`SELECT id, titulo, fecha_limite FROM exp_notificaciones WHERE expediente_id = $1 AND estado = 'pendiente' ORDER BY fecha_limite NULLS LAST LIMIT 20`, [id]),
+      pool.query(`SELECT id, titulo, to_char(plazo, 'YYYY-MM-DD') AS plazo, tipo FROM client_tasks WHERE expediente_id = $1 AND organizacion_id = $2 AND estado <> 'completada' AND tipo <> 'actuacion' ORDER BY plazo NULLS LAST LIMIT 20`, [id, o]),
+      pool.query(`SELECT id, titulo, to_char(fecha_limite, 'YYYY-MM-DD') AS fecha_limite FROM exp_notificaciones WHERE expediente_id = $1 AND estado = 'pendiente' ORDER BY fecha_limite NULLS LAST LIMIT 20`, [id]),
       pool.query(`SELECT tipo, pendientes, estado FROM expediente_docs_base WHERE expediente_id = $1 AND organizacion_id = $2 AND (COALESCE(pendientes,0) > 0 OR estado = 'error')`, [id, o]).catch(() => ({ rows: [] as any[] })),
       economicoDe(o, id),
       pool.query(`SELECT documento, firmante_nombre FROM firmas_documentos WHERE expediente_id = $1 AND organizacion_id = $2 AND estado = 'pendiente' AND expires_at > NOW()`, [id, o]),
@@ -323,6 +323,7 @@ async function geminiJSON(prompt: string, inline?: { mime: string; data: Buffer 
 export function promptNotificacion(texto: string | null, exp: any) {
   return `Eres un abogado español experto en procedimiento. Lee esta resolución o notificación judicial y extrae los datos para registrarla en el expediente.
 Datos que ya tiene el expediente (no los inventes si el documento no los trae): juzgado «${exp.juzgado || ''}», autos «${exp.num_autos || ''}», NIG «${exp.nig || ''}», procedimiento «${exp.tipo_proc || ''}».
+Nuestro cliente (la parte a la que representa el despacho) es «${exp.cliente_nombre || 'desconocido'}»: «contrario» es la parte CONTRARIA a ese cliente, nunca el propio cliente; si no sabes cuál es nuestro cliente, deja contrario, procurador_contrario y abogado_contrario en null.
 
 Devuelve SOLO un JSON con esta forma:
 {
@@ -378,7 +379,7 @@ export async function leerNotificacion(req: Request, res: Response) {
   }
   const tmp = path.join(os.tmpdir(), `notif-${crypto.randomBytes(8).toString('hex')}${ext}`);
   try {
-    const { rows: [exp] } = await pool.query(`SELECT juzgado, num_autos, nig, tipo_proc FROM expedientes WHERE id = $1 AND organizacion_id = $2`, [req.params.id, org(req)]);
+    const { rows: [exp] } = await pool.query(`SELECT juzgado, num_autos, nig, tipo_proc, cliente_nombre FROM expedientes WHERE id = $1 AND organizacion_id = $2`, [req.params.id, org(req)]);
     fs.writeFileSync(tmp, file.buffer);
     let texto = '';
     try { texto = (await extractTextFromFile({ name: file.originalname, fullPath: tmp, ext, size: file.size })) || ''; } catch { texto = ''; }

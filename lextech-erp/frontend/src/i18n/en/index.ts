@@ -20,3 +20,4 @@ import './datosIniciales';
 import './variablesDocumentos';
 import './plantillasEditor';
 import './formulasVariables';
+import './expedienteFicha';

@@ -162,6 +162,7 @@ export default function DocumentosBaseExpediente({ expedienteId, bloqueado = fal
               expedienteId={expedienteId}
               onVolver={() => setCompletar(null)}
               textoBoton="Guardar y generar"
+              soloFaltanInicial={Boolean(completar.pendientes)}
               generar={async (valores) => { const d = completar; setCompletar(null); await rehacer(d, valores); }}
             />
           </div>

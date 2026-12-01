@@ -725,7 +725,7 @@ export const createExpediente = async (req: any, res: Response) => {
 // decir en el historial QUÉ cambió en vez de un genérico "actualizado".
 const EXPEDIENTE_EDITABLE_FIELD_LABELS: Record<string, string> = {
   ref_propia: 'Ref. propia', ref_expediente: 'Ref. expediente', descripcion: 'Descripción', tipo: 'Tipo',
-  cliente_id: 'Cliente', contrario: 'Parte contraria', procurador: 'Procurador', procurador_contrario: 'Procurador contrario',
+  cliente_id: 'Cliente', contrario: 'Parte contraria', contrario_nif: 'NIF de la parte contraria', procurador: 'Procurador', procurador_contrario: 'Procurador contrario',
   abogado_propio: 'Abogado propio', abogado_contrario: 'Abogado contrario', juzgado: 'Juzgado', tipo_proc: 'Tipo de procedimiento',
   num_autos: 'Núm. autos', nig: 'NIG', estado: 'Estado', observaciones: 'Observaciones', fecha_inicio: 'Fecha de inicio',
   fecha_cierre: 'Fecha de cierre', importe: 'Importe', tipos_asunto: 'Tipo de asunto', cuantia_principal: 'Cuantía principal',
@@ -786,7 +786,7 @@ export const updateExpediente = async (req: any, res: Response) => {
       intereses = pick('intereses'), costas = pick('costas'), cuantia_total = pick('cuantia_total'),
       indeterminado = pick('indeterminado'), etapa = pick('etapa'),
       persona_contacto = pick('persona_contacto'), contacto = pick('contacto'),
-      centro = pick('centro'), color = pick('color');
+      centro = pick('centro'), color = pick('color'), contrario_nif = pick('contrario_nif');
 
     let nombre = cliente_nombre || null;
     let resolvedClienteId = cliente_id || null;
@@ -816,6 +816,7 @@ export const updateExpediente = async (req: any, res: Response) => {
          cuantia_total=$22, indeterminado=$23, etapa=$24,
          persona_contacto=$25, contacto=$26, centro=$27, color=$28,
          procurador_contrario=$29, abogado_propio=$30, abogado_contrario=$31,
+         contrario_nif=$34,
          updated_at=NOW()
        WHERE id=$32 AND organizacion_id=$33 RETURNING *`,
       [
@@ -845,6 +846,7 @@ export const updateExpediente = async (req: any, res: Response) => {
         nullableText(abogado_contrario),
         req.params.id,
         req.organizacionId,
+        nullableText(contrario_nif)?.toUpperCase().replace(/[^0-9A-Z]/g, '') || null,
       ]
     );
     if (!r.rows.length) return res.status(404).json({ error: 'Expediente no encontrado' });

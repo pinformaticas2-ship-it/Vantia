@@ -426,6 +426,9 @@ const buildPayloadForApi = (type: BillingFormType, payload: any) => {
       descuentoPct: payload.descuentoPct,
       ivaPct: payload.ivaPct,
       irpfPct: payload.irpfPct,
+      // «Facturar lo pendiente» del expediente: actuaciones y honorarios que
+      // quedan marcados con esta factura (01/12/2026).
+      ...(payload.vincular ? { vincular: payload.vincular } : {}),
     };
   }
 
@@ -1145,7 +1148,7 @@ function FacturaWorkspacePage({
     descuentoPct: String(initialValues?.descuentoPct ?? 0),
     ivaPct: String(initialValues?.ivaPct ?? 21),
     irpfPct: String(initialValues?.irpfPct ?? 0),
-    notas: initialValues?.notas ?? "INGRESAR EN EL SIGUIENTE NÚMERO DE CUENTA:    ES53 0081 1428 2100 0115 3516\nINDICAR EN EL CONCEPTO NUESTRA REFERENCIA:",
+    notas: initialValues?.notas ?? ((initialValues?.notasExtra ? `${initialValues.notasExtra}\n\n` : "") + "INGRESAR EN EL SIGUIENTE NÚMERO DE CUENTA:    ES53 0081 1428 2100 0115 3516\nINDICAR EN EL CONCEPTO NUESTRA REFERENCIA:"),
   });
 
   const setField = (field: string, value: any) => setForm((current) => ({ ...current, [field]: value }));
@@ -1227,6 +1230,7 @@ function FacturaWorkspacePage({
       descuentoPct: Number(form.descuentoPct || 0),
       ivaPct: Number(form.ivaPct || 21),
       irpfPct: Number(form.irpfPct || 0),
+      ...(initialValues?.vincular && !initialValues?.id ? { vincular: initialValues.vincular } : {}),
     });
   };
 
@@ -2085,10 +2089,14 @@ function FacturacionContent() {
     closeEditor();
   };
 
+  // Factura ya rellena desde el expediente («Facturar lo pendiente»): llega
+  // en el estado de la navegación y, al guardarla, se vuelve al expediente.
+  const prefillFactura = isFacturaCreatePage ? (location.state as any)?.prefill || null : null;
   const saveFacturaWorkspace = useCallback(async (payload: any) => {
     await saveBillingRecord("factura", payload, facturaRouteRecord);
-    navigate("/dashboard/facturacion");
-  }, [facturaRouteRecord, navigate, saveBillingRecord]);
+    const volver = typeof prefillFactura?.volverA === "string" && prefillFactura.volverA.startsWith("/dashboard/") ? prefillFactura.volverA : null;
+    navigate(volver || "/dashboard/facturacion");
+  }, [facturaRouteRecord, navigate, saveBillingRecord, prefillFactura]);
 
   const removeRecord = async (type: BillingFormType, id: string) => {
     setErrorMsg(null);
@@ -2409,7 +2417,7 @@ function FacturacionContent() {
               </div>
             ) : (
               <FacturaWorkspacePage
-                initialValues={facturaRouteRecord ?? undefined}
+                initialValues={facturaRouteRecord ?? prefillFactura ?? undefined}
                 clients={clientes}
                 expedientes={expedientes}
                 saving={saving}

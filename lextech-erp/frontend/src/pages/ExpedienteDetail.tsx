@@ -57,6 +57,8 @@ import {
   Video,
   Mic,
   Calculator,
+  LayoutDashboard,
+  CalendarClock,
 } from "lucide-react";
 import { safeJson, resolveApiUrl } from "../lib/api";
 import { ProfesionalInput, useProfesionalesOptions } from "../components/ProfesionalInput";
@@ -83,6 +85,15 @@ import RellenarPlantilla from "../components/RellenarPlantilla";
 import VistaPreviaPlantilla from "../components/VistaPreviaPlantilla";
 import DocumentosBaseExpediente from "../components/DocumentosBaseExpediente";
 import DatosDocumentosExpediente from "../components/DatosDocumentosExpediente";
+import ResumenExpediente, { type Resumen } from "../components/expediente/ResumenExpediente";
+import NotificacionesExpediente from "../components/expediente/NotificacionesExpediente";
+import EconomicoResumen from "../components/expediente/EconomicoResumen";
+import CerrarExpedienteModal from "../components/expediente/CerrarExpedienteModal";
+import FirmasExpediente from "../components/expediente/FirmasExpediente";
+import DatosExpediente from "../components/expediente/DatosExpediente";
+import { PlazosYAgenda, Comunicaciones } from "../components/expediente/Cronologias";
+import { ConflictoAviso, ClienteRapido } from "../components/expediente/PartesExtras";
+import { apiFetch } from "../lib/api";
 import { t, t as tr, tn } from '../lib/i18n';
 
 // ── Google Meet (vía Google Calendar) para el evento rápido del expediente ──
@@ -238,25 +249,50 @@ const Indicador = ({
   </div>
 );
 
-type DetailTabKey = "perfil" | TabKey | "relacionados" | "actuacion" | "economico" | "agenda" | "cronologia" | "correo" | "conversaciones" | "datos_documentos";
+// Ficha reorganizada (01/12/2026): de 15 apartados a 9 principales + 2.
+// Las claves antiguas (?tab=correo, ?tab=tareas…) siguen funcionando: llevan
+// al apartado nuevo y a su pestaña interna.
+type DetailTabKey = "resumen" | "perfil" | "partes" | "documentos" | "plazos" | "actuacion" | "notificaciones" | "comunicaciones" | "economico" | "relacionados" | "historial";
 
 const DETAIL_TABS: { key: DetailTabKey; label: string; icon: any }[] = [
-  { key: "perfil",          label: "Datos",                  icon: User },
-  { key: "clientes",        label: "Propio",                 icon: Users },
-  { key: "contrarios",      label: "Contrarios",             icon: Users },
-  { key: "adjuntos",        label: "Adjuntos",               icon: Paperclip },
-  { key: "datos_documentos", label: "Datos para documentos", icon: FileText },
-  { key: "agenda",          label: "Agenda",                 icon: Calendar },
-  { key: "actuacion",       label: "Actuaciones",            icon: ClipboardList },
-  { key: "tareas",          label: "Tareas / Plazos",        icon: AlertTriangle },
-  { key: "economico",       label: "Económico",              icon: Banknote },
-  { key: "notas",           label: "Notas",                  icon: StickyNote },
-  { key: "correo",          label: "Correo",                 icon: Mail },
-  { key: "conversaciones",  label: "Conversaciones",         icon: MessageSquare },
-  { key: "historial",       label: "Historial expediente",   icon: Activity },
-  { key: "cronologia",      label: "Cronología",             icon: Clock },
-  { key: "relacionados",    label: "Exp. relacionados",      icon: Link2 },
+  { key: "resumen",        label: "Resumen",             icon: LayoutDashboard },
+  { key: "perfil",         label: "Datos",               icon: FolderOpen },
+  { key: "partes",         label: "Partes",              icon: Users },
+  { key: "documentos",     label: "Documentos",          icon: FileText },
+  { key: "plazos",         label: "Plazos y agenda",     icon: CalendarClock },
+  { key: "actuacion",      label: "Actuaciones",         icon: ClipboardList },
+  { key: "notificaciones", label: "Notificaciones@@expediente", icon: Gavel },
+  { key: "comunicaciones", label: "Comunicaciones",      icon: MessageSquare },
+  { key: "economico",      label: "Económico",           icon: Banknote },
+  { key: "relacionados",   label: "Exp. relacionados",   icon: Link2 },
+  { key: "historial",      label: "Registro de cambios", icon: Activity },
 ];
+const TAB_ANTIGUA: Record<string, [DetailTabKey, string?]> = {
+  clientes: ["partes"], contrarios: ["partes"], juzgados: ["perfil"],
+  adjuntos: ["documentos", "adjuntos"], datos_documentos: ["documentos", "datos"],
+  agenda: ["plazos", "agenda"], tareas: ["plazos", "tareas"],
+  notas: ["comunicaciones", "notas"], correo: ["comunicaciones", "correo"], conversaciones: ["comunicaciones", "conversaciones"],
+  cronologia: ["notificaciones"],
+};
+const SUBTABS: Record<string, { key: string; label: string }[]> = {
+  documentos: [{ key: "generados", label: "Del expediente y firmas" }, { key: "adjuntos", label: "Adjuntos" }, { key: "datos", label: "Datos para documentos" }],
+  plazos: [{ key: "todo", label: "Todo" }, { key: "tareas", label: "Tareas y plazos" }, { key: "agenda", label: "Agenda" }],
+  comunicaciones: [{ key: "todo", label: "Todo" }, { key: "correo", label: "Correo" }, { key: "conversaciones", label: "Conversaciones" }, { key: "notas", label: "Notas" }],
+};
+
+function SubPestanas({ tab, actual, onChange }: { tab: string; actual: string; onChange: (s: string) => void }) {
+  const subs = SUBTABS[tab] || [];
+  return (
+    <div className="mb-4 flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1 modules-scrollbar" role="tablist">
+      {subs.map((s) => (
+        <button key={s.key} type="button" role="tab" aria-selected={actual === s.key} onClick={() => onChange(s.key)}
+          className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${actual === s.key ? "bg-red-600 text-white" : "text-slate-600 hover:bg-slate-50"}`}>
+          {t(s.label)}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 const NOTIF_TIPOS = [
   { value: "cedula_emplazamiento",    label: "Cédula de emplazamiento" },
@@ -305,351 +341,6 @@ const NOTIF_ESTADO_BADGE: Record<string, string> = {
   respondida:  "bg-emerald-100 text-emerald-700",
   archivada:   "bg-slate-100 text-slate-500",
 };
-
-const EMPTY_NOTIF = {
-  tipo: "notificacion",
-  titulo: "",
-  descripcion: "",
-  fecha_recepcion: new Date().toISOString().slice(0, 10),
-  fecha_limite: "",
-  estado: "pendiente",
-};
-
-function CronologiaTab({
-  expedienteId,
-  expediente,
-  notificaciones,
-  loading,
-  getToken,
-  onRefresh,
-  locked = false,
-}: {
-  expedienteId: string;
-  expediente: any;
-  notificaciones: any[] | null;
-  loading: boolean;
-  getToken: any;
-  onRefresh: () => void;
-  locked?: boolean;
-}) {
-  const [showForm, setShowForm] = React.useState(false);
-  const [form, setForm] = React.useState({ ...EMPTY_NOTIF });
-  const [saving, setSaving] = React.useState(false);
-  const [editId, setEditId] = React.useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = React.useState<string | null>(null);
-  const [filterEstado, setFilterEstado] = React.useState<string>("todas");
-  const [removedNotifIds, setRemovedNotifIds] = React.useState<string[]>([]);
-
-  const { pending: pendingNotifDelete, startDelete: startNotifDelete, undo: undoNotifDelete, dismiss: dismissNotifDelete } = useUndoDelete<any>({
-    onDelete: async (id: string) => {
-      const token = await getToken({ skipCache: true });
-      await fetch(`/api/expedientes/${expedienteId}/notificaciones/${id}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      onRefresh();
-    },
-  });
-
-  const tipoLabel = (tipo: string) =>
-    NOTIF_TIPOS.find((t) => t.value === tipo)?.label || tipo;
-
-  const filtered = (notificaciones || []).filter(
-    (n: any) => (filterEstado === "todas" || n.estado === filterEstado) && !removedNotifIds.includes(n.id)
-  );
-
-  async function handleSave() {
-    if (!form.titulo || !form.fecha_recepcion) return;
-    setSaving(true);
-    try {
-      const token = await getToken({ skipCache: true });
-      const url = editId
-        ? `/api/expedientes/${expedienteId}/notificaciones/${editId}`
-        : `/api/expedientes/${expedienteId}/notificaciones`;
-      const method = editId ? "PUT" : "POST";
-      const res = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          ...form,
-          fecha_limite: form.fecha_limite || null,
-        }),
-      });
-      if (res.ok) {
-        setShowForm(false);
-        setEditId(null);
-        setForm({ ...EMPTY_NOTIF });
-        onRefresh();
-      }
-    } catch { /* */ } finally { setSaving(false); }
-  }
-
-  function handleDelete(nid: string) {
-    const item = (notificaciones || []).find((n: any) => n.id === nid);
-    if (!item) return;
-    setConfirmDelete(null);
-    setRemovedNotifIds(prev => [...prev, nid]);
-    startNotifDelete(nid, item);
-  }
-
-  function handleUndoNotif() {
-    const item = undoNotifDelete();
-    if (item) setRemovedNotifIds(prev => prev.filter(id => id !== item.id));
-  }
-
-  function startEdit(n: any) {
-    setForm({
-      tipo: n.tipo,
-      titulo: n.titulo,
-      descripcion: n.descripcion || "",
-      fecha_recepcion: n.fecha_recepcion?.slice(0, 10) || "",
-      fecha_limite: n.fecha_limite?.slice(0, 10) || "",
-      estado: n.estado,
-    });
-    setEditId(n.id);
-    setShowForm(true);
-  }
-
-  return (
-    <div className="space-y-4">
-      {locked && (
-        <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-800">
-          <AlertTriangle size={13} className="shrink-0" />{" "}{t("Expediente cerrado — no se pueden añadir ni modificar notificaciones.")}</div>
-      )}
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-sm font-bold text-slate-800">{t("Línea de tiempo")}</h3>
-          <p className="text-xs text-slate-400">{t("Cronología de notificaciones judiciales")}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          {/* Filtro estado */}
-          <select
-            value={filterEstado}
-            onChange={(e) => setFilterEstado(e.target.value)}
-            className="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-600 bg-white focus:outline-none focus:ring-1 focus:ring-red-400"
-          >
-            <option value="todas">{t("Todas")}</option>
-            <option value="pendiente">{t("Pendientes")}</option>
-            <option value="respondida">{t("Respondidas")}</option>
-            <option value="archivada">{t("Archivadas")}</option>
-          </select>
-          {!locked && (
-            <button
-              onClick={() => { setShowForm(true); setEditId(null); setForm({ ...EMPTY_NOTIF }); }}
-              className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-700 transition-colors"
-            >
-              <Plus size={12} />{" "}{t("Nueva")}</button>
-          )}
-        </div>
-      </div>
-
-      {/* Formulario nueva / editar */}
-      {showForm && (
-        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 space-y-4">
-          <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-            {editId ? t("Editar notificación") : t("Nueva notificación")}
-          </h4>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("Tipo *")}</label>
-              <select
-                value={form.tipo}
-                onChange={(e) => setForm((f) => ({ ...f, tipo: e.target.value }))}
-                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-1 focus:ring-red-400"
-              >
-                {NOTIF_TIPOS.map((t) => (
-                  <option key={t.value} value={t.value}>{t.label}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("Estado")}</label>
-              <select
-                value={form.estado}
-                onChange={(e) => setForm((f) => ({ ...f, estado: e.target.value }))}
-                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-1 focus:ring-red-400"
-              >
-                <option value="pendiente">{t("Pendiente")}</option>
-                <option value="respondida">{t("Respondida")}</option>
-                <option value="archivada">{t("Archivada")}</option>
-              </select>
-            </div>
-            <div className="col-span-2">
-              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("Título *")}</label>
-              <input
-                value={form.titulo}
-                onChange={(e) => setForm((f) => ({ ...f, titulo: e.target.value }))}
-                placeholder={t("Ej. Cédula de emplazamiento — Juicio Ordinario 673/25")}
-                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-1 focus:ring-red-400"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("Fecha recepción *")}</label>
-              <input
-                type="date"
-                value={form.fecha_recepcion}
-                onChange={(e) => setForm((f) => ({ ...f, fecha_recepcion: e.target.value }))}
-                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-1 focus:ring-red-400"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("Fecha límite respuesta")}</label>
-              <input
-                type="date"
-                value={form.fecha_limite}
-                onChange={(e) => setForm((f) => ({ ...f, fecha_limite: e.target.value }))}
-                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-1 focus:ring-red-400"
-              />
-            </div>
-            <div className="col-span-2">
-              <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("Descripción / observaciones")}</label>
-              <textarea
-                value={form.descripcion}
-                onChange={(e) => setForm((f) => ({ ...f, descripcion: e.target.value }))}
-                rows={2}
-                placeholder={t("Detalles adicionales de la notificación...")}
-                className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-1 focus:ring-red-400 resize-none"
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-2">
-            <button
-              onClick={() => { setShowForm(false); setEditId(null); }}
-              className="px-4 py-2 text-xs font-bold text-slate-500 hover:text-slate-700 transition-colors"
-            >{t("Cancelar")}</button>
-            <button
-              onClick={handleSave}
-              disabled={saving || !form.titulo || !form.fecha_recepcion}
-              className="flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50 transition-colors"
-            >
-              {saving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
-              {editId ? t("Guardar cambios") : t("Añadir")}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Timeline */}
-      {loading ? (
-        <div className="flex items-center justify-center py-14">
-          <Spinner size="sm" muted />
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 gap-3 text-slate-300">
-          <Clock size={32} className="opacity-20" />
-          <p className="text-sm font-medium">{t("Sin notificaciones registradas")}</p>
-          {!locked && (
-            <button
-              onClick={() => { setShowForm(true); setEditId(null); setForm({ ...EMPTY_NOTIF }); }}
-              className="mt-1 text-xs font-bold text-red-500 hover:underline"
-            >{t("Añadir primera notificación")}</button>
-          )}
-        </div>
-      ) : (
-        <div className="relative">
-          {/* Línea vertical */}
-          <div className="absolute left-[19px] top-3 bottom-3 w-px bg-slate-200" />
-
-          <div className="space-y-0">
-            {filtered.map((n: any, idx: number) => {
-              const dotColor = NOTIF_DOT_COLORS[n.tipo] || "bg-slate-300";
-              const badgeColor = NOTIF_TIPO_COLORS[n.tipo] || "bg-slate-100 text-slate-600 border-slate-200";
-              const today = new Date();
-              const limite = n.fecha_limite ? new Date(n.fecha_limite) : null;
-              const isOverdue = limite && limite < today && n.estado === "pendiente";
-              return (
-                <div key={n.id} className="relative flex gap-4 pb-6 last:pb-0">
-                  {/* Dot */}
-                  <div className="relative z-10 flex-shrink-0 mt-1">
-                    <div className={`w-[10px] h-[10px] rounded-full border-2 border-white shadow-sm ${dotColor} mt-1`} />
-                  </div>
-
-                  {/* Card */}
-                  <div className={`flex-1 rounded-xl border bg-white px-5 py-4 transition-shadow hover:shadow-sm ${isOverdue ? "border-red-200" : "border-slate-200"}`}>
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex-1 min-w-0">
-                        {/* Tipo badge + título */}
-                        <div className="flex flex-wrap items-center gap-2 mb-1">
-                          <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${badgeColor}`}>
-                            {tipoLabel(n.tipo)}
-                          </span>
-                          <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${NOTIF_ESTADO_BADGE[n.estado] || "bg-slate-100 text-slate-500"}`}>
-                            {n.estado}
-                          </span>
-                        </div>
-                        <p className="text-sm font-bold text-slate-800 leading-snug">{n.titulo}</p>
-                        {/* Expediente context line */}
-                        {expediente && (
-                          <p className="text-xs text-slate-400 mt-0.5">
-                            {[expediente.tipo_proc, expediente.num_autos, expediente.juzgado]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </p>
-                        )}
-                        {n.descripcion && (
-                          <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">{n.descripcion}</p>
-                        )}
-                        {/* Fecha límite */}
-                        {n.fecha_limite && (
-                          <div className={`inline-flex items-center gap-1.5 mt-2 rounded-full border px-2.5 py-1 text-xs font-bold ${isOverdue ? "bg-red-50 border-red-200 text-red-600" : "bg-amber-50 border-amber-200 text-amber-700"}`}>
-                            <Calendar size={11} />
-                            {new Date(n.fecha_limite).toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric" })}
-                            <span className="font-normal opacity-70">{t("(Fecha límite de respuesta)")}</span>
-                            {isOverdue && <span className="ml-1 font-bold text-red-600">{t("— VENCIDA")}</span>}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Fecha recepción + acciones */}
-                      <div className="flex flex-col items-end gap-2 flex-shrink-0">
-                        <span className="text-xs font-semibold text-slate-400 whitespace-nowrap">
-                          {new Date(n.fecha_recepcion).toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit", year: "numeric" })}
-                        </span>
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => startEdit(n)}
-                            className="p-1 rounded text-slate-300 hover:text-slate-600 transition-colors"
-                            title={t("Editar")}
-                          >
-                            <Edit3 size={12} />
-                          </button>
-                          {confirmDelete === n.id ? (
-                            <div className="flex items-center gap-1">
-                              <button onClick={() => handleDelete(n.id)} className="p-1 rounded text-red-500 hover:text-red-700"><Check size={12} /></button>
-                              <button onClick={() => setConfirmDelete(null)} className="p-1 rounded text-slate-400 hover:text-slate-600"><X size={12} /></button>
-                            </div>
-                          ) : (
-                            <button
-                              onClick={() => setConfirmDelete(n.id)}
-                              className="peligro p-1 rounded text-slate-300 hover:text-red-500 transition-colors"
-                              title={t("Eliminar")}
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {pendingNotifDelete && (
-        <UndoToast
-          message="Notificación eliminada"
-          startedAt={pendingNotifDelete.startedAt}
-          onUndo={handleUndoNotif}
-          onDismiss={dismissNotifDelete}
-        />
-      )}
-    </div>
-  );
-}
 
 function EmptyTab({ icon: Icon, label }: { icon: any; label: string }) {
   return (
@@ -1047,14 +738,14 @@ interface TareaForm {
   titulo: string; descripcion: string; plazo: string; fecha_aviso: string;
   estado: string; prioridad: string; expediente: string;
   tipo: string; juzgado: string; num_proc: string;
-  importe: string; notas: string; etapa: string; expediente_id?: string;
+  importe: string; notas: string; etapa: string; expediente_id?: string; horas?: string;
 }
 
 const TAREA_EMPTY: TareaForm = {
   titulo: "", descripcion: "", plazo: "", fecha_aviso: "",
   estado: "pendiente", prioridad: "media", expediente: "",
   tipo: "otro", juzgado: "", num_proc: "",
-  importe: "", notas: "", etapa: "", expediente_id: "",
+  importe: "", notas: "", etapa: "", expediente_id: "", horas: "",
 };
 
 const TIPO_CONFIG: Record<string, { label: string; color: string }> = {
@@ -1154,7 +845,7 @@ function TabTareas({
 
   const autoOpenedRef = useRef(false);
   useEffect(() => {
-    if (!initialCreate || autoOpenedRef.current || !clienteId) return;
+    if (!initialCreate || autoOpenedRef.current) return;
     autoOpenedRef.current = true;
     setShowForm(true);
     setForm({
@@ -1180,10 +871,10 @@ function TabTareas({
     setFetchError(null);
     try {
       const token = await getToken({ skipCache: true });
-      const res = await fetch(`/api/tasks/me`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch(`/api/tasks/expediente/${expedienteId}`, { headers: { Authorization: `Bearer ${token}` } });
       const data = await safeJson(res);
       if (res.ok) {
-        setTareas((data.data || []).filter((t: any) => t.expediente_id === expedienteId));
+        setTareas((data.data || []).filter((t: any) => t.tipo !== "actuacion"));
       } else {
         setFetchError(data.error || t("Error al cargar tareas"));
       }
@@ -1197,11 +888,11 @@ function TabTareas({
   useEffect(() => { fetchTareas(); }, [fetchTareas]);
 
   const handleCreate = async () => {
-    if (!form.titulo.trim() || !clienteId) return;
+    if (!form.titulo.trim()) return;
     setSaving(true);
     try {
       const token = await getToken({ skipCache: true });
-      const res = await fetch(`/api/tasks/client/${clienteId}`, {
+      const res = await fetch(`/api/tasks/expediente/${expedienteId}`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ ...form, expediente_id: expedienteId, expediente: expedienteRef || "" }),
@@ -1420,16 +1111,12 @@ function TabTareas({
           {!locked && (
             <button
               onClick={() => { setShowForm((v) => !v); setForm({ ...TAREA_EMPTY, expediente: expedienteRef || "", expediente_id: expedienteId, juzgado: juzgado || "", num_proc: numProc || "" }); }}
-              disabled={!clienteId}
               className="flex items-center gap-2 px-4 py-2 text-sm font-bold text-white bg-red-700 hover:bg-red-800 rounded-xl shadow-sm active:scale-95 transition-all disabled:opacity-50"
             >
               <Plus size={15} />{" "}{t("Nueva tarea")}</button>
           )}
         </div>
 
-        {!clienteId && !locked && (
-          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{t("Para crear tareas desde el expediente, primero debe haber un cliente vinculado.")}</div>
-        )}
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative flex-1 min-w-[160px]">
@@ -1554,7 +1241,7 @@ function TabTareas({
           </div>
           <div className="flex gap-2 justify-end pt-1">
             <button type="button" onClick={() => setShowForm(false)} className="px-4 py-1.5 text-sm font-semibold text-slate-500 hover:text-slate-700 transition-colors">{t("Cancelar")}</button>
-            <button type="button" onClick={handleCreate} disabled={saving || !form.titulo.trim() || !clienteId} className="flex items-center gap-2 px-5 py-1.5 text-sm font-bold text-white bg-red-700 hover:bg-red-800 disabled:opacity-50 rounded-lg active:scale-95 transition-all">
+            <button type="button" onClick={handleCreate} disabled={saving || !form.titulo.trim()} className="flex items-center gap-2 px-5 py-1.5 text-sm font-bold text-white bg-red-700 hover:bg-red-800 disabled:opacity-50 rounded-lg active:scale-95 transition-all">
               {saving ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}{" "}{t("Guardar tarea")}</button>
           </div>
         </div>
@@ -2976,7 +2663,7 @@ function ActuacionModal({
             <button
               type="button"
               onClick={onSave}
-              disabled={saving || !clienteId || !form.titulo.trim()}
+              disabled={saving || !form.titulo.trim()}
               className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-red-700 hover:bg-red-800 disabled:opacity-50 rounded-xl shadow-sm"
             >
               {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
@@ -3088,9 +2775,16 @@ function ActuacionModal({
                 </div>
               </div>
 
-              <div>
-                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{t("Importe vinculado")}</label>
-                <input type="number" step="0.01" min="0" value={form.importe} onChange={(e) => setForm((prev) => ({ ...prev, importe: e.target.value }))} className="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-red-400" />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider" htmlFor="act-importe">{t("Importe (€)")}</label>
+                  <input id="act-importe" type="number" step="0.01" min="0" value={form.importe} onChange={(e) => setForm((prev) => ({ ...prev, importe: e.target.value }))} className="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-red-400" />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider" htmlFor="act-horas">{t("Horas")}</label>
+                  <input id="act-horas" type="number" step="0.25" min="0" value={form.horas || ""} onChange={(e) => setForm((prev) => ({ ...prev, horas: e.target.value }))} className="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-red-400" />
+                </div>
+                <p className="col-span-2 text-[11px] text-slate-500">{t("Lo que tenga importe se suma al trabajo hecho en «Económico» y se puede facturar desde allí.")}</p>
               </div>
 
               <div>
@@ -3155,6 +2849,7 @@ function TabActuacion({
     juzgado: item?.juzgado || juzgado || "",
     num_proc: item?.num_proc || numProc || "",
     importe: item?.importe != null ? String(item.importe) : "",
+    horas: item?.horas != null ? String(item.horas) : "",
     notas: item?.notas || "",
     etapa: item?.etapa || "",
   }), [expedienteId, expedienteRef, juzgado, numProc]);
@@ -3179,7 +2874,7 @@ function TabActuacion({
 
   const autoOpenedRef = useRef(false);
   useEffect(() => {
-    if (!initialCreate || autoOpenedRef.current || !clienteId) return;
+    if (!initialCreate || autoOpenedRef.current) return;
     autoOpenedRef.current = true;
     setSelectedId(null);
     setForm(mapActuacionToForm());
@@ -3191,12 +2886,12 @@ function TabActuacion({
       setLoading(true);
       setError(null);
       const token = await getToken({ skipCache: true });
-      const res = await fetch(`/api/tasks/me`, {
+      const res = await fetch(`/api/tasks/expediente/${expedienteId}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await safeJson(res);
       if (!res.ok) throw new Error(data.error || t("No se pudieron cargar las actuaciones"));
-      const rows = (data.data || []).filter((item: any) => item.expediente_id === expedienteId && item.tipo === "actuacion");
+      const rows = (data.data || []).filter((item: any) => item.tipo === "actuacion");
       setActuaciones(rows);
       setSelectedId((prev) => prev && rows.some((item: any) => item.id === prev) ? prev : rows[0]?.id || null);
     } catch (e: any) {
@@ -3211,12 +2906,12 @@ function TabActuacion({
   }, [loadActuaciones]);
 
   const handleCreate = async () => {
-    if (!clienteId || !form.titulo.trim()) return;
+    if (!form.titulo.trim()) return;
     setSaving(true);
     setError(null);
     try {
       const token = await getToken({ skipCache: true });
-      const res = await fetch(`/api/tasks/client/${clienteId}`, {
+      const res = await fetch(`/api/tasks/expediente/${expedienteId}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -3265,13 +2960,13 @@ function TabActuacion({
   };
 
   const handleSaveActuacion = async () => {
-    if (!clienteId || !form.titulo.trim()) return;
+    if (!form.titulo.trim()) return;
     setSaving(true);
     setError(null);
     try {
       const token = await getToken({ skipCache: true });
       const editingId = selectedId;
-      const url = editingId ? `/api/tasks/${editingId}` : `/api/tasks/client/${clienteId}`;
+      const url = editingId ? `/api/tasks/${editingId}` : `/api/tasks/expediente/${expedienteId}`;
       const method = editingId ? "PUT" : "POST";
       const res = await fetch(url, {
         method,
@@ -3311,9 +3006,6 @@ function TabActuacion({
         <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-800">
           <AlertTriangle size={13} className="shrink-0" />{" "}{t("Expediente cerrado — no se pueden crear ni modificar actuaciones.")}</div>
       )}
-      {!clienteId && !locked && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{t("Para crear actuaciones desde este expediente, primero debe haber un cliente vinculado.")}</div>
-      )}
 
       {error && (
         <div className="peligro rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
@@ -3331,7 +3023,6 @@ function TabActuacion({
             <button
               type="button"
               onClick={handleOpenNew}
-              disabled={!clienteId}
               className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg shadow-sm disabled:opacity-50"
             >
               <Plus size={12} />{t("Crear actuación")}</button>
@@ -4047,6 +3738,7 @@ function TabClienteVinculado({ exp, clientes, linkedClient, linkedClientDisplayN
         </div>
         <div className="p-5 space-y-3">
           {exp.cliente_id ? (
+            <>
             <Link to={`/dashboard/clientes/${exp.cliente_id}`}
               className="flex items-start gap-4 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 transition-colors hover:border-blue-200 hover:bg-blue-50/40">
               {linkedClient?.photo_url ? (
@@ -4061,6 +3753,8 @@ function TabClienteVinculado({ exp, clientes, linkedClient, linkedClientDisplayN
               </div>
               <ExternalLink size={13} className="text-slate-300 shrink-0 mt-1" />
             </Link>
+            {linkedClient && !showPicker && <ClienteRapido cliente={linkedClient} expedienteId={expedienteId} />}
+            </>
           ) : fallbackClientName && !showPicker ? (
             <div className="flex items-start gap-4 rounded-2xl border border-amber-200 bg-amber-50/60 px-4 py-4">
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200 bg-white text-sm font-bold text-slate-600">{initialsFromName(fallbackClientName)}</div>
@@ -4213,16 +3907,16 @@ function TabClienteVinculado({ exp, clientes, linkedClient, linkedClientDisplayN
 // ── Tab Contrarios ─────────────────────────────────────────────────────────────
 function TabContrarios({ exp, onPatch }: { exp: any; onPatch: (fields: Record<string, any>) => Promise<boolean> }) {
   const [editing, setEditing] = useState(false);
-  const [cForm, setCForm] = useState({ contrario: exp.contrario || "", procurador_contrario: exp.procurador_contrario || "", abogado_contrario: exp.abogado_contrario || "" });
+  const [cForm, setCForm] = useState({ contrario: exp.contrario || "", contrario_nif: exp.contrario_nif || "", procurador_contrario: exp.procurador_contrario || "", abogado_contrario: exp.abogado_contrario || "" });
   const [saving, setSaving] = useState(false);
   const profOpts = useProfesionalesOptions();
 
   // Sync cForm when exp changes from outside (e.g. saved in Datos tab) but user is not editing
   useEffect(() => {
     if (!editing) {
-      setCForm({ contrario: exp.contrario || "", procurador_contrario: exp.procurador_contrario || "", abogado_contrario: exp.abogado_contrario || "" });
+      setCForm({ contrario: exp.contrario || "", contrario_nif: exp.contrario_nif || "", procurador_contrario: exp.procurador_contrario || "", abogado_contrario: exp.abogado_contrario || "" });
     }
-  }, [exp.contrario, exp.procurador_contrario, exp.abogado_contrario]);
+  }, [exp.contrario, exp.contrario_nif, exp.procurador_contrario, exp.abogado_contrario]);
 
   // Un expediente archivado es de solo lectura igual que uno cerrado.
   const isClosed = exp?.estado === "cerrado" || exp?.estado === "archivado";
@@ -4237,8 +3931,8 @@ function TabContrarios({ exp, onPatch }: { exp: any; onPatch: (fields: Record<st
 
   const handleClear = async () => {
     setSaving(true);
-    await onPatch({ contrario: "", procurador_contrario: "", abogado_contrario: "" });
-    setCForm({ contrario: "", procurador_contrario: "", abogado_contrario: "" });
+    await onPatch({ contrario: "", contrario_nif: "", procurador_contrario: "", abogado_contrario: "" });
+    setCForm({ contrario: "", contrario_nif: "", procurador_contrario: "", abogado_contrario: "" });
     setSaving(false);
   };
 
@@ -4252,7 +3946,7 @@ function TabContrarios({ exp, onPatch }: { exp: any; onPatch: (fields: Record<st
         {!isClosed && !editing && (
           <div className="flex items-center gap-2">
             <button type="button"
-              onClick={() => { setCForm({ contrario: exp.contrario || "", procurador_contrario: exp.procurador_contrario || "", abogado_contrario: exp.abogado_contrario || "" }); setEditing(true); }}
+              onClick={() => { setCForm({ contrario: exp.contrario || "", contrario_nif: exp.contrario_nif || "", procurador_contrario: exp.procurador_contrario || "", abogado_contrario: exp.abogado_contrario || "" }); setEditing(true); }}
               className="text-xs font-bold text-red-600 hover:underline">
               {hasData ? t("Editar") : t("Añadir parte contraria")}
             </button>
@@ -4263,12 +3957,18 @@ function TabContrarios({ exp, onPatch }: { exp: any; onPatch: (fields: Record<st
       <div className="p-5">
         {editing && !isClosed ? (
           <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("Nombre parte contraria")}</label>
-                <input autoFocus value={cForm.contrario} onChange={e => setCForm(f => ({ ...f, contrario: e.target.value }))}
+                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1" htmlFor="contrario-nombre">{t("Nombre parte contraria")}</label>
+                <input id="contrario-nombre" autoFocus value={cForm.contrario} onChange={e => setCForm(f => ({ ...f, contrario: e.target.value }))}
                   placeholder={t("Nombre o razón social...")}
                   className="w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 bg-white focus:outline-none focus:ring-1 focus:ring-red-400" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1" htmlFor="contrario-nif">{t("NIF / CIF")}</label>
+                <input id="contrario-nif" value={cForm.contrario_nif} onChange={e => setCForm(f => ({ ...f, contrario_nif: e.target.value }))}
+                  placeholder="B12345678"
+                  className="w-full text-sm font-mono border border-slate-200 rounded-xl px-3 py-2.5 bg-white focus:outline-none focus:ring-1 focus:ring-red-400" />
               </div>
               <div>
                 <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("Abogado contrario")}</label>
@@ -4281,6 +3981,7 @@ function TabContrarios({ exp, onPatch }: { exp: any; onPatch: (fields: Record<st
                   options={profOpts.procuradores} onCreated={profOpts.addProcurador} placeholder={t("Nombre del procurador...")} />
               </div>
             </div>
+            <ConflictoAviso nombre={cForm.contrario} nif={cForm.contrario_nif} expedienteId={exp.id} />
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setEditing(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50">{t("Cancelar")}</button>
               <button type="button" onClick={handleSaveContrario} disabled={saving}
@@ -4289,10 +3990,15 @@ function TabContrarios({ exp, onPatch }: { exp: any; onPatch: (fields: Record<st
             </div>
           </div>
         ) : hasData ? (
-          <div className="grid grid-cols-3 gap-px bg-slate-100 rounded-xl overflow-hidden border border-slate-100">
+          <div className="space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-slate-100 rounded-xl overflow-hidden border border-slate-100">
             <div className="bg-white px-4 py-3">
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("Parte contraria")}</p>
               <p className="text-sm text-slate-800">{exp.contrario || <span className="text-slate-300">—</span>}</p>
+            </div>
+            <div className="bg-white px-4 py-3">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("NIF / CIF")}</p>
+              <p className="text-sm font-mono text-slate-800">{exp.contrario_nif || <span className="text-slate-300">—</span>}</p>
             </div>
             <div className="bg-white px-4 py-3">
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("Abogado contrario")}</p>
@@ -4302,6 +4008,8 @@ function TabContrarios({ exp, onPatch }: { exp: any; onPatch: (fields: Record<st
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("Procurador contrario")}</p>
               <p className="text-sm text-slate-800">{exp.procurador_contrario || <span className="text-slate-300">—</span>}</p>
             </div>
+          </div>
+          <ConflictoAviso nombre={exp.contrario || ""} nif={exp.contrario_nif} expedienteId={exp.id} />
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center py-10 gap-2 text-slate-300">
@@ -4323,7 +4031,16 @@ const TIPO_APUNTE_CFG = {
   abono:  { label: "Abono (pagado)", dot: "bg-emerald-500", badge: "bg-emerald-100 text-emerald-700", sign: "+" },
 } as const;
 
-function TabApuntesEconomicos({ expedienteId, locked = false }: { expedienteId: string; locked?: boolean }) {
+const CATEGORIAS_APUNTE: { k: string; l: string; categoria: string; tipo: "cargo" | "abono" }[] = [
+  { k: "provision", l: "Provisión de fondos (entra)", categoria: "provision", tipo: "abono" },
+  { k: "honorario", l: "Honorarios", categoria: "honorario", tipo: "cargo" },
+  { k: "gasto", l: "Gasto / suplido", categoria: "gasto", tipo: "cargo" },
+  { k: "otro_cargo", l: "Otro cargo", categoria: "otro", tipo: "cargo" },
+  { k: "otro_abono", l: "Otro abono (ha pagado)", categoria: "otro", tipo: "abono" },
+];
+const claveApunte = (a: any) => (a.categoria && a.categoria !== "otro" ? a.categoria : a.tipo === "abono" ? "otro_abono" : "otro_cargo");
+
+function TabApuntesEconomicos({ expedienteId, locked = false, onCambio }: { expedienteId: string; locked?: boolean; onCambio?: () => void }) {
   const { getToken } = useAuth();
   const [apuntes, setApuntes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -4331,7 +4048,7 @@ function TabApuntesEconomicos({ expedienteId, locked = false }: { expedienteId: 
   const [editId, setEditId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [form, setForm] = useState({ concepto: "", tipo: "cargo" as "cargo" | "abono", importe: "", fecha: new Date().toISOString().slice(0, 10), notas: "" });
+  const [form, setForm] = useState({ concepto: "", clase: "honorario", importe: "", fecha: new Date().toISOString().slice(0, 10), notas: "" });
 
   const authHeaders = useCallback(async () => {
     const token = await getToken({ skipCache: true });
@@ -4352,7 +4069,7 @@ function TabApuntesEconomicos({ expedienteId, locked = false }: { expedienteId: 
 
   useEffect(() => { load(); }, [load]);
 
-  const resetForm = () => setForm({ concepto: "", tipo: "cargo", importe: "", fecha: new Date().toISOString().slice(0, 10), notas: "" });
+  const resetForm = () => setForm({ concepto: "", clase: "honorario", importe: "", fecha: new Date().toISOString().slice(0, 10), notas: "" });
 
   const handleSave = async () => {
     if (!form.concepto.trim() || !form.importe) return;
@@ -4361,12 +4078,15 @@ function TabApuntesEconomicos({ expedienteId, locked = false }: { expedienteId: 
       const headers = await authHeaders();
       const url = editId ? `/api/expedientes/${expedienteId}/apuntes/${editId}` : `/api/expedientes/${expedienteId}/apuntes`;
       const method = editId ? "PUT" : "POST";
-      const res = await fetch(url, { method, headers, body: JSON.stringify(form) });
+      const c = CATEGORIAS_APUNTE.find((x) => x.k === form.clase) || CATEGORIAS_APUNTE[1];
+      const { clase: _clase, ...resto } = form;
+      const res = await fetch(url, { method, headers, body: JSON.stringify({ ...resto, categoria: c.categoria, tipo: c.tipo }) });
       const data = await safeJson(res);
       if (!res.ok) { aviso(data.error || t("Error al guardar")); return; }
       if (editId) setApuntes(prev => prev.map(a => a.id === editId ? data.data : a));
       else setApuntes(prev => [data.data, ...prev]);
       setShowForm(false); setEditId(null); resetForm();
+      onCambio?.();
     } finally {
       setSaving(false);
     }
@@ -4378,11 +4098,11 @@ function TabApuntesEconomicos({ expedienteId, locked = false }: { expedienteId: 
     setConfirmDeleteId(null);
     const headers = await authHeaders();
     const res = await fetch(`/api/expedientes/${expedienteId}/apuntes/${id}`, { method: "DELETE", headers });
-    if (res.ok) setApuntes(prev => prev.filter(a => a.id !== id));
+    if (res.ok) { setApuntes(prev => prev.filter(a => a.id !== id)); onCambio?.(); }
   };
 
   const startEdit = (a: any) => {
-    setForm({ concepto: a.concepto, tipo: a.tipo, importe: String(a.importe), fecha: a.fecha?.slice(0, 10) || "", notas: a.notas || "" });
+    setForm({ concepto: a.concepto, clase: claveApunte(a), importe: String(a.importe), fecha: a.fecha?.slice(0, 10) || "", notas: a.notas || "" });
     setEditId(a.id); setShowForm(true);
   };
 
@@ -4396,25 +4116,6 @@ function TabApuntesEconomicos({ expedienteId, locked = false }: { expedienteId: 
         <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-800">
           <AlertTriangle size={13} className="shrink-0" />{" "}{t("Expediente cerrado — no se pueden añadir ni modificar apuntes.")}</div>
       )}
-
-      {/* Resumen */}
-      <div className="grid grid-cols-3 gap-4">
-        <div className="rounded-2xl border border-red-100 bg-white p-5">
-          <div className="flex items-center gap-2 mb-2"><TrendingDown size={14} className="text-red-400" /><p className="text-[11px] font-bold uppercase tracking-widest text-slate-400">{t("Total cargos")}</p></div>
-          <p className="text-2xl font-bold text-red-600">{fmtMoney(totalCargos)}</p>
-          <p className="text-xs text-slate-400 mt-1">{apuntes.filter(a => a.tipo === "cargo").length}{" "}{t("apunte")}{apuntes.filter(a => a.tipo === "cargo").length !== 1 ? "s" : ""}</p>
-        </div>
-        <div className="rounded-2xl border border-emerald-100 bg-white p-5">
-          <div className="flex items-center gap-2 mb-2"><TrendingUp size={14} className="text-emerald-500" /><p className="text-[11px] font-bold uppercase tracking-widest text-slate-400">{t("Total abonos")}</p></div>
-          <p className="text-2xl font-bold text-emerald-600">{fmtMoney(totalAbonos)}</p>
-          <p className="text-xs text-slate-400 mt-1">{apuntes.filter(a => a.tipo === "abono").length}{" "}{t("apunte")}{apuntes.filter(a => a.tipo === "abono").length !== 1 ? "s" : ""}</p>
-        </div>
-        <div className={`rounded-2xl border p-5 ${saldo > 0 ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-white"}`}>
-          <div className="flex items-center gap-2 mb-2"><Banknote size={14} className={saldo > 0 ? "text-amber-500" : "text-slate-400"} /><p className="text-[11px] font-bold uppercase tracking-widest text-slate-400">{t("Saldo pendiente")}</p></div>
-          <p className={`text-2xl font-bold ${saldo > 0 ? "text-amber-600" : "text-slate-500"}`}>{fmtMoney(saldo)}</p>
-          <p className="text-xs text-slate-400 mt-1">{saldo > 0 ? t("pendiente de cobro") : saldo < 0 ? t("saldo a favor del cliente") : t("al día")}</p>
-        </div>
-      </div>
 
       {/* Cabecera + botón */}
       <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
@@ -4448,10 +4149,9 @@ function TabApuntesEconomicos({ expedienteId, locked = false }: { expedienteId: 
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("Tipo *")}</label>
-                <select value={form.tipo} onChange={e => setForm(f => ({ ...f, tipo: e.target.value as any }))} className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-1 focus:ring-red-400">
-                  <option value="cargo">{t("Cargo (debe)")}</option>
-                  <option value="abono">{t("Abono (ha pagado)")}</option>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1" htmlFor="apunte-clase">{t("Qué es *")}</label>
+                <select id="apunte-clase" value={form.clase} onChange={e => setForm(f => ({ ...f, clase: e.target.value }))} className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-1 focus:ring-red-400">
+                  {CATEGORIAS_APUNTE.map((c) => <option key={c.k} value={c.k}>{t(c.l)}</option>)}
                 </select>
               </div>
               <div>
@@ -4518,7 +4218,8 @@ function TabApuntesEconomicos({ expedienteId, locked = false }: { expedienteId: 
                         <td className="py-3 pr-4">
                           <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${cfg.badge}`}>
                             <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
-                            {cfg.label}
+                            {t(CATEGORIAS_APUNTE.find((c) => c.k === claveApunte(a))?.l || cfg.label)}
+                            {a.factura_id && <span className="ml-1 opacity-70">· {t("facturado")}</span>}
                           </span>
                         </td>
                         <td className={`py-3 text-right font-bold text-sm ${a.tipo === "abono" ? "text-emerald-600" : "text-red-600"}`}>
@@ -4538,7 +4239,7 @@ function TabApuntesEconomicos({ expedienteId, locked = false }: { expedienteId: 
                 </tbody>
                 <tfoot>
                   <tr className="border-t-2 border-slate-200">
-                    <td colSpan={2} className="pt-3 text-xs font-bold text-slate-500 uppercase tracking-wider">{t("Saldo pendiente")}</td>
+                    <td colSpan={2} className="pt-3 text-xs font-bold text-slate-500 uppercase tracking-wider">{t("Cargos − abonos")}</td>
                     <td />
                     <td className={`pt-3 text-right text-base font-bold ${saldo > 0 ? "text-amber-600" : "text-slate-500"}`}>{fmtMoney(saldo)}</td>
                     {!locked && <td />}
@@ -4733,7 +4434,7 @@ function TabExpedientesRelacionados({
               {tipoConf.short}
             </span>
             <span className={`text-[10px] font-bold rounded-full px-2 py-0.5 uppercase ${estadoConf.color}`}>
-              {estadoConf.label}
+              {t(estadoConf.label)}
             </span>
           </div>
           {item.descripcion && (
@@ -4993,7 +4694,7 @@ function TabExpedientesRelacionados({
                                   {tipoConf.short}
                                 </span>
                                 <span className={`text-[10px] font-bold rounded-full px-2 py-0.5 uppercase ${estadoConf.color}`}>
-                                  {estadoConf.label}
+                                  {t(estadoConf.label)}
                                 </span>
                               </div>
                               {item.descripcion && (
@@ -5045,111 +4746,6 @@ function initialsFromName(name?: string | null) {
 }
 
 // ── Panel lateral de indicadores del expediente ───────────────
-function PanelIndicadoresExpediente({ expedienteId, onTabChange, collapsed, onToggleCollapsed }: {
-  expedienteId: string;
-  onTabChange: (tab: string) => void;
-  collapsed: boolean;
-  onToggleCollapsed: () => void;
-}) {
-  const { getToken } = useAuth();
-  const [ind, setInd] = useState<any>(null);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!expedienteId) return;
-    (async () => {
-      try {
-        const token = await getToken({ skipCache: true });
-        const res = await fetch(`/api/tasks/indicators/expediente/${expedienteId}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const data = await safeJson(res);
-        if (res.ok) setInd(data.data);
-        else setError(data.error || t("Error"));
-      } catch { setError(t("Error de conexión")); }
-    })();
-  }, [expedienteId, getToken]);
-
-  const fmt = (v: number | null | undefined, suffix = '') =>
-    v == null ? '—' : `${v}${suffix}`;
-  const fmtMoney = (v: number | null | undefined) =>
-    v == null ? '—' : new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' }).format(v);
-
-  if (collapsed) {
-    return (
-      <aside className="relative w-4 shrink-0 flex flex-col min-h-0 transition-all duration-200">
-        <button
-          type="button"
-          onClick={onToggleCollapsed}
-          title={t("Mostrar indicadores")}
-          className="absolute -left-3 top-3 z-10 h-6 w-6 rounded-full bg-white border border-slate-200 shadow-sm flex items-center justify-center text-slate-400 hover:text-red-600 hover:border-red-200 transition-colors"
-        >
-          <ChevronLeft size={12} />
-        </button>
-      </aside>
-    );
-  }
-
-  return (
-    <aside className="relative w-full shrink-0 flex flex-col min-h-0 transition-all duration-200">
-      <button
-        type="button"
-        onClick={onToggleCollapsed}
-        title={t("Ocultar indicadores")}
-        className="absolute -left-3 top-3 z-10 h-6 w-6 rounded-full bg-white border border-slate-200 shadow-sm flex items-center justify-center text-slate-400 hover:text-red-600 hover:border-red-200 transition-colors"
-      >
-        <ChevronRight size={12} />
-      </button>
-      <div className="bg-white border border-slate-200 rounded-xl overflow-y-auto flex-1 min-h-0">
-        <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-100">
-          <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">{t("Indicadores")}</h3>
-        </div>
-        {error ? (
-          <p className="px-4 py-3 text-xs text-red-400">{error}</p>
-        ) : !ind ? (
-          <div className="px-4 py-4 flex justify-center">
-            <div className="h-4 w-4 border-2 border-slate-200 border-t-slate-400 rounded-full animate-spin" />
-          </div>
-        ) : (
-          <div className="px-4 py-3 space-y-0">
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("Tareas")}</p>
-            <Indicador label={t("Total tareas")}    value={fmt(ind.total_tareas)} />
-            <Indicador label={t("Pendientes")}      value={fmt(ind.tareas_pendientes)}
-              color={ind.tareas_pendientes > 0 ? 'text-amber-600' : 'text-slate-700'} />
-            <Indicador label={t("Urgentes")}        value={fmt(ind.tareas_urgentes)}
-              color={ind.tareas_urgentes > 0 ? 'text-rose-600' : 'text-slate-700'} />
-            <Indicador label={t("Vencidas")}        value={fmt(ind.tareas_vencidas)}
-              color={ind.tareas_vencidas > 0 ? 'text-rose-600' : 'text-slate-700'} />
-            <Indicador label={t("Completadas")}     value={fmt(ind.tareas_completadas)}
-              color={ind.tareas_completadas > 0 ? 'text-emerald-600' : 'text-slate-700'} />
-
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-3 mb-1">{t("Documentación")}</p>
-            <Indicador label={t("Archivos")} value={fmt(ind.total_archivos)} />
-            <Indicador label={t("Notas")}    value={fmt(ind.total_notas)} />
-
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-3 mb-1">{t("Actividad")}</p>
-            <Indicador label={t("Actuaciones")}      value={fmt(ind.total_actuaciones)}
-              color={ind.total_actuaciones > 0 ? 'text-blue-600' : 'text-slate-700'} />
-            <Indicador label={t("Días sin actuac.")} value={fmt(ind.dias_sin_actuacion, ` ${t("días")}`)}
-              color={ind.dias_sin_actuacion != null && ind.dias_sin_actuacion > 30 ? 'text-amber-600' : 'text-slate-700'} />
-            <Indicador label={t("Días abierto")}     value={fmt(ind.dias_desde_apertura, ` ${t("días")}`)} />
-
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-3 mb-1">{t("Expediente")}</p>
-            <Indicador label={t("Estado")}   value={ind.estado || '—'}
-              color={ind.estado === 'Activo' ? 'text-emerald-600' : ind.estado === 'Cerrado' ? 'text-slate-400' : 'text-slate-700'} />
-            <Indicador label={t("Etapa")}    value={ind.etapa || '—'} />
-            <Indicador label={t("Cobrado")}  value={fmtMoney(ind.total_cobrado)} color="text-emerald-600" />
-            <Indicador label={t("Saldo")}    value={fmtMoney(ind.saldo)}
-              color={ind.saldo > 0 ? 'text-amber-600' : ind.saldo < 0 ? 'text-emerald-600' : 'text-slate-700'} />
-          </div>
-        )}
-
-      </div>
-    </aside>
-  );
-}
-
-// ─── ConversacionesTab ────────────────────────────────────────────────────────
 interface SesionConv {
   id: string;
   canal_id: string;
@@ -5350,7 +4946,24 @@ export default function ExpedienteDetail() {
   const [exp, setExp] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<DetailTabKey>("perfil");
+  const [tab, setTab] = useState<DetailTabKey>("resumen");
+  const [subs, setSubs] = useState<Record<string, string>>({});
+  const subDe = (k: string) => subs[k] || SUBTABS[k]?.[0]?.key || "";
+  const [editarTodo, setEditarTodo] = useState(0);
+  const [cerrarOpen, setCerrarOpen] = useState(false);
+  const [resumen, setResumen] = useState<Resumen | null>(null);
+  const [miembros, setMiembros] = useState<{ userId: string; nombre: string }[]>([]);
+  const [recargaEco, setRecargaEco] = useState(0);
+  /** Ir a un apartado (y su pestaña interna); acepta también las claves antiguas. */
+  const ir = useCallback((k: string, s?: string) => {
+    const antigua = TAB_ANTIGUA[k];
+    const tk = (antigua ? antigua[0] : k) as DetailTabKey;
+    if (!DETAIL_TABS.some((x) => x.key === tk)) return;
+    const sk = s || antigua?.[1];
+    setTab(tk);
+    if (sk) setSubs((p) => ({ ...p, [tk]: sk }));
+    if (typeof window !== "undefined") window.scrollTo?.({ top: 0 });
+  }, []);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editForm, setEditForm] = useState<any>(null);
@@ -5393,10 +5006,8 @@ export default function ExpedienteDetail() {
 
   useEffect(() => {
     const requestedTab = searchParams.get("tab");
-    if (requestedTab && DETAIL_TABS.some((item) => item.key === requestedTab)) {
-      setTab(requestedTab as DetailTabKey);
-    }
-  }, [searchParams]);
+    if (requestedTab) ir(requestedTab, searchParams.get("sub") || undefined);
+  }, [searchParams, ir]);
 
   useEffect(() => {
     if (tab !== "economico" || billing !== null) return;
@@ -5415,7 +5026,7 @@ export default function ExpedienteDetail() {
   }, [tab, billing, getToken]);
 
   useEffect(() => {
-    if (tab !== "agenda" || agendaEvents !== null) return;
+    if (tab !== "plazos" || agendaEvents !== null) return;
     (async () => {
       setAgendaLoading(true);
       try {
@@ -5443,21 +5054,6 @@ export default function ExpedienteDetail() {
       } catch { /* */ } finally { setHistorialLoading(false); }
     })();
   }, [tab, id, getToken]);
-
-  useEffect(() => {
-    if (tab !== "cronologia" || notificaciones !== null) return;
-    (async () => {
-      setNotifLoading(true);
-      try {
-        const token = await getToken({ skipCache: true });
-        const res = await fetch(`/api/expedientes/${id}/notificaciones`, { headers: { Authorization: `Bearer ${token}` } });
-        if (res.ok) {
-          const d = await res.json();
-          setNotificaciones(d.data || []);
-        }
-      } catch { /* */ } finally { setNotifLoading(false); }
-    })();
-  }, [tab, notificaciones, id, getToken]);
 
   const fetchExp = useCallback(async () => {
     try {
@@ -5493,35 +5089,26 @@ export default function ExpedienteDetail() {
     fetchClientes();
   }, [fetchExp, fetchClientes]);
 
-  // Auto-start inline edit when navigated with ?edit=1
+  // Resumen y contadores del menú: al entrar y cada vez que se cambia de apartado.
+  const cargarResumen = useCallback(async () => {
+    const r = await apiFetch(`/api/expedientes/${id}/resumen`, { getToken }).catch(() => null);
+    if (r?.data) setResumen(r.data);
+  }, [id, getToken]);
+  useEffect(() => { void cargarResumen(); }, [cargarResumen, tab]);
+  useEffect(() => {
+    apiFetch("/api/organizacion/miembros", { getToken })
+      .then((r) => setMiembros((r?.data || []).map((m: any) => ({ userId: m.userId, nombre: m.nombre || m.email || m.userId }))))
+      .catch(() => {});
+  }, [getToken]);
+  /** Algo cambió en un apartado que afecta a otros (tareas, agenda, contadores). */
+  const alCambiar = useCallback(() => { setAgendaEvents(null); setNotificaciones(null); setRecargaEco((n) => n + 1); void cargarResumen(); }, [cargarResumen]);
+
+  // ?edit=1: abre todos los bloques de «Datos» para editarlos.
   const autoEditExpRef = useRef(false);
   useEffect(() => {
     if (searchParams.get("edit") !== "1" || !exp || autoEditExpRef.current) return;
     autoEditExpRef.current = true;
-    setEditForm({
-      anio: exp.anio, num_exp: exp.num_exp,
-      ref_propia: exp.ref_propia || "", ref_expediente: exp.ref_expediente || "",
-      descripcion: exp.descripcion || "", tipo: exp.tipo || "judicial",
-      cliente_id: exp.cliente_id || "", cliente_nombre: exp.cliente_nombre || "",
-      contrario: exp.contrario || "", procurador: exp.procurador || "",
-      juzgado: exp.juzgado || "", tipo_proc: exp.tipo_proc || "",
-      num_autos: exp.num_autos || "", nig: exp.nig || "",
-      estado: exp.estado || "abierto", observaciones: exp.observaciones || "",
-      fecha_inicio: exp.fecha_inicio ? exp.fecha_inicio.slice(0, 10) : "",
-      fecha_cierre: exp.fecha_cierre ? exp.fecha_cierre.slice(0, 10) : "",
-      importe: exp.importe ? String(exp.importe) : "",
-      tipos_asunto: exp.tipos_asunto || "",
-      cuantia_principal: exp.cuantia_principal ? String(exp.cuantia_principal) : "",
-      intereses: exp.intereses ? String(exp.intereses) : "",
-      costas: exp.costas ? String(exp.costas) : "",
-      cuantia_total: exp.cuantia_total ? String(exp.cuantia_total) : "",
-      indeterminado: exp.indeterminado || false,
-      etapa: exp.etapa || "", persona_contacto: exp.persona_contacto || "",
-      contacto: exp.contacto || "", centro: exp.centro || "",
-      color: exp.color || "ninguno",
-    });
-    setEditing(true);
-    setTab("perfil");
+    if (exp.estado !== "cerrado" && exp.estado !== "archivado") { setTab("perfil"); setEditarTodo((n) => n + 1); }
     const next = new URLSearchParams(searchParams);
     next.delete("edit");
     setSearchParams(next, { replace: true });
@@ -5681,43 +5268,8 @@ export default function ExpedienteDetail() {
 
   const startEdit = () => {
     if (exp?.estado === "cerrado" || exp?.estado === "archivado") return;
-    setEditForm({
-      anio: exp.anio,
-      num_exp: exp.num_exp,
-      ref_propia: exp.ref_propia || "",
-      ref_expediente: exp.ref_expediente || "",
-      descripcion: exp.descripcion || "",
-      tipo: exp.tipo || "judicial",
-      cliente_id: exp.cliente_id || "",
-      cliente_nombre: exp.cliente_nombre || "",
-      contrario: exp.contrario || "",
-      procurador: exp.procurador || "",
-      juzgado: exp.juzgado || "",
-      tipo_proc: exp.tipo_proc || "",
-      num_autos: exp.num_autos || "",
-      nig: exp.nig || "",
-      estado: exp.estado || "abierto",
-      observaciones: exp.observaciones || "",
-      fecha_inicio: exp.fecha_inicio ? exp.fecha_inicio.slice(0, 10) : "",
-      fecha_cierre: exp.fecha_cierre ? exp.fecha_cierre.slice(0, 10) : "",
-      importe: exp.importe ? String(exp.importe) : "",
-      tipos_asunto: exp.tipos_asunto || "",
-      cuantia_principal: exp.cuantia_principal ? String(exp.cuantia_principal) : "",
-      intereses: exp.intereses ? String(exp.intereses) : "",
-      costas: exp.costas ? String(exp.costas) : "",
-      cuantia_total: exp.cuantia_total ? String(exp.cuantia_total) : "",
-      indeterminado: exp.indeterminado || false,
-      etapa: exp.etapa || "",
-      persona_contacto: exp.persona_contacto || "",
-      contacto: exp.contacto || "",
-      centro: exp.centro || "",
-      color: exp.color || "ninguno",
-      abogado_propio: exp.abogado_propio || "",
-      abogado_contrario: exp.abogado_contrario || "",
-      procurador_contrario: exp.procurador_contrario || "",
-    });
-    setEditing(true);
     setTab("perfil");
+    setEditarTodo((n) => n + 1);
   };
 
   const openPlaudModal = async () => {
@@ -5780,10 +5332,10 @@ export default function ExpedienteDetail() {
                 {exp.descripcion || t("Sin descripción")}
               </h1>
               <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-widest leading-none ${estadoConf.color}`}>
-                {estadoConf.label}
+                {t(estadoConf.label)}
               </span>
               <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-widest leading-none ${tipoConf.color}`}>
-                {tipoConf.label}
+                {t(tipoConf.label)}
               </span>
             </div>
             <div className="flex items-center gap-4 text-[11px] font-medium text-slate-500 flex-wrap">
@@ -5816,14 +5368,7 @@ export default function ExpedienteDetail() {
             <Mic size={14} className="text-slate-400" />{" "}{t("Plaud")}</button>
           <ClaudeExpediente expedienteId={exp.id} referencia={`${exp.anio}/${exp.num_exp}`} />
           <BackButton onClick={() => navigate("/dashboard/expedientes")} />
-          {editing ? (
-            <>
-              <button onClick={() => { setEditing(false); setEditForm(null); }} className="flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl shadow-sm active:scale-95 transition-all">
-                <X size={14} />{" "}{t("Cancelar")}</button>
-              <button onClick={() => handleSave(editForm)} disabled={saving || !editForm?.descripcion?.trim()} className="flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded-xl shadow-sm active:scale-95 transition-all ml-1">
-                {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}{" "}{t("Guardar cambios")}</button>
-            </>
-          ) : exp?.estado === "archivado" ? (
+          {exp?.estado === "archivado" ? (
             <button onClick={handleUnarchive} disabled={saving} className="flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-50 rounded-xl shadow-sm active:scale-95 transition-all">
               {saving ? <Loader2 size={14} className="animate-spin" /> : <FolderOpen size={14} />}{" "}{t("Quitar de archivado")}</button>
           ) : exp?.estado === "cerrado" ? (
@@ -5831,7 +5376,7 @@ export default function ExpedienteDetail() {
               {saving ? <Loader2 size={14} className="animate-spin" /> : <FolderOpen size={14} />}{" "}{t("Reabrir expediente")}</button>
           ) : (
             <>
-              <button onClick={handleToggleEstado} disabled={saving} className="peligro flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-red-50 hover:text-red-600 hover:border-red-200 disabled:opacity-50 rounded-xl shadow-sm active:scale-95 transition-all">
+              <button onClick={() => setCerrarOpen(true)} disabled={saving} className="peligro flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-red-50 hover:text-red-600 hover:border-red-200 disabled:opacity-50 rounded-xl shadow-sm active:scale-95 transition-all">
                 {saving ? <Loader2 size={14} className="animate-spin" /> : <X size={14} className="text-slate-400" />}{" "}{t("Cerrar exp.")}</button>
               <button onClick={startEdit} className="flex items-center gap-1.5 px-5 py-2.5 text-xs font-bold text-white bg-red-600 border border-red-700 hover:bg-red-700 rounded-xl shadow-sm active:scale-95 transition-all ml-1">
                 <Edit3 size={14} />{" "}{t("Editar")}</button>
@@ -5847,33 +5392,33 @@ export default function ExpedienteDetail() {
           {/* Columna 1: Nav vertical */}
           <div className="anim-fade-up w-full flex-shrink-0 lg:w-56 lg:sticky lg:top-6" style={{ animationDelay: '60ms' }}>
             <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 mb-3">{t("Secciones del Expediente")}</h3>
-            <nav className="flex gap-1.5 overflow-x-auto pb-1 modules-scrollbar lg:flex-col lg:gap-0.5 lg:overflow-visible lg:pb-0">
-              {DETAIL_TABS.slice(0, 8).map((tabItem) => {
+            <nav className="flex gap-1.5 overflow-x-auto pb-1 modules-scrollbar lg:flex-col lg:gap-0.5 lg:overflow-visible lg:pb-0" aria-label={t("Secciones del Expediente")}>
+              {DETAIL_TABS.map((tabItem, i) => {
                 const Icon = tabItem.icon;
                 const active = tab === tabItem.key;
+                const r = resumen;
+                // Contador de cada apartado: rojo si hay algo vencido o que avisa.
+                const badge: { n: number | string; rojo?: boolean } | null = !r ? null
+                  : tabItem.key === "plazos" ? (r.tareas.vencidas ? { n: r.tareas.vencidas, rojo: true } : r.tareas.pendientes ? { n: r.tareas.pendientes } : null)
+                  : tabItem.key === "notificaciones" ? ((r.notificaciones.pendientes || 0) + (r.correosJuzgado || 0) ? { n: (r.notificaciones.pendientes || 0) + (r.correosJuzgado || 0), rojo: Boolean(r.correosJuzgado) } : null)
+                  : tabItem.key === "documentos" ? (r.docsPorCompletar + (r.firmas?.pendientes || 0) ? { n: r.docsPorCompletar + (r.firmas?.pendientes || 0) } : null)
+                  : tabItem.key === "actuacion" ? (r.tareas.actuaciones ? { n: r.tareas.actuaciones } : null)
+                  : tabItem.key === "economico" ? (r.economico?.superaProvision ? { n: "!", rojo: true } : null)
+                  : tabItem.key === "relacionados" ? (r.relacionados ? { n: r.relacionados } : null)
+                  : null;
                 return (
-                  <button key={tabItem.key} onClick={() => setTab(tabItem.key)}
-                    className={`shrink-0 rounded-xl px-4 py-2.5 flex items-center gap-2 lg:gap-3 text-sm whitespace-nowrap transition-all text-left ${active ? "bg-white text-red-600 shadow-sm ring-1 ring-slate-200/50 font-semibold" : "text-slate-600 hover:bg-white hover:shadow-sm hover:text-slate-900 font-medium"}`}
-                  >
-                    <Icon size={14} className={active ? "text-red-500 shrink-0" : "text-slate-400 shrink-0"} />
-                    {tabItem.label}
-                    {active && <div className="hidden lg:block w-1.5 h-1.5 rounded-full bg-red-500 ml-auto shrink-0 shadow-[0_0_6px_rgba(var(--accent-glow),0.7)]" />}
-                  </button>
-                );
-              })}
-              <div className="hidden lg:block h-px w-full bg-slate-200 my-1.5" />
-              <div className="shrink-0 w-px self-stretch bg-slate-200 lg:hidden" />
-              {DETAIL_TABS.slice(8).map((tabItem) => {
-                const Icon = tabItem.icon;
-                const active = tab === tabItem.key;
-                return (
-                  <button key={tabItem.key} onClick={() => setTab(tabItem.key)}
-                    className={`shrink-0 rounded-xl px-4 py-2.5 flex items-center gap-2 lg:gap-3 text-sm whitespace-nowrap transition-all text-left ${active ? "bg-white text-red-600 shadow-sm ring-1 ring-slate-200/50 font-semibold" : "text-slate-600 hover:bg-white hover:shadow-sm hover:text-slate-900 font-medium"}`}
-                  >
-                    <Icon size={14} className={active ? "text-red-500 shrink-0" : "text-slate-400 shrink-0"} />
-                    {tabItem.label}
-                    {active && <div className="hidden lg:block w-1.5 h-1.5 rounded-full bg-red-500 ml-auto shrink-0 shadow-[0_0_6px_rgba(var(--accent-glow),0.7)]" />}
-                  </button>
+                  <React.Fragment key={tabItem.key}>
+                    {i === 9 && <><div className="hidden lg:block h-px w-full bg-slate-200 my-1.5" /><div className="shrink-0 w-px self-stretch bg-slate-200 lg:hidden" /></>}
+                    <button onClick={() => ir(tabItem.key)} aria-current={active ? "page" : undefined}
+                      className={`shrink-0 rounded-xl px-4 py-2.5 flex items-center gap-2 lg:gap-3 text-sm whitespace-nowrap transition-all text-left ${active ? "bg-white text-red-600 shadow-sm ring-1 ring-slate-200/50 font-semibold" : "text-slate-600 hover:bg-white hover:shadow-sm hover:text-slate-900 font-medium"}`}
+                    >
+                      <Icon size={14} className={active ? "text-red-500 shrink-0" : "text-slate-400 shrink-0"} />
+                      {t(tabItem.label)}
+                      {badge && (
+                        <span className={`ml-auto shrink-0 min-w-[20px] rounded-full px-1.5 py-0.5 text-center text-[10px] font-bold leading-none ${badge.rojo ? "bg-red-600 text-white" : active ? "bg-red-50 text-red-600" : "bg-slate-200 text-slate-600"}`}>{badge.n}</span>
+                      )}
+                    </button>
+                  </React.Fragment>
                 );
               })}
             </nav>
@@ -5894,198 +5439,61 @@ export default function ExpedienteDetail() {
               </div>
             )}
             <div>
-            {tab === "perfil" && !editing && (
+            {tab === "resumen" && (
+              <ResumenExpediente expediente={exp} resumen={resumen} locked={exp.estado === "cerrado" || exp.estado === "archivado"}
+                onIr={ir} onEtapa={() => { void fetchExp(); alCambiar(); }} />
+            )}
+
+            {tab === "perfil" && (
+              <DatosExpediente exp={exp} locked={exp.estado === "cerrado" || exp.estado === "archivado"} editarTodo={editarTodo}
+                onEditando={setEditing} onPatch={patchExp} onIrPartes={() => ir("partes")} />
+            )}
+
+            {tab === "partes" && (
               <div className="space-y-4">
-                <Section title={t("Identificación")} icon={FolderOpen} cols={4}>
-                  <Field label={t("Núm. expediente")} value={`${exp.anio}/${exp.num_exp}`} mono />
-                  <Field label={t("Fecha alta")} value={fmtDate(exp.fecha_inicio)} />
-                  <Field label={t("Fecha cierre")} value={fmtDate(exp.fecha_cierre)} />
-                  <Field label={t("Descripción")} value={exp.descripcion} wide />
-                  <Field label={t("Tipo")} value={tipoConf.label} />
-                  <Field label={t("Tipos de asunto")} value={exp.tipos_asunto} />
-                  <Field label={t("Etapa")} value={exp.etapa} />
-                </Section>
-                <DocumentosBaseExpediente expedienteId={exp.id} bloqueado={exp.estado === "cerrado"} />
-
-                <Section title={t("Procedimiento judicial")} icon={Scale} cols={3}>
-                  <Field label={t("Tipo de procedimiento")} value={exp.tipo_proc} />
-                  <Field label={t("Juzgado / Tribunal")} value={exp.juzgado} />
-                  <Field label={t("Procurador propio")} value={exp.procurador} />
-                  <Field label="N.I.G." value={exp.nig} mono />
-                  <Field label={t("Núm. autos")} value={exp.num_autos} mono />
-                </Section>
-
-                <Section title={t("Cuantías económicas")} icon={ClipboardList} cols={4}>
-                  <Field label={t("Cuantía principal")} value={fmtMoney(exp.cuantia_principal)} />
-                  <Field label={t("Intereses")} value={fmtMoney(exp.intereses)} />
-                  <Field label={t("Costas")} value={fmtMoney(exp.costas)} />
-                  <Field label={t("Cuantía total")} value={fmtMoney(exp.cuantia_total)} />
-                  <Field label={t("Importe")} value={fmtMoney(exp.importe)} />
-                  <Field label={t("Indeterminada")} value={exp.indeterminado ? "Sí" : "No"} />
-                </Section>
-
-                <Section title={t("Partes y referencias")} icon={MoreHorizontal} cols={4}>
-                  <Field label={t("Cliente")} value={exp.cliente_nombre} />
-                  <Field label={t("Parte contraria")} value={exp.contrario} />
-                  <Field label={t("Persona contacto")} value={exp.persona_contacto} />
-                  <Field label={t("Contacto")} value={exp.contacto} />
-                  <Field label={t("Ref. propia")} value={exp.ref_propia} mono />
-                  <Field label={t("Ref. expediente")} value={exp.ref_expediente} mono />
-                  <Field label={t("Centro")} value={exp.centro} />
-                  <Field label={t("Color")} value={exp.color !== "ninguno" ? exp.color : "—"} />
-                </Section>
+                <TabClienteVinculado
+                  exp={exp}
+                  clientes={clientes}
+                  linkedClient={linkedClient}
+                  linkedClientDisplayName={linkedClientDisplayName}
+                  linkedClientSummary={linkedClientSummary}
+                  fallbackClientName={fallbackClientName}
+                  draftClientName={draftClientName}
+                  expedienteId={id!}
+                  onPatch={patchExp}
+                />
+                <TabContrarios exp={exp} onPatch={patchExp} />
               </div>
             )}
 
-            {tab === "perfil" && editing && editForm && (
-              <div className="space-y-4">
-                {/* ── Identificación ── */}
-                <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                  <div className="px-5 py-3 bg-slate-50 border-b border-slate-100 flex items-center gap-2">
-                    <FolderOpen size={14} className="text-slate-400" />
-                    <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">{t("Identificación")}</h3>
+            {tab === "documentos" && (
+              <>
+                <SubPestanas tab="documentos" actual={subDe("documentos")} onChange={(s) => setSubs((p) => ({ ...p, documentos: s }))} />
+                {subDe("documentos") === "generados" && (
+                  <div className="space-y-4">
+                    <DocumentosBaseExpediente expedienteId={exp.id} bloqueado={exp.estado === "cerrado"} />
+                    <FirmasExpediente expediente={exp} locked={exp.estado === "cerrado" || exp.estado === "archivado"} onCambio={alCambiar}
+                      cliente={linkedClient ? { nombre: linkedClientDisplayName, email: linkedClient.email || null, nif: linkedClient.nif_cif || null } : exp.cliente_nombre ? { nombre: exp.cliente_nombre } : null} />
                   </div>
-                  <div className="p-4 grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <EF label={t("Núm. expediente")} mono><span className="text-sm font-mono text-slate-600">{editForm.anio}/{editForm.num_exp}</span></EF>
-                    <EF label={t("Fecha alta")}><input type="date" value={editForm.fecha_inicio} onChange={e => setEF("fecha_inicio", e.target.value)} className={EI} /></EF>
-                    <EF label={t("Fecha cierre")}><input type="date" value={editForm.fecha_cierre} onChange={e => setEF("fecha_cierre", e.target.value)} className={EI} /></EF>
-                    <div className="col-span-2 md:col-span-4">
-                      <EF label={t("Descripción *")}><input value={editForm.descripcion} onChange={e => setEF("descripcion", e.target.value)} className={EI} placeholder={t("Descripción del expediente")} /></EF>
-                    </div>
-                    <EF label={t("Tipo")}>
-                      <select value={editForm.tipo} onChange={e => setEF("tipo", e.target.value)} className={EI}>
-                        {Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-                      </select>
-                    </EF>
-                    <EF label={t("Tipos de asunto")}><input value={editForm.tipos_asunto} onChange={e => setEF("tipos_asunto", e.target.value)} className={EI} placeholder={t("Ej. Civil, Penal…")} /></EF>
-                    <EF label={t("Etapa")}><input value={editForm.etapa} onChange={e => setEF("etapa", e.target.value)} className={EI} placeholder={t("Ej. Instrucción")} /></EF>
-                    <EF label={t("Color")}>
-                      <select value={editForm.color} onChange={e => setEF("color", e.target.value)} className={EI}>
-                        {["ninguno","rojo","azul","verde","amarillo","naranja","morado"].map(c => <option key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>)}
-                      </select>
-                    </EF>
-                  </div>
-                </div>
-
-                {/* ── Procedimiento judicial ── */}
-                <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                  <div className="px-5 py-3 bg-slate-50 border-b border-slate-100 flex items-center gap-2">
-                    <Scale size={14} className="text-slate-400" />
-                    <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">{t("Procedimiento judicial")}</h3>
-                  </div>
-                  <div className="p-4 grid grid-cols-2 md:grid-cols-3 gap-4">
-                    <EF label={t("Tipo de procedimiento")}><input value={editForm.tipo_proc} onChange={e => setEF("tipo_proc", e.target.value)} className={EI} placeholder={t("Ej. Juicio Ordinario")} /></EF>
-                    <div className="col-span-2">
-                      <EF label={t("Juzgado / Tribunal")}><input value={editForm.juzgado} onChange={e => setEF("juzgado", e.target.value)} className={EI} placeholder={t("Nombre del juzgado")} /></EF>
-                    </div>
-                    <EF label={t("Procurador propio")}><input value={editForm.procurador} onChange={e => setEF("procurador", e.target.value)} className={EI} /></EF>
-                    <EF label="N.I.G." mono><input value={editForm.nig} onChange={e => setEF("nig", e.target.value)} className={EI + " font-mono"} placeholder={t("NIG del procedimiento")} /></EF>
-                    <EF label={t("Núm. autos")} mono><input value={editForm.num_autos} onChange={e => setEF("num_autos", e.target.value)} className={EI + " font-mono"} placeholder="0000/0000" /></EF>
-                  </div>
-                </div>
-
-                {/* ── Cuantías económicas ── */}
-                <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                  <div className="px-5 py-3 bg-slate-50 border-b border-slate-100 flex items-center gap-2">
-                    <ClipboardList size={14} className="text-slate-400" />
-                    <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">{t("Cuantías económicas")}</h3>
-                  </div>
-                  <div className="p-4 grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <EF label={t("Cuantía principal (€)")}><input type="number" step="0.01" value={editForm.cuantia_principal} onChange={e => setEF("cuantia_principal", e.target.value)} className={EI} placeholder="0.00" /></EF>
-                    <EF label={t("Intereses (€)")}><input type="number" step="0.01" value={editForm.intereses} onChange={e => setEF("intereses", e.target.value)} className={EI} placeholder="0.00" /></EF>
-                    <EF label={t("Costas (€)")}><input type="number" step="0.01" value={editForm.costas} onChange={e => setEF("costas", e.target.value)} className={EI} placeholder="0.00" /></EF>
-                    <EF label={t("Cuantía total (€)")}><input type="number" step="0.01" value={editForm.cuantia_total} onChange={e => setEF("cuantia_total", e.target.value)} className={EI} placeholder="0.00" /></EF>
-                    <EF label={t("Importe (€)")}><input type="number" step="0.01" value={editForm.importe} onChange={e => setEF("importe", e.target.value)} className={EI} placeholder="0.00" /></EF>
-                    <EF label={t("Indeterminada")}>
-                      <label className="flex items-center gap-2 mt-1 cursor-pointer">
-                        <input type="checkbox" checked={Boolean(editForm.indeterminado)} onChange={e => setEF("indeterminado", e.target.checked)} className="w-4 h-4 accent-red-600" />
-                        <span className="text-sm text-slate-600">{editForm.indeterminado ? t("Sí") : t("No")}</span>
-                      </label>
-                    </EF>
-                  </div>
-                </div>
-
-                {/* ── Partes y referencias ── */}
-                <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                  <div className="px-5 py-3 bg-slate-50 border-b border-slate-100 flex items-center gap-2">
-                    <MoreHorizontal size={14} className="text-slate-400" />
-                    <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">{t("Partes y referencias")}</h3>
-                  </div>
-                  <div className="p-4 grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <EF label={t("Cliente *")}>
-                      <select value={editForm.cliente_id} onChange={e => {
-                        const c = clientes.find((x: any) => x.id === e.target.value);
-                        setEF("cliente_id", e.target.value);
-                        setEF("cliente_nombre", c ? `${c.first_name || ""} ${c.last_name || ""}`.trim() || c.commercial_name || "" : "");
-                      }} className={EI}>
-                        <option value="">{t("— Sin cliente —")}</option>
-                        {clientes.map((c: any) => (
-                          <option key={c.id} value={c.id}>{`${c.first_name || ""} ${c.last_name || ""}`.trim() || c.commercial_name || c.nif_cif || t("Cliente sin nombre")}</option>
-                        ))}
-                      </select>
-                    </EF>
-                    <EF label={t("Parte contraria")}><input value={editForm.contrario} onChange={e => setEF("contrario", e.target.value)} className={EI} /></EF>
-                    <EF label={t("Persona contacto")}><input value={editForm.persona_contacto} onChange={e => setEF("persona_contacto", e.target.value)} className={EI} /></EF>
-                    <EF label={t("Contacto")}><input value={editForm.contacto} onChange={e => setEF("contacto", e.target.value)} className={EI} /></EF>
-                    <EF label={t("Ref. propia")} mono><input value={editForm.ref_propia} onChange={e => setEF("ref_propia", e.target.value)} className={EI + " font-mono"} /></EF>
-                    <EF label={t("Ref. expediente")} mono><input value={editForm.ref_expediente} onChange={e => setEF("ref_expediente", e.target.value)} className={EI + " font-mono"} /></EF>
-                    <EF label={t("Centro")}><input value={editForm.centro} onChange={e => setEF("centro", e.target.value)} className={EI} /></EF>
-                  </div>
-                </div>
-              </div>
+                )}
+                {subDe("documentos") === "adjuntos" && (
+                  <TabAdjuntosExpediente expedienteId={id!} locked={exp?.estado === "cerrado" || exp?.estado === "archivado"} />
+                )}
+                {subDe("documentos") === "datos" && (
+                  <DatosDocumentosExpediente expedienteId={id!} bloqueado={exp.estado === "cerrado"} />
+                )}
+              </>
             )}
 
-            {tab === "notas" && (
-              <TabNotas
-                expedienteId={id!}
-                legacyNote={exp.observaciones}
-                onLegacyUpdated={(next) => setExp((prev: any) => (prev ? { ...prev, observaciones: next || null } : prev))}
-                locked={exp?.estado === "cerrado" || exp?.estado === "archivado"}
-              />
+            {tab === "plazos" && (
+              <SubPestanas tab="plazos" actual={subDe("plazos")} onChange={(s) => setSubs((p) => ({ ...p, plazos: s }))} />
             )}
-
-            {tab === "clientes" && (
-              <TabClienteVinculado
-                exp={exp}
-                clientes={clientes}
-                linkedClient={linkedClient}
-                linkedClientDisplayName={linkedClientDisplayName}
-                linkedClientSummary={linkedClientSummary}
-                fallbackClientName={fallbackClientName}
-                draftClientName={draftClientName}
-                expedienteId={id!}
-                onPatch={patchExp}
-              />
+            {tab === "plazos" && subDe("plazos") === "todo" && (
+              <PlazosYAgenda expedienteId={id!} agendaEventos={agendaEvents} miembros={miembros}
+                locked={exp?.estado === "cerrado" || exp?.estado === "archivado"} onCambio={alCambiar}
+                onIr={(s) => setSubs((p) => ({ ...p, plazos: s }))} />
             )}
-
-            {tab === "contrarios" && (
-              <TabContrarios exp={exp} onPatch={patchExp} />
-            )}
-
-            {tab === "datos_documentos" && (
-              <DatosDocumentosExpediente expedienteId={id!} bloqueado={exp.estado === "cerrado"} />
-            )}
-            {tab === "relacionados" && (
-              <TabExpedientesRelacionados
-                expedienteId={id!}
-                currentRef={exp.ref_expediente || `${exp.anio}/${exp.num_exp}`}
-                clienteId={exp.cliente_id}
-                contrario={exp.contrario}
-                locked={false}
-              />
-            )}
-
-            {tab === "juzgados" && (
-              <Section title={t("Juzgado y procedimiento")} icon={Scale} cols={3}>
-                <Field label={t("Juzgado / Tribunal")} value={exp.juzgado} />
-                <Field label={t("Tipo de procedimiento")} value={exp.tipo_proc} />
-                <Field label="N.I.G." value={exp.nig} mono />
-                <Field label={t("Núm. autos")} value={exp.num_autos} mono />
-                <Field label={t("Procurador propio")} value={exp.procurador} />
-              </Section>
-            )}
-
-            {tab === "tareas" && (
+            {tab === "plazos" && subDe("plazos") === "tareas" && (
               <TabTareas
                 expedienteId={id!}
                 clienteId={exp.cliente_id}
@@ -6097,6 +5505,7 @@ export default function ExpedienteDetail() {
                 locked={exp?.estado === "cerrado" || exp?.estado === "archivado"}
               />
             )}
+
             {tab === "actuacion" && (
               <TabActuacion
                 expedienteId={id!}
@@ -6108,12 +5517,17 @@ export default function ExpedienteDetail() {
                 locked={exp?.estado === "cerrado" || exp?.estado === "archivado"}
               />
             )}
-            {tab === "adjuntos" && (
-              <TabAdjuntosExpediente
+
+            {tab === "relacionados" && (
+              <TabExpedientesRelacionados
                 expedienteId={id!}
-                locked={exp?.estado === "cerrado" || exp?.estado === "archivado"}
+                currentRef={exp.ref_expediente || `${exp.anio}/${exp.num_exp}`}
+                clienteId={exp.cliente_id}
+                contrario={exp.contrario}
+                locked={false}
               />
             )}
+
             {tab === "economico" && (() => {
               const allBilling = billing?.facturas || [];
               // Facturas directamente vinculadas a este expediente
@@ -6159,8 +5573,10 @@ export default function ExpedienteDetail() {
               );
               return (
                 <div className="space-y-5">
+                  {/* Resumen: provisión, gastos, trabajo, saldo y «Facturar lo pendiente» */}
+                  <EconomicoResumen expediente={exp} recarga={recargaEco} />
                   {/* Apuntes contables */}
-                  <TabApuntesEconomicos expedienteId={id!} locked={exp?.estado === "cerrado" || exp?.estado === "archivado"} />
+                  <TabApuntesEconomicos expedienteId={id!} locked={exp?.estado === "cerrado" || exp?.estado === "archivado"} onCambio={alCambiar} />
 
                   {/* Divisor */}
                   <div className="flex items-center gap-3 pt-2">
@@ -6245,28 +5661,34 @@ export default function ExpedienteDetail() {
               );
             })()}
 
-            {tab === "cronologia" && (
-              <CronologiaTab
-                expedienteId={id!}
-                expediente={exp}
-                notificaciones={notificaciones}
-                loading={notifLoading}
-                getToken={getToken}
-                onRefresh={() => setNotificaciones(null)}
-                locked={exp?.estado === "cerrado" || exp?.estado === "archivado"}
-              />
+            {tab === "notificaciones" && (
+              <NotificacionesExpediente expediente={exp} locked={exp?.estado === "cerrado" || exp?.estado === "archivado"}
+                onPatch={patchExp} onCambio={alCambiar} />
             )}
 
-            {tab === "correo" && (
+            {tab === "comunicaciones" && (
+              <SubPestanas tab="comunicaciones" actual={subDe("comunicaciones")} onChange={(s) => setSubs((p) => ({ ...p, comunicaciones: s }))} />
+            )}
+            {tab === "comunicaciones" && subDe("comunicaciones") === "todo" && (
+              <Comunicaciones expedienteId={id!} onIr={(s) => setSubs((p) => ({ ...p, comunicaciones: s }))} />
+            )}
+            {tab === "comunicaciones" && subDe("comunicaciones") === "correo" && (
               <TabCorreoExpediente
                 expedienteId={id!}
                 expedienteRef={exp.ref_expediente || `${exp.anio}/${exp.num_exp}`}
                 locked={exp?.estado === "cerrado" || exp?.estado === "archivado"}
               />
             )}
-
-            {tab === "conversaciones" && (
+            {tab === "comunicaciones" && subDe("comunicaciones") === "conversaciones" && (
               <ConversacionesTab expedienteId={id!} />
+            )}
+            {tab === "comunicaciones" && subDe("comunicaciones") === "notas" && (
+              <TabNotas
+                expedienteId={id!}
+                legacyNote={exp.observaciones}
+                onLegacyUpdated={(next) => setExp((prev: any) => (prev ? { ...prev, observaciones: next || null } : prev))}
+                locked={exp?.estado === "cerrado" || exp?.estado === "archivado"}
+              />
             )}
 
             {tab === "historial" && (() => {
@@ -6469,7 +5891,7 @@ export default function ExpedienteDetail() {
               );
             })()}
 
-            {tab === "agenda" && (() => {
+            {tab === "plazos" && subDe("plazos") === "agenda" && (() => {
               const TYPE_BADGE: Record<string, string> = {
                 cita:    "bg-blue-100 text-blue-700",
                 plazo:   "bg-red-100 text-red-700",
@@ -6798,23 +6220,13 @@ export default function ExpedienteDetail() {
           </div>
           </div>{/* closes col2 */}
 
-          {/* Columna 3: Panel indicadores */}
-          {id && (
-            <div
-              className={`anim-fade-up w-full flex-shrink-0 ${indCollapsed ? "xl:!w-4" : ""} xl:w-[280px] 2xl:w-[300px] xl:sticky xl:top-6`}
-              style={{ animationDelay: '200ms' }}
-            >
-              <PanelIndicadoresExpediente
-                expedienteId={id}
-                onTabChange={(t) => setTab(t as any)}
-                collapsed={indCollapsed}
-                onToggleCollapsed={toggleIndCollapsed}
-              />
-            </div>
-          )}
-
         </div>{/* closes inner wrapper */}
       </div>{/* closes 3-col body */}
+
+      {cerrarOpen && (
+        <CerrarExpedienteModal expedienteId={exp.id} onClose={() => setCerrarOpen(false)} onIr={ir}
+          onCerrar={async () => { await handleToggleEstado(); alCambiar(); }} />
+      )}
 
       {plaudModalOpen && typeof document !== "undefined" && createPortal(
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4" onClick={() => setPlaudModalOpen(false)}>
