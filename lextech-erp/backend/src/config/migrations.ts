@@ -3303,7 +3303,11 @@ export async function runMigrations(): Promise<void> {
         `etiquetas   TEXT[] NOT NULL DEFAULT '{}'`,
         `campos      JSONB NOT NULL DEFAULT '{}'`,
         `etapa_desde TIMESTAMPTZ NOT NULL DEFAULT NOW()`,
+        // 01/12/2026: conversación de Instagram de la que salió (Comunicación Externa → «Añadir al CRM»).
+        `instagram_igsid VARCHAR(64)`,
       ]) await client.query(`ALTER TABLE crm_oportunidades ADD COLUMN IF NOT EXISTS ${col}`);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_crm_oportunidades_igsid ON crm_oportunidades (organizacion_id, instagram_igsid) WHERE instagram_igsid IS NOT NULL`);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_crm_oportunidades_cliente ON crm_oportunidades (organizacion_id, cliente_id) WHERE cliente_id IS NOT NULL`);
       await client.query(`CREATE INDEX IF NOT EXISTS idx_crm_etapas_embudo ON crm_etapas (embudo_id, orden)`);
       await client.query(`CREATE INDEX IF NOT EXISTS idx_crm_oportunidades_etapa ON crm_oportunidades (etapa_id, estado)`);
     } catch (e: any) {

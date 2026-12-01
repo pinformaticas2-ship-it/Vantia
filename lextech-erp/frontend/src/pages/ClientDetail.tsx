@@ -1,4 +1,5 @@
 ﻿import React, { useContext, useEffect, useState, useRef, useCallback, useMemo } from "react";
+import OportunidadesCliente from "../components/OportunidadesCliente";
 import { IDIOMAS, nombreIdioma } from "../lib/idiomas";
 import { createPortal } from "react-dom";
 import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -4142,6 +4143,7 @@ export default function ClientDetail() {
           <div className="anim-fade-up flex-1 min-w-0 flex flex-col gap-6 w-full" style={{ animationDelay: '130ms' }}>
             <div style={{ display: activeTab === "perfil" ? "block" : "none" }}>
               {!editing && <TabPerfil client={client} formatDate={formatDate} age={age} />}
+              {!editing && <OportunidadesCliente clientId={id!} />}
               {editing && editForm && (
                 <div className="space-y-4">
                   {/* Datos principales */}

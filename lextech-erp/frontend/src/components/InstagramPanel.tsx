@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@clerk/clerk-react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
-  AlertTriangle, ArrowLeft, CheckCircle2, Clock, Copy, ExternalLink, EyeOff, Flag, Heart, Image as ImageIcon, Instagram, Loader2,
+  AlertTriangle, ArrowLeft, CheckCircle2, Clock, Copy, ExternalLink, EyeOff, Flag, Heart, HeartHandshake, Image as ImageIcon, Instagram, Loader2,
   Lock, MessageCircle, MessageSquare, Plus, RefreshCw, Search, Send, ShieldCheck, Trash2, Unplug, Upload, UserRound, XCircle,
 } from "lucide-react";
 import { Spinner } from "./Spinner";
@@ -326,7 +326,9 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
   const [lista, setLista] = useState<Conversacion[]>([]);
   const [cargando, setCargando] = useState(true);
   const [q, setQ] = useState("");
-  const [sel, setSel] = useState<string>("");
+  // ?ig=<igsid> (desde el CRM): abre esa conversación.
+  const [searchParams] = useSearchParams();
+  const [sel, setSel] = useState<string>(() => searchParams.get("ig") || "");
   const [hilo, setHilo] = useState<{ mensajes: Mensaje[]; ventanaAbierta: boolean; ventanaCierra: string | null; agenteHumano?: boolean } | null>(null);
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -428,10 +430,11 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
             <div className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-3">
               {isMobile && <button type="button" onClick={() => setSel("")} className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-500"><ArrowLeft size={16} /></button>}
               <Avatar c={actual} size={40} />
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-bold text-slate-900">{nombreDe(actual)}</p>
                 {actual.username && <a href={`https://instagram.com/${actual.username}`} target="_blank" rel="noreferrer" className="text-xs text-slate-500 hover:underline">@{actual.username}</a>}
               </div>
+              <BotonCrm api={api} c={actual} />
             </div>
             <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-4 sm:px-6">
               {!hilo ? <div className="flex justify-center py-10"><Spinner size="sm" muted /></div> : hilo.mensajes.map((m) => (
@@ -476,6 +479,39 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
         )}
       </section>
     </div>
+  );
+}
+
+/**
+ * CRM (01/12/2026): quien escribe por Instagram suele ser un posible cliente.
+ * «Añadir al CRM» abre el alta de oportunidad ya rellena y enlazada con esta
+ * conversación; si ya está, «Ver en el CRM» lleva a su oportunidad. Sin
+ * permiso de Clientes (el del CRM) no se muestra.
+ */
+function BotonCrm({ api, c }: { api: (p: string, i?: RequestInit) => Promise<any>; c: Conversacion }) {
+  const navigate = useNavigate();
+  const [estado, setEstado] = useState<{ igsid: string; oportunidad: { id: string; nombre: string } | null } | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    setEstado(null);
+    api(`/api/crm/oportunidades?igsid=${encodeURIComponent(c.igsid)}&estado=todas`)
+      .then((l: any[]) => { if (vivo) setEstado({ igsid: c.igsid, oportunidad: l?.[0] ? { id: l[0].id, nombre: l[0].nombre } : null }); })
+      .catch(() => {});
+    return () => { vivo = false; };
+  }, [api, c.igsid]);
+  if (!estado || estado.igsid !== c.igsid) return null;
+  if (estado.oportunidad) {
+    return (
+      <button type="button" onClick={() => navigate(`/dashboard/crm?o=${estado.oportunidad!.id}`)}
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100">
+        <HeartHandshake size={14} />{" "}{t("Ver en el CRM")}</button>
+    );
+  }
+  const p = new URLSearchParams({ nueva: "1", origen: "instagram", instagram_igsid: c.igsid, nombre: c.nombre || (c.username ? `@${c.username}` : "") });
+  return (
+    <button type="button" onClick={() => navigate(`/dashboard/crm?${p}`)}
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+      <Plus size={14} />{" "}{t("Añadir al CRM")}</button>
   );
 }
 

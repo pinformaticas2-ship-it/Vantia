@@ -3674,9 +3674,22 @@ export default function Agenda() {
   const [searchParams, setSearchParams] = useSearchParams();
   useEffect(() => {
     if (searchParams.get("nuevo") !== "1") return;
-    openNew();
+    // &titulo=…&invitado=… (CRM → «Agendar reunión», 01/12/2026): el formulario ya relleno.
+    const titulo = searchParams.get("titulo");
+    const invitado = searchParams.get("invitado");
+    if (titulo || invitado) {
+      setEditEvent(null);
+      setErrorMsg(null);
+      setDefaultDate(null);
+      setExpandInitialData({ ...emptyForm(), title: titulo || "", guests: invitado && invitado.includes("@") ? [invitado] : [] });
+      setShowModal(true);
+    } else {
+      openNew();
+    }
     const next = new URLSearchParams(searchParams);
     next.delete("nuevo");
+    next.delete("titulo");
+    next.delete("invitado");
     setSearchParams(next, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);

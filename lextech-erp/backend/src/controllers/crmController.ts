@@ -327,19 +327,25 @@ export async function listarOportunidades(req: Request, res: Response) {
     const estado = req.query.estado === 'todas' ? null : ESTADOS.includes(String(req.query.estado) as any) ? String(req.query.estado) : 'abierta';
     const embudo = esUuid(req.query.embudo) ? String(req.query.embudo) : null;
     const mias = req.query.mias === '1' ? (req as any).auth?.userId : null;
+    // ?cliente= (ficha del cliente) y ?igsid= (conversación de Instagram): las suyas.
+    const cliente = esUuid(req.query.cliente) ? String(req.query.cliente) : null;
+    const igsid = req.query.igsid ? String(req.query.igsid).slice(0, 64) : null;
     const { rows } = await pool.query(
-      `SELECT o.*,
+      `SELECT o.*, s.nombre AS etapa_nombre,
               (SELECT COUNT(*)::int FROM crm_actividades a WHERE a.oportunidad_id = o.id AND a.tipo <> 'etapa') AS n_actividades
          FROM crm_oportunidades o
+         LEFT JOIN crm_etapas s ON s.id = o.etapa_id
         WHERE o.organizacion_id = $1
           AND ($2::uuid IS NULL OR o.embudo_id = $2)
           AND ($3::text IS NULL OR o.estado = $3)
           AND ($4::text IS NULL OR o.nombre ILIKE $4 OR o.asunto ILIKE $4 OR o.email ILIKE $4 OR o.telefono ILIKE $4
                OR o.area ILIKE $4 OR array_to_string(o.etiquetas, ' ') ILIKE $4)
           AND ($5::text IS NULL OR o.responsable_user_id = $5)
+          AND ($6::uuid IS NULL OR o.cliente_id = $6)
+          AND ($7::text IS NULL OR o.instagram_igsid = $7)
         ORDER BY o.updated_at DESC
         LIMIT 1000`,
-      [org, embudo, estado, q ? `%${q}%` : null, mias],
+      [org, embudo, estado, q ? `%${q}%` : null, mias, cliente, igsid],
     );
     return ok(res, rows);
   } catch (e: any) { return fallo(res, e.message); }
@@ -379,7 +385,20 @@ export async function verOportunidad(req: Request, res: Response) {
       `SELECT * FROM crm_actividades WHERE oportunidad_id = $1 AND organizacion_id = $2 ORDER BY created_at DESC LIMIT 300`,
       [o.id, (req as any).organizacionId],
     );
-    return ok(res, { ...o, actividades: rows });
+    // Con qué más está enlazada: su conversación de Instagram y su ficha de cliente.
+    const [ig, cli] = await Promise.all([
+      o.instagram_igsid
+        ? pool.query(`SELECT username, name FROM instagram_contactos WHERE organizacion_id = $1 AND igsid = $2`, [o.organizacion_id, o.instagram_igsid])
+        : Promise.resolve({ rows: [] as any[] }),
+      o.cliente_id
+        ? pool.query(`SELECT TRIM(CONCAT_WS(' ', NULLIF(first_name, ''), NULLIF(last_name, ''))) AS nombre, commercial_name FROM entities WHERE id = $1 AND organizacion_id = $2`, [o.cliente_id, o.organizacion_id])
+        : Promise.resolve({ rows: [] as any[] }),
+    ]);
+    return ok(res, {
+      ...o, actividades: rows,
+      instagram: ig.rows[0] ? { username: ig.rows[0].username, nombre: ig.rows[0].name } : null,
+      cliente_nombre: cli.rows[0] ? (cli.rows[0].nombre || cli.rows[0].commercial_name || null) : null,
+    });
   } catch (e: any) { return fallo(res, e.message); }
 }
 
@@ -394,6 +413,58 @@ async function camposValidos(org: string, valores: any): Promise<Record<string, 
     else out[c.id] = String(v).slice(0, 1000);
   }
   return out;
+}
+
+// ── Duplicados (01/12/2026) ─────────────────────────────────────────────────
+// Antes se podía dar de alta dos veces a la misma persona (dos compañeros a la
+// vez, o alguien que ya era cliente). Se compara por correo, por teléfono (los
+// 9 últimos dígitos, así «+34 600 11 22 33» y «600112233» son el mismo) y por
+// la conversación de Instagram.
+const nueveDigitos = (v: any) => { const d = String(v ?? '').replace(/\D/g, ''); return d.length >= 9 ? d.slice(-9) : null; };
+const correo = (v: any) => { const s = String(v ?? '').trim().toLowerCase(); return s.includes('@') ? s : null; };
+
+export async function buscarDuplicados(db: { query: typeof pool.query }, org: string, d: { email?: any; telefono?: any; igsid?: any; excluir?: string | null }) {
+  const email = correo(d.email);
+  const tel = nueveDigitos(d.telefono);
+  const igsid = d.igsid ? String(d.igsid).slice(0, 64) : null;
+  if (!email && !tel && !igsid) return { oportunidades: [] as any[], clientes: [] as any[] };
+  const [ops, cls] = await Promise.all([
+    db.query(
+      `SELECT o.id, o.nombre, o.estado, s.nombre AS etapa
+         FROM crm_oportunidades o LEFT JOIN crm_etapas s ON s.id = o.etapa_id
+        WHERE o.organizacion_id = $1 AND ($5::uuid IS NULL OR o.id <> $5)
+          AND (($2::text IS NOT NULL AND LOWER(o.email) = $2)
+            OR ($3::text IS NOT NULL AND RIGHT(REGEXP_REPLACE(COALESCE(o.telefono, ''), '\\D', '', 'g'), 9) = $3)
+            OR ($4::text IS NOT NULL AND o.instagram_igsid = $4))
+        ORDER BY (o.estado = 'abierta') DESC, o.updated_at DESC LIMIT 5`,
+      [org, email, tel, igsid, d.excluir || null],
+    ),
+    email || tel ? db.query(
+      `SELECT id, TRIM(CONCAT_WS(' ', NULLIF(first_name, ''), NULLIF(last_name, ''))) AS nombre, commercial_name, client_status
+         FROM entities
+        WHERE organizacion_id = $1 AND type = 'CLIENTE'
+          AND (($2::text IS NOT NULL AND LOWER(email) = $2)
+            OR ($3::text IS NOT NULL AND $3 IN (RIGHT(REGEXP_REPLACE(COALESCE(phone_1, ''), '\\D', '', 'g'), 9),
+                                                RIGHT(REGEXP_REPLACE(COALESCE(phone_mobile, ''), '\\D', '', 'g'), 9),
+                                                RIGHT(REGEXP_REPLACE(COALESCE(phone_2, ''), '\\D', '', 'g'), 9))))
+        ORDER BY created_at DESC LIMIT 5`,
+      [org, email, tel],
+    ) : Promise.resolve({ rows: [] as any[] }),
+  ]);
+  return {
+    oportunidades: ops.rows,
+    clientes: cls.rows.map((c: any) => ({ id: c.id, nombre: c.nombre || c.commercial_name || '—', estado: c.client_status })),
+  };
+}
+
+/** GET /api/crm/duplicados?email=&telefono=&igsid=&excluir= — para avisar mientras se escribe. */
+export async function verDuplicados(req: Request, res: Response) {
+  try {
+    const q = req.query;
+    return ok(res, await buscarDuplicados(pool, (req as any).organizacionId, {
+      email: q.email, telefono: q.telefono, igsid: q.igsid, excluir: esUuid(q.excluir) ? String(q.excluir) : null,
+    }));
+  } catch (e: any) { return fallo(res, e.message); }
 }
 
 async function clienteDelDespacho(org: string, id: any): Promise<string | null> {
@@ -423,17 +494,43 @@ export async function crearOportunidad(req: Request, res: Response) {
     if (!etapa) return fallo(res, 'Ese embudo no tiene etapas.', 400);
     const responsable = b.responsable_user_id ? String(b.responsable_user_id).slice(0, 150) : userId;
     const responsableNombre = responsable === userId ? autor : (texto(b.responsable_nombre, 200) || await resolveUserName(responsable).catch(() => null));
-    const { rows } = await pool.query(
-      `INSERT INTO crm_oportunidades (organizacion_id, nombre, telefono, email, origen, asunto, area, valor_estimado,
-                                      responsable_user_id, responsable_nombre, proxima_accion, proxima_accion_at, cliente_id,
-                                      etiquetas, campos, created_by, embudo_id, etapa_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
-      [org, nombre, texto(b.telefono, 40), texto(b.email, 200), ORIGENES.includes(b.origen) ? b.origen : 'otro',
-        texto(b.asunto), texto(b.area, 120), importe(b.valor_estimado), responsable, responsableNombre,
-        texto(b.proxima_accion, 500), fechaHora(b.proxima_accion_at), await clienteDelDespacho(org, b.cliente_id),
-        etiquetas(b.etiquetas), JSON.stringify(await camposValidos(org, b.campos)), userId, etapa.embudo_id, etapa.id],
-    );
-    let o = rows[0];
+    // Conversación de Instagram de la que sale (solo si es de este despacho).
+    const igsid = b.instagram_igsid
+      ? (await pool.query(`SELECT igsid FROM instagram_contactos WHERE organizacion_id = $1 AND igsid = $2`, [org, String(b.instagram_igsid).slice(0, 64)])).rows[0]?.igsid || null
+      : null;
+    const campos = JSON.stringify(await camposValidos(org, b.campos));
+    const clienteId = await clienteDelDespacho(org, b.cliente_id);
+    // Comprobar duplicados e insertar bajo el mismo cerrojo: si dos personas dan
+    // de alta a la vez al mismo contacto, la segunda ve el aviso.
+    const db = await pool.connect();
+    let o: any;
+    try {
+      await db.query('BEGIN');
+      await db.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`crm-alta:${org}`]);
+      if (!b.forzar) {
+        const dup = await buscarDuplicados(db, org, { email: b.email, telefono: b.telefono, igsid });
+        if (dup.oportunidades.some((x: any) => x.estado === 'abierta') || dup.clientes.length) {
+          await db.query('ROLLBACK');
+          return res.status(409).json({ success: false, error: 'Ya existe una oportunidad abierta o un cliente con esos datos.', duplicados: dup });
+        }
+      }
+      o = (await db.query(
+        `INSERT INTO crm_oportunidades (organizacion_id, nombre, telefono, email, origen, asunto, area, valor_estimado,
+                                        responsable_user_id, responsable_nombre, proxima_accion, proxima_accion_at, cliente_id,
+                                        etiquetas, campos, created_by, embudo_id, etapa_id, instagram_igsid)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING *`,
+        [org, nombre, texto(b.telefono, 40), texto(b.email, 200), ORIGENES.includes(b.origen) ? b.origen : 'otro',
+          texto(b.asunto), texto(b.area, 120), importe(b.valor_estimado), responsable, responsableNombre,
+          texto(b.proxima_accion, 500), fechaHora(b.proxima_accion_at), clienteId,
+          etiquetas(b.etiquetas), campos, userId, etapa.embudo_id, etapa.id, igsid],
+      )).rows[0];
+      await db.query('COMMIT');
+    } catch (e) {
+      await db.query('ROLLBACK').catch(() => {});
+      throw e;
+    } finally {
+      db.release();
+    }
     // Reglas de la etapa de entrada (sin pisar una próxima acción escrita a mano)
     const auto = alEntrarEn(etapa);
     if (o.proxima_accion) { delete auto.proxima_accion; delete auto.proxima_accion_at; }
@@ -527,15 +624,30 @@ export async function anadirActividad(req: Request, res: Response) {
  *  existente) y marca la oportunidad como ganada. */
 export async function convertirEnCliente(req: Request, res: Response) {
   const org = (req as any).organizacionId;
+  if (!esUuid(req.params.id)) return fallo(res, 'Oportunidad no encontrada.', 404);
+  const yo = await quien(req);
+  const db = await pool.connect();
   try {
-    const o = await laOportunidad(req, req.params.id);
-    if (!o) return fallo(res, 'Oportunidad no encontrada.', 404);
-    let clienteId = o.cliente_id || await clienteDelDespacho(org, req.body?.cliente_id);
+    await db.query('BEGIN');
+    // Bloquea la oportunidad: dos clics (o dos personas) a la vez no crean dos clientes.
+    const o = (await db.query(`SELECT * FROM crm_oportunidades WHERE id = $1 AND organizacion_id = $2 FOR UPDATE`, [req.params.id, org])).rows[0];
+    if (!o) { await db.query('ROLLBACK'); return fallo(res, 'Oportunidad no encontrada.', 404); }
+    let clienteId: string | null = o.cliente_id || await clienteDelDespacho(org, req.body?.cliente_id);
     let creado = false;
-    const yo = await quien(req);
+    let enlazado = false;
     if (!clienteId) {
-      const numero = await resolveNextInternalNumber(pool, org);
-      const { rows } = await pool.query(
+      // Si ya es cliente (mismo correo o teléfono), se enlaza en vez de duplicarlo.
+      const ya = (await buscarDuplicados(db, org, { email: o.email, telefono: o.telefono })).clientes[0];
+      if (ya) {
+        clienteId = ya.id;
+        enlazado = true;
+        await db.query(`UPDATE entities SET client_status = 'Alta' WHERE id = $1 AND organizacion_id = $2 AND client_status = 'Potencial'`, [ya.id, org]);
+      }
+    }
+    if (!clienteId) {
+      await db.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`entities-numero:${org}`]);
+      const numero = await resolveNextInternalNumber(db, org);
+      const { rows } = await db.query(
         `INSERT INTO entities (internal_number, type, client_status, first_name, email, phone_1, organizacion_id, created_by, date_alta)
          VALUES ($1, 'CLIENTE', 'Alta', $2, $3, $4, $5, $6, CURRENT_DATE) RETURNING id`,
         [numero, o.nombre, o.email, o.telefono, org, yo.userId],
@@ -543,11 +655,34 @@ export async function convertirEnCliente(req: Request, res: Response) {
       clienteId = rows[0].id;
       creado = true;
     }
-    const nueva = await guardarCambios(org, o.id, { estado: 'ganada', cliente_id: clienteId, cerrada_at: o.cerrada_at || new Date().toISOString() });
-    await apuntar(org, o.id, 'etapa', `Estado: ganada. ${creado ? 'Se ha dado de alta como cliente.' : 'Enlazada con su ficha de cliente.'}`, yo);
+    // También a la etapa ganada de su embudo («Hoja de encargo firmada»): antes
+    // quedaba «ganada» pero en «Nuevo lead», y el tablero no cuadraba.
+    const actual = o.etapa_id ? (await db.query(`SELECT tipo FROM crm_etapas WHERE id = $1`, [o.etapa_id])).rows[0] : null;
+    const ganada = actual?.tipo === 'ganada' || !o.embudo_id ? null
+      : (await db.query(`SELECT id, nombre FROM crm_etapas WHERE embudo_id = $1 AND tipo = 'ganada' ORDER BY orden LIMIT 1`, [o.embudo_id])).rows[0] || null;
+    const nueva = (await db.query(
+      `UPDATE crm_oportunidades SET estado = 'ganada', cliente_id = $3, cerrada_at = COALESCE(cerrada_at, NOW()), updated_at = NOW(),
+              etapa_id = COALESCE($4, etapa_id), etapa_desde = CASE WHEN $4::uuid IS NULL THEN etapa_desde ELSE NOW() END
+        WHERE id = $1 AND organizacion_id = $2 RETURNING *`,
+      [o.id, org, clienteId, ganada?.id || null],
+    )).rows[0];
+    // La conversación de Instagram queda también en la ficha del cliente.
+    if (o.instagram_igsid) {
+      await db.query(`UPDATE instagram_contactos SET client_id = COALESCE(client_id, $3) WHERE organizacion_id = $1 AND igsid = $2`, [org, o.instagram_igsid, clienteId]);
+    }
+    await db.query(
+      `INSERT INTO crm_actividades (oportunidad_id, organizacion_id, tipo, texto, user_id, user_name) VALUES ($1,$2,'etapa',$3,$4,$5)`,
+      [o.id, org, `Estado: ganada. ${creado ? 'Se ha dado de alta como cliente.' : 'Enlazada con su ficha de cliente.'}`, yo.userId, yo.nombre],
+    );
+    await db.query('COMMIT');
     void logActivityForReq(req, `CRM: «${o.nombre}» convertida en cliente`, 'CLIENT', clienteId!, o.nombre).catch(() => {});
-    return ok(res, { oportunidad: nueva, clienteId, creado });
-  } catch (e: any) { return fallo(res, e.message); }
+    return ok(res, { oportunidad: nueva, clienteId, creado, enlazado });
+  } catch (e: any) {
+    await db.query('ROLLBACK').catch(() => {});
+    return fallo(res, e.message);
+  } finally {
+    db.release();
+  }
 }
 
 /** DELETE /api/crm/oportunidades/:id — para las creadas por error. */
@@ -594,6 +729,87 @@ export async function moverOportunidadAEtapa(org: string, id: string, etapaId: s
   return { antes: anterior?.nombre || '', despues: etapa.nombre };
 }
 
+// ── Reserva pública de cita → CRM (01/12/2026) ─────────────────────────────
+// Quien reserva desde la página pública de citas y no es cliente es un posible
+// cliente: entra en el CRM (o, si ya tenía una oportunidad abierta, se apunta
+// la cita en ella y avanza a «Reunión agendada»). Los clientes no entran.
+const ES_ETAPA_REUNION = /reuni[oó]n\s+agendada|meeting\s+(booked|scheduled)/i;
+
+export async function oportunidadDesdeReserva(org: string, r: {
+  nombre: string; email: string; notas: string | null; cuando: string; responsableId: string | null; responsableNombre: string | null;
+}): Promise<{ id: string; nueva: boolean } | null> {
+  await asegurarEmbudos(org);
+  const db = await pool.connect();
+  let resultado: { o: any; etapa: any; anterior: string | null; nueva: boolean } | null = null;
+  try {
+    await db.query('BEGIN');
+    await db.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`crm-alta:${org}`]);
+    const dup = await buscarDuplicados(db, org, { email: r.email });
+    if (dup.clientes.length) { await db.query('COMMIT'); return null; }
+    const abierta = dup.oportunidades.find((x: any) => x.estado === 'abierta');
+    if (abierta) {
+      const o = (await db.query(`SELECT * FROM crm_oportunidades WHERE id = $1 FOR UPDATE`, [abierta.id])).rows[0];
+      const etapas = (await db.query(`SELECT * FROM crm_etapas WHERE embudo_id = $1 ORDER BY orden`, [o.embudo_id])).rows;
+      const actual = etapas.find((e: any) => e.id === o.etapa_id);
+      const reunion = etapas.find((e: any) => ES_ETAPA_REUNION.test(e.nombre));
+      await db.query(
+        `INSERT INTO crm_actividades (oportunidad_id, organizacion_id, tipo, texto, user_id, user_name) VALUES ($1,$2,'reunion',$3,NULL,'Vantia')`,
+        [o.id, org, `Ha reservado una cita: ${r.cuando}.${r.notas ? `\n${r.notas}` : ''}`],
+      );
+      // Solo hacia delante: si ya estaba más avanzada, no se le hace retroceder.
+      if (reunion && (!actual || reunion.orden > actual.orden)) {
+        const cambios = alEntrarEn(reunion);
+        const cols = Object.keys(cambios);
+        const nueva = (await db.query(
+          `UPDATE crm_oportunidades SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')}, updated_at = NOW() WHERE id = $1 RETURNING *`,
+          [o.id, ...cols.map((c) => cambios[c])],
+        )).rows[0];
+        await db.query(
+          `INSERT INTO crm_actividades (oportunidad_id, organizacion_id, tipo, texto, user_id, user_name) VALUES ($1,$2,'etapa',$3,NULL,'Vantia')`,
+          [o.id, org, `${actual?.nombre || 'Sin etapa'} → ${reunion.nombre}`],
+        );
+        resultado = { o: nueva, etapa: reunion, anterior: actual?.nombre || null, nueva: false };
+      } else {
+        await db.query(`UPDATE crm_oportunidades SET updated_at = NOW() WHERE id = $1`, [o.id]);
+        resultado = { o, etapa: null, anterior: null, nueva: false };
+      }
+    } else {
+      const etapas = (await db.query(
+        `SELECT s.* FROM crm_etapas s JOIN crm_embudos e ON e.id = s.embudo_id
+          WHERE s.organizacion_id = $1 ORDER BY e.orden, e.created_at, s.orden`, [org],
+      )).rows;
+      const primerEmbudo = etapas[0]?.embudo_id;
+      const etapa = etapas.find((e: any) => e.embudo_id === primerEmbudo && ES_ETAPA_REUNION.test(e.nombre)) || etapas[0];
+      if (!etapa) { await db.query('COMMIT'); return null; }
+      const auto = alEntrarEn(etapa);
+      const o = (await db.query(
+        `INSERT INTO crm_oportunidades (organizacion_id, nombre, email, origen, asunto, responsable_user_id, responsable_nombre,
+                                        proxima_accion, proxima_accion_at, embudo_id, etapa_id, estado, etapa_desde, created_by)
+         VALUES ($1,$2,$3,'web',$4,$5,$6,$7,$8,$9,$10,'abierta',NOW(),NULL) RETURNING *`,
+        [org, r.nombre.slice(0, 200), r.email.slice(0, 200), r.notas, r.responsableId, r.responsableNombre,
+          auto.proxima_accion || null, auto.proxima_accion_at || null, etapa.embudo_id, etapa.id],
+      )).rows[0];
+      await db.query(
+        `INSERT INTO crm_actividades (oportunidad_id, organizacion_id, tipo, texto, user_id, user_name) VALUES ($1,$2,'etapa',$3,NULL,'Vantia')`,
+        [o.id, org, `Oportunidad creada al reservar una cita (${r.cuando}) en «${etapa.nombre}».`],
+      );
+      resultado = { o, etapa, anterior: null, nueva: true };
+    }
+    await db.query('COMMIT');
+  } catch (e) {
+    await db.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    db.release();
+  }
+  const { o, etapa, anterior, nueva } = resultado!;
+  if (etapa) {
+    avisarResponsable(o, etapa);
+    emitirOportunidad(org, nueva ? 'oportunidad.creada' : 'crm.etapa', o, etapa.nombre, anterior, null);
+  }
+  return { id: o.id, nueva };
+}
+
 export async function aplicarReglasDeTiempo(): Promise<number> {
   const { rows } = await pool.query(
     `SELECT o.*, s.nombre AS etapa_nombre, d.id AS destino_id
@@ -608,7 +824,17 @@ export async function aplicarReglasDeTiempo(): Promise<number> {
   for (const o of rows) {
     const destino = (await pool.query(`SELECT * FROM crm_etapas WHERE id = $1`, [o.destino_id])).rows[0];
     if (!destino) continue;
-    const nueva = await guardarCambios(o.organizacion_id, o.id, alEntrarEn(destino));
+    // Solo si sigue donde estaba: si alguien la ha movido o cerrado mientras
+    // tanto, su cambio manda (antes la regla lo pisaba).
+    const cambios = alEntrarEn(destino);
+    const cols = Object.keys(cambios);
+    const nueva = (await pool.query(
+      `UPDATE crm_oportunidades SET ${cols.map((c, i) => `${c} = $${i + 4}`).join(', ')}, updated_at = NOW()
+        WHERE id = $1 AND organizacion_id = $2 AND etapa_id = $3 AND estado = 'abierta'
+        RETURNING *`,
+      [o.id, o.organizacion_id, o.etapa_id, ...cols.map((c) => cambios[c])],
+    )).rows[0];
+    if (!nueva) continue;
     await apuntar(o.organizacion_id, o.id, 'etapa', `Automático: sin cambios en «${o.etapa_nombre}» → ${destino.nombre}`, { userId: null, nombre: 'Vantia' });
     avisarResponsable(nueva, destino);
     emitirOportunidad(o.organizacion_id, 'crm.etapa', nueva, destino.nombre, o.etapa_nombre, null);

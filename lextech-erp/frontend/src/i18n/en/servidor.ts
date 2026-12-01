@@ -381,4 +381,5 @@ registrarEn({
   "Ver en Instagram": "View on Instagram",
   // Instagram: mensajes traídos de Meta al abrir la bandeja (01/12/2026)
   "No se han podido traer los mensajes nuevos de Instagram:": "Couldn't fetch new Instagram messages:",
+  "Ya existe una oportunidad abierta o un cliente con esos datos.": "There is already an open opportunity or a client with these details.",
 });

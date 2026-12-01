@@ -3,6 +3,7 @@ import { randomBytes } from 'crypto';
 import pool from '../config/database';
 import { resolveUserOrgMemberships } from './organizacionesController';
 import { emitirConCliente } from '../services/motorAutomatizaciones';
+import { oportunidadDesdeReserva } from './crmController';
 
 const pgErr = (e: any) => `${e?.message || String(e)}${e?.code ? ` | code: ${e.code}` : ''}`;
 
@@ -267,6 +268,14 @@ export const createPublicBooking = async (req: any, res: Response) => {
         cliente: { nombre: sanitizeText(name) || '', email: String(email || '').trim().toLowerCase(), telefono: '' },
         responsable: { id: page.user_id, nombre: page.user_name || '' },
       }, {}, null);
+      // CRM (01/12/2026): quien reserva y no es cliente entra como posible cliente.
+      // No debe impedir la reserva si falla.
+      void oportunidadDesdeReserva(organizacionId, {
+        nombre: sanitizeText(name) || String(email), email: String(email).trim().toLowerCase(), notas: sanitizeText(notes) || null,
+        // En números (03/12/2026, 10:00): se lee igual con la app en inglés.
+        cuando: ini.toLocaleString('es-ES', { timeZone: 'Europe/Madrid', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+        responsableId: page.user_id || null, responsableNombre: page.user_name || null,
+      }).catch((e) => console.warn('[crm] reserva → oportunidad:', e?.message || e));
     }
     res.status(201).json({ success: true, data: result.rows[0] });
   } catch (error: any) {
