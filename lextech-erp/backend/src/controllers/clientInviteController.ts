@@ -4,6 +4,7 @@ import { randomBytes } from 'crypto';
 import { sendClientWelcomeEmail } from '../utils/clientWelcomeEmail';
 import { saveMiscUpload } from '../utils/miscUploads';
 import { emitirConCliente, emitirEvento } from '../services/motorAutomatizaciones';
+import { conNumeroDeCliente } from './entities';
 
 function userId(req: Request) { return (req as any).auth?.userId || 'SYSTEM'; }
 function userName(req: Request) { return (req as any).auth?.firstName || (req as any).auth?.name || 'Usuario'; }
@@ -151,11 +152,13 @@ export async function submitPublicForm(req: Request, res: Response) {
     // a crear el cliente).
     let clientId: string;
     try {
-      const { rows: ent } = await pool.query(
+      // Con su número de cliente del despacho (antes salía del contador
+      // global de la tabla, sin relación con la numeración del despacho).
+      const { rows: ent } = await conNumeroDeCliente(link.organizacion_id, (db, numero) => db.query(
         `INSERT INTO entities
            (first_name, last_name, email, phone_1, nif_cif,
-            type, created_by, organizacion_id)
-         VALUES ($1,$2,$3,$4,$5,'CLIENTE',$6,$7)
+            type, created_by, organizacion_id, internal_number)
+         VALUES ($1,$2,$3,$4,$5,'CLIENTE',$6,$7,$8)
          RETURNING id`,
         [
           first_name.trim(),
@@ -165,8 +168,9 @@ export async function submitPublicForm(req: Request, res: Response) {
           nifTrimmed,
           link.created_by,
           link.organizacion_id,
+          numero,
         ],
-      );
+      ));
       clientId = ent[0].id;
     } catch (e: any) {
       // idx_entities_org_nif_cif: ya existe un cliente con ese NIF/CIF en esta

@@ -1,5 +1,6 @@
 import { Response } from 'express';
 import pool from '../config/database';
+import { conNumeroDeCliente } from './entities';
 import { logActivityForReq, resolveUserName } from './activityController';
 import { asegurarDocsBase } from '../services/docsBaseExpediente';
 import { emitirConCliente, emitirEvento } from '../services/motorAutomatizaciones';
@@ -532,7 +533,7 @@ export const createExpediente = async (req: any, res: Response) => {
 
     // Leer config del contador para este año (solo necesario si no hay num_exp fijo)
     const cfgR = await pool.query(
-      `SELECT min_num, auto_fill, override_next FROM expediente_counter_config WHERE anio = $1`, [yr]
+      `SELECT min_num, auto_fill, override_next FROM expediente_counter_config_org WHERE organizacion_id = $1 AND anio = $2`, [req.organizacionId, yr]
     );
     const cfg = cfgR.rows[0] || { min_num: 1, auto_fill: true, override_next: null };
     const minNum: number = cfg.min_num ?? 1;
@@ -543,13 +544,13 @@ export const createExpediente = async (req: any, res: Response) => {
     if (numExpFixed && Number.isFinite(numExpFixed) && numExpFixed > 0) {
       // El cliente proporcionó un num_exp explícito (importación CSV con referencia "YYYY/NNN")
       numExp = numExpFixed;
-    } else if (cfg.override_next != null) {
-      // Usar el número específico configurado manualmente
+    } else if (cfg.override_next != null && (await pool.query(
+      // Usar el número fijado a mano, una sola vez: se reclama y borra en la
+      // misma operación, así dos altas a la vez no lo usan las dos.
+      `UPDATE expediente_counter_config_org SET override_next = NULL
+        WHERE organizacion_id = $1 AND anio = $2 AND override_next = $3 RETURNING 1`, [req.organizacionId, yr, cfg.override_next]
+    )).rowCount) {
       numExp = cfg.override_next;
-      // Limpiar el override después de usarlo
-      await pool.query(
-        `UPDATE expediente_counter_config SET override_next = NULL WHERE anio = $1`, [yr]
-      );
     } else if (autoFill) {
       // Primer hueco disponible >= min_num (rellena huecos) -- por organización,
       // así cada despacho empieza su propia numeración desde min_num.
@@ -614,13 +615,13 @@ export const createExpediente = async (req: any, res: Response) => {
         // No existe → crear cliente mínimo sin DNI (para importaciones CSV)
         // nif_cif tiene UNIQUE constraint, usamos un placeholder único por registro
         const parts = searchName.split(/\s+/);
-        const newClient = await pool.query(
+        const newClient = await conNumeroDeCliente(req.organizacionId, (db, numero) => db.query(
           `INSERT INTO entities
-             (type, first_name, last_name, nif_cif, client_status, date_alta, created_by, organizacion_id)
-           VALUES ('CLIENTE', $1, $2, 'IMP-' || LEFT(gen_random_uuid()::text, 8), 'Alta', CURRENT_DATE, $3, $4)
+             (type, first_name, last_name, nif_cif, client_status, date_alta, created_by, organizacion_id, internal_number)
+           VALUES ('CLIENTE', $1, $2, 'IMP-' || LEFT(gen_random_uuid()::text, 8), 'Alta', CURRENT_DATE, $3, $4, $5)
            RETURNING id`,
-          [parts[0] || searchName, parts.slice(1).join(' ') || null, reqUserName(req), req.organizacionId]
-        );
+          [parts[0] || searchName, parts.slice(1).join(' ') || null, reqUserName(req), req.organizacionId, numero]
+        ));
         resolvedClienteId = newClient.rows[0].id;
       }
     }
@@ -632,10 +633,9 @@ export const createExpediente = async (req: any, res: Response) => {
     while (!r && attempts < 10) {
       attempts++;
       if (attempts > 1) {
-        // Recalcular num_exp tras colisión
-        if (cfg.override_next != null) {
-          numExp = cfg.override_next;
-        } else if (autoFill) {
+        // Recalcular num_exp tras colisión (sin volver al número fijado a
+        // mano: si chocó, ese ya está cogido)
+        if (autoFill) {
           const nextR2 = await pool.query(
             `WITH bounds AS (
                 SELECT GREATEST(COALESCE(MAX(num_exp), 0), $2 - 1) + 1 AS top_n FROM expedientes WHERE anio = $1 AND organizacion_id = $3
@@ -1142,7 +1142,7 @@ export const getCounterConfig = async (req: any, res: Response) => {
   try {
     const currentYear = new Date().getFullYear();
     const { rows: cfgRows } = await pool.query(
-      `SELECT anio FROM expediente_counter_config ORDER BY anio DESC`
+      `SELECT anio FROM expediente_counter_config_org WHERE organizacion_id = $1 ORDER BY anio DESC`, [req.organizacionId]
     );
     const { rows: expYears } = await pool.query(
       `SELECT DISTINCT anio FROM expedientes WHERE organizacion_id = $1 ORDER BY anio DESC LIMIT 10`,
@@ -1163,7 +1163,7 @@ export const getCounterConfigYear = async (req: any, res: Response) => {
   if (!Number.isInteger(yr) || yr < 2000 || yr > 2100) return res.status(400).json({ error: 'Año inválido' });
   try {
     const { rows: cfgRows } = await pool.query(
-      `SELECT min_num, auto_fill, override_next FROM expediente_counter_config WHERE anio = $1`, [yr]
+      `SELECT min_num, auto_fill, override_next FROM expediente_counter_config_org WHERE organizacion_id = $1 AND anio = $2`, [req.organizacionId, yr]
     );
     const cfg = cfgRows[0] || {};
     const minNum: number = cfg.min_num ?? 1;
@@ -1214,10 +1214,10 @@ export const setCounterConfig = async (req: any, res: Response) => {
   if (ov !== null && (!Number.isInteger(ov) || ov < 1)) return res.status(400).json({ error: 'Número de override inválido' });
   try {
     await pool.query(
-      `INSERT INTO expediente_counter_config (anio, min_num, auto_fill, override_next)
-       VALUES ($1, $2, $3, $4)
-       ON CONFLICT (anio) DO UPDATE SET min_num = EXCLUDED.min_num, auto_fill = EXCLUDED.auto_fill, override_next = EXCLUDED.override_next`,
-      [yr, mn, af, ov]
+      `INSERT INTO expediente_counter_config_org (organizacion_id, anio, min_num, auto_fill, override_next)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (organizacion_id, anio) DO UPDATE SET min_num = EXCLUDED.min_num, auto_fill = EXCLUDED.auto_fill, override_next = EXCLUDED.override_next`,
+      [req.organizacionId, yr, mn, af, ov]
     );
     return res.json({ success: true });
   } catch (e: any) {

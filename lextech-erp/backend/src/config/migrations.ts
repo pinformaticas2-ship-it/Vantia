@@ -1567,6 +1567,7 @@ export async function runMigrations(): Promise<void> {
       `ALTER TABLE expediente_counter_config ADD COLUMN IF NOT EXISTS override_next INTEGER`,
     ]) { try { await client.query(col); } catch (_e: any) {} }
 
+
     // ── Tabla expediente_apuntes (libro mayor / apuntes contables por expediente) ─
     await client.query(`
       CREATE TABLE IF NOT EXISTS expediente_apuntes (
@@ -3211,6 +3212,50 @@ export async function runMigrations(): Promise<void> {
     } catch (e: any) {
       console.warn('⚠️  firma_imagenes:', e?.message || e);
     }
+
+    // ── Numeración de clientes y expedientes por despacho (01/12/2026) ──
+    // 01/12/2026: la configuración era UNA para todos los despachos (fila id=1):
+    // el «siguiente número» que fijaba un despacho lo gastaba otro. Ahora va por
+    // despacho. Al crearla, cada despacho hereda el mínimo y el modo que tenía
+    // (era el que se le aplicaba); el «siguiente número» de un solo uso no se
+    // copia, porque no se sabe de qué despacho era.
+    try {
+      const nueva = !(await client.query(`SELECT to_regclass('client_counter_config_org') AS t`)).rows[0].t;
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS client_counter_config_org (
+          organizacion_id UUID     PRIMARY KEY REFERENCES organizaciones(id) ON DELETE CASCADE,
+          min_num         INTEGER  NOT NULL DEFAULT 1,
+          auto_fill       BOOLEAN  NOT NULL DEFAULT TRUE,
+          override_next   INTEGER
+        )`);
+      if (nueva) {
+        await client.query(`
+          INSERT INTO client_counter_config_org (organizacion_id, min_num, auto_fill)
+          SELECT o.id, c.min_num, c.auto_fill FROM organizaciones o CROSS JOIN client_counter_config c
+           WHERE c.id = 1 AND (c.min_num <> 1 OR c.auto_fill = false)
+          ON CONFLICT DO NOTHING`);
+      }
+    } catch (e: any) { console.warn('⚠️  client_counter_config_org:', e?.message || e); }
+    // 01/12/2026: por despacho (antes, una por año para todos; ver client_counter_config_org).
+    try {
+      const nueva = !(await client.query(`SELECT to_regclass('expediente_counter_config_org') AS t`)).rows[0].t;
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS expediente_counter_config_org (
+          organizacion_id UUID    NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+          anio            INTEGER NOT NULL,
+          min_num         INTEGER NOT NULL DEFAULT 1,
+          auto_fill       BOOLEAN NOT NULL DEFAULT TRUE,
+          override_next   INTEGER,
+          PRIMARY KEY (organizacion_id, anio)
+        )`);
+      if (nueva) {
+        await client.query(`
+          INSERT INTO expediente_counter_config_org (organizacion_id, anio, min_num, auto_fill)
+          SELECT o.id, c.anio, c.min_num, c.auto_fill FROM organizaciones o CROSS JOIN expediente_counter_config c
+           WHERE c.min_num <> 1 OR c.auto_fill = false
+          ON CONFLICT DO NOTHING`);
+      }
+    } catch (e: any) { console.warn('⚠️  expediente_counter_config_org:', e?.message || e); }
 
     // ── CRM: oportunidades de clientes potenciales (23/10/2026) ──
     // Del primer contacto hasta que se hace cliente (o se pierde), con su

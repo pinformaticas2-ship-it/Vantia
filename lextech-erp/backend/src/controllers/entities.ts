@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import path from 'path';
 import fs from 'fs';
 import pool from '../config/database';
+import type { PoolClient } from 'pg';
 import { logActivity, logActivityForReq } from './activityController';
 import { CLIENT_FILES_ROOT, UPLOADS_CLIENTS_ROOT as UPLOADS_ROOT } from '../config/paths';
 import { sendClientWelcomeEmail } from '../utils/clientWelcomeEmail';
@@ -129,48 +130,49 @@ export const getEntities = async (req: any, res: Response) => {
 
 // ─────────────────────────────────────────────────────────────
 // Numeracion de clientes (mismo concepto que "Configurar numeracion" de
-// expedientes, pero sin dimension de "anio": un unico contador global).
+// expedientes, pero sin dimension de "anio").
 // GET  /api/entities/counter-config
 // POST /api/entities/counter-config
+// 01/12/2026: por despacho (client_counter_config_org). Antes era una fila
+// global (client_counter_config id=1): el «siguiente número» que fijaba un
+// despacho lo gastaba el cliente que diera de alta otro.
 // ─────────────────────────────────────────────────────────────
+async function configNumeracion(db: { query: (...a: any[]) => Promise<any> }, org: string) {
+  const { rows } = await db.query(
+    `SELECT min_num, auto_fill, override_next FROM client_counter_config_org WHERE organizacion_id = $1`, [org],
+  );
+  const cfg = rows[0] || {};
+  return { minNum: (cfg.min_num ?? 1) as number, autoFill: cfg.auto_fill !== false, overrideNext: (cfg.override_next ?? null) as number | null };
+}
+
+async function numerosUsados(db: { query: (...a: any[]) => Promise<any> }, org: string): Promise<number[]> {
+  const { rows } = await db.query(
+    `SELECT internal_number FROM entities WHERE internal_number IS NOT NULL AND organizacion_id = $1 ORDER BY internal_number`, [org],
+  );
+  return rows.map((r: any) => r.internal_number);
+}
+
+function siguienteLibre(used: number[], minNum: number, autoFill: boolean): number {
+  const maxUsed = used.length ? Math.max(...used) : 0;
+  if (!autoFill) return Math.max(maxUsed + 1, minNum);
+  // Primer hueco libre (limitado para evitar series gigantes)
+  const top = Math.min(maxUsed + 1, 999999);
+  const usedSet = new Set(used);
+  for (let i = minNum; i <= top + 1; i++) if (!usedSet.has(i)) return i;
+  return top + 1;
+}
+
 export const getEntitiesCounterConfig = async (req: any, res: Response) => {
   try {
-    const { rows: cfgRows } = await pool.query(
-      `SELECT min_num, auto_fill, override_next FROM client_counter_config WHERE id = 1`
-    );
-    const cfg = cfgRows[0] || {};
-    const minNum: number = cfg.min_num ?? 1;
-    const autoFill: boolean = cfg.auto_fill !== false;
-    const overrideNext: number | null = cfg.override_next ?? null;
-
-    const { rows: usedRows } = await pool.query(
-      `SELECT internal_number FROM entities WHERE internal_number IS NOT NULL AND organizacion_id = $1 ORDER BY internal_number`,
-      [req.organizacionId]
-    );
-    const used: number[] = usedRows.map((r: any) => r.internal_number);
+    const { minNum, autoFill, overrideNext } = await configNumeracion(pool, req.organizacionId);
+    const used = await numerosUsados(pool, req.organizacionId);
     const maxUsed = used.length ? Math.max(...used) : 0;
-
-    let nextNum: number;
-    if (overrideNext != null) {
-      nextNum = overrideNext;
-    } else if (autoFill) {
-      // Primer hueco libre (limitado para evitar series gigantes)
-      const top = Math.min(maxUsed + 1, 999999);
-      const usedSet = new Set(used);
-      nextNum = minNum;
-      for (let i = minNum; i <= top + 1; i++) {
-        if (!usedSet.has(i)) { nextNum = i; break; }
-      }
-    } else {
-      nextNum = Math.max(maxUsed + 1, minNum);
-    }
-
+    const nextNum = overrideNext != null && !used.includes(overrideNext) ? overrideNext : siguienteLibre(used, minNum, autoFill);
     const gaps: number[] = [];
-    const usedSet2 = new Set(used);
+    const usedSet = new Set(used);
     for (let i = minNum; i <= maxUsed && gaps.length < 20; i++) {
-      if (!usedSet2.has(i)) gaps.push(i);
+      if (!usedSet.has(i)) gaps.push(i);
     }
-
     return res.json({
       success: true,
       data: { min_num: minNum, auto_fill: autoFill, override_next: overrideNext, used_count: used.length, max_used: maxUsed, next_num: nextNum, gaps },
@@ -185,14 +187,14 @@ export const setEntitiesCounterConfig = async (req: any, res: Response) => {
   const mn = Number(min_num ?? 1);
   if (!Number.isInteger(mn) || mn < 1) return res.status(400).json({ error: 'Número mínimo inválido (debe ser >= 1)' });
   const af = auto_fill !== false;
-  const ov = override_next != null ? Number(override_next) : null;
+  const ov = override_next != null && override_next !== '' ? Number(override_next) : null;
   if (ov !== null && (!Number.isInteger(ov) || ov < 1)) return res.status(400).json({ error: 'Número de override inválido' });
   try {
     await pool.query(
-      `INSERT INTO client_counter_config (id, min_num, auto_fill, override_next)
-       VALUES (1, $1, $2, $3)
-       ON CONFLICT (id) DO UPDATE SET min_num = EXCLUDED.min_num, auto_fill = EXCLUDED.auto_fill, override_next = EXCLUDED.override_next`,
-      [mn, af, ov]
+      `INSERT INTO client_counter_config_org (organizacion_id, min_num, auto_fill, override_next)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (organizacion_id) DO UPDATE SET min_num = EXCLUDED.min_num, auto_fill = EXCLUDED.auto_fill, override_next = EXCLUDED.override_next`,
+      [req.organizacionId, mn, af, ov]
     );
     return res.json({ success: true });
   } catch (e: any) {
@@ -200,39 +202,43 @@ export const setEntitiesCounterConfig = async (req: any, res: Response) => {
   }
 };
 
-// Calcula el proximo internal_number a usar segun la config (mismo criterio
-// que getEntitiesCounterConfig) y, si viene de un override de un solo uso,
-// lo consume (lo borra) para que el siguiente cliente vuelva al modo normal.
+/**
+ * Siguiente número interno del despacho según su configuración. Si viene del
+ * «siguiente número» de un solo uso, lo consume para que el siguiente cliente
+ * vuelva al modo normal (y si ese número ya está cogido, no lo repite).
+ * Llamarla dentro de conNumeroDeCliente, para que dos altas a la vez no
+ * reciban el mismo número.
+ */
 export async function resolveNextInternalNumber(dbClient: any, organizacionId: string): Promise<number> {
-  const { rows: cfgRows } = await dbClient.query(
-    `SELECT min_num, auto_fill, override_next FROM client_counter_config WHERE id = 1`
-  );
-  const cfg = cfgRows[0] || {};
-  const minNum: number = cfg.min_num ?? 1;
-  const autoFill: boolean = cfg.auto_fill !== false;
-  const overrideNext: number | null = cfg.override_next ?? null;
-
+  const { minNum, autoFill, overrideNext } = await configNumeracion(dbClient, organizacionId);
+  const used = await numerosUsados(dbClient, organizacionId);
   if (overrideNext != null) {
-    await dbClient.query(`UPDATE client_counter_config SET override_next = NULL WHERE id = 1`);
-    return overrideNext;
+    await dbClient.query(`UPDATE client_counter_config_org SET override_next = NULL WHERE organizacion_id = $1`, [organizacionId]);
+    if (!used.includes(overrideNext)) return overrideNext;
   }
+  return siguienteLibre(used, minNum, autoFill);
+}
 
-  const { rows: usedRows } = await dbClient.query(
-    `SELECT internal_number FROM entities WHERE internal_number IS NOT NULL AND organizacion_id = $1 ORDER BY internal_number`,
-    [organizacionId]
-  );
-  const used: number[] = usedRows.map((r: any) => r.internal_number);
-  const maxUsed = used.length ? Math.max(...used) : 0;
-
-  if (autoFill) {
-    const top = Math.min(maxUsed + 1, 999999);
-    const usedSet = new Set(used);
-    for (let i = minNum; i <= top + 1; i++) {
-      if (!usedSet.has(i)) return i;
-    }
-    return top + 1;
+/**
+ * Da el siguiente número de cliente e inserta con él dentro de una misma
+ * transacción, con un cerrojo por despacho: antes, dos altas a la vez (dos
+ * personas, una importación, el CRM…) podían salir con el mismo número.
+ */
+export async function conNumeroDeCliente<T = any>(organizacionId: string, insertar: (db: PoolClient, numero: number) => Promise<T>): Promise<T> {
+  const db = await pool.connect();
+  try {
+    await db.query('BEGIN');
+    await db.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`entities-numero:${organizacionId}`]);
+    const numero = await resolveNextInternalNumber(db, organizacionId);
+    const r = await insertar(db, numero);
+    await db.query('COMMIT');
+    return r;
+  } catch (e) {
+    await db.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    db.release();
   }
-  return Math.max(maxUsed + 1, minNum);
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -331,9 +337,7 @@ export const createEntity = async (req: any, res: Response) => {
     // Numero interno segun la config de "Configurar numeracion" (min/auto-fill/
     // override), igual criterio que expedientes. Si no hay config guardada usa
     // el comportamiento por defecto (proximo hueco libre desde 1).
-    const internalNumber = await resolveNextInternalNumber(pool, req.organizacionId);
-
-    const result = await pool.query(`
+    const result = await conNumeroDeCliente(req.organizacionId, (db, internalNumber) => db.query(`
       INSERT INTO entities (
         internal_number,
         type, client_status, document_type,
@@ -396,7 +400,7 @@ export const createEntity = async (req: any, res: Response) => {
         internalNumber,                                      // $32
         req.organizacionId,                                  // $33
       ]
-    );
+    ));
     await guardarExtraCliente(result.rows[0].id, req.organizacionId, req.body);
     // Crear carpetas para archivos del cliente (uploads del servidor + carpeta local)
     try {
