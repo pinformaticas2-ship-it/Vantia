@@ -21,7 +21,8 @@ const imagen = (tono: number, texto: string) =>
   );
 
 interface Contacto { igsid: string; username: string; nombre: string; noLeidos: number; inboundMin: number }
-interface Msg { id: string; direccion: "entrante" | "saliente"; texto: string; adjuntos: null; enviado_por: string | null; created_at: string }
+interface Msg { id: string; direccion: "entrante" | "saliente"; texto: string | null; adjuntos: { tipo: string; url: string | null; nombre?: string | null }[] | null; enviado_por: string | null; created_at: string;
+  reaccion_cliente?: string | null; reaccion_nuestra?: string | null; reaccionable?: boolean; estado?: string }
 interface Coment { id: string; text: string; username: string; timestamp: string; hidden: boolean; like_count: number; replies: { data: { id: string; text: string; username: string; timestamp: string }[] } }
 
 function estadoInicial() {
@@ -38,8 +39,11 @@ function estadoInicial() {
     ],
     d2: [
       { id: "m4", direccion: "entrante", texto: "¿Tenéis cita esta semana para un tema de despido?", adjuntos: null, enviado_por: null, created_at: hace(60) },
+      { id: "m4b", direccion: "entrante", texto: null, adjuntos: [{ tipo: "image", url: imagen(30, "Carta de despido") }], enviado_por: null, created_at: hace(59), reaccionable: true },
       { id: "m5", direccion: "saliente", texto: "Sí, Jorge. Te podemos ver el jueves a las 10:00. ¿Te va bien?", adjuntos: null, enviado_por: "Equipo del despacho", created_at: hace(50) },
-      { id: "m6", direccion: "entrante", texto: "Perfecto, allí estaré. ¡Gracias!", adjuntos: null, enviado_por: null, created_at: hace(45) },
+      { id: "m6", direccion: "entrante", texto: "Perfecto, allí estaré. ¡Gracias!", adjuntos: null, enviado_por: null, created_at: hace(45), reaccionable: true, reaccion_nuestra: "❤️" },
+      { id: "m6b", direccion: "entrante", texto: "🙏😊", adjuntos: null, enviado_por: null, created_at: hace(44), reaccionable: true },
+      { id: "m6c", direccion: "saliente", texto: null, adjuntos: [{ tipo: "file", url: "#", nombre: "Documentación a traer.pdf" }], enviado_por: "Equipo del despacho", created_at: hace(43), reaccionable: true, reaccion_cliente: "👍" },
     ],
     d3: [
       { id: "m7", direccion: "entrante", texto: "¿Cuánto cuesta una primera consulta?", adjuntos: null, enviado_por: null, created_at: hace(60 * 30) },
@@ -106,7 +110,7 @@ async function responder(e: Estado, metodo: string, ruta: string, body: any): Pr
   if (seg[0] === "conversaciones" && seg[1]) {
     const c = e.contactos.find((x) => x.igsid === seg[1]);
     if (!c) return respuesta("Conversación no encontrada", 404);
-    if (seg[2] === "mensajes" && metodo === "POST") {
+    if (seg[2] === "mensajes" && !seg[3] && metodo === "POST") {
       if (!ventana(c)) return respuesta("Han pasado más de 24 horas desde el último mensaje de esta persona: Instagram no deja contestar hasta que vuelva a escribir.", 400);
       const m: Msg = { id: `s${Date.now()}`, direccion: "saliente", texto: String(body?.texto || ""), adjuntos: null, enviado_por: "Tú (demostración)", created_at: ahora() };
       e.mensajes[c.igsid].push(m);
@@ -114,7 +118,22 @@ async function responder(e: Estado, metodo: string, ruta: string, body: any): Pr
     }
     c.noLeidos = 0;
     const cierra = new Date(Date.now() + (24 * 60 - c.inboundMin) * 60_000).toISOString();
-    return respuesta({ mensajes: e.mensajes[c.igsid], ventanaAbierta: ventana(c), ventanaCierra: ventana(c) ? cierra : null });
+    if (seg[2] === "adjunto" && metodo === "POST") {
+      if (!ventana(c)) return respuesta("Han pasado más de 24 horas desde el último mensaje de esta persona: Instagram no deja contestar hasta que vuelva a escribir.", 400);
+      const f = body instanceof FormData ? body.get("archivo") as File | null : null;
+      const adj = f ? { tipo: f.type.startsWith("image/") ? "image" : f.type.startsWith("video/") ? "video" : f.type.startsWith("audio/") ? "audio" : "file", url: URL.createObjectURL(f), nombre: f.name }
+        : body?.gifUrl ? { tipo: "image", url: String(body.gifUrl) } : { tipo: "like_heart", url: null };
+      const m: Msg = { id: `s${Date.now()}`, direccion: "saliente", texto: null, adjuntos: [adj], enviado_por: "Tú (demostración)", created_at: ahora(), reaccionable: true };
+      e.mensajes[c.igsid].push(m);
+      return respuesta(m);
+    }
+    if (seg[2] === "mensajes" && seg[4] === "reaccion") {
+      const m = e.mensajes[c.igsid].find((x) => x.id === seg[3]);
+      if (m) m.reaccion_nuestra = body?.reaccionar === false ? null : "❤️";
+      return respuesta({ reaccion: m?.reaccion_nuestra ?? null });
+    }
+    const ultSal = [...e.mensajes[c.igsid]].reverse().find((x) => x.direccion === "saliente");
+    return respuesta({ mensajes: e.mensajes[c.igsid], ventanaAbierta: ventana(c), ventanaCierra: ventana(c) ? cierra : null, vistoHasta: c.igsid === "d2" && ultSal ? ultSal.created_at : null });
   }
   if (seg[0] === "medios" && seg[2] === "comentarios") {
     return respuesta(e.comentarios[seg[1]] || []);
@@ -126,6 +145,7 @@ async function responder(e: Estado, metodo: string, ruta: string, body: any): Pr
   }
   if (seg[0] === "medios") return respuesta({ medios: e.medios, siguiente: null });
   if (seg[0] === "historias") return respuesta(e.historias);
+  if (seg[0] === "avisos") return respuesta([]);
   if (seg[0] === "pagina") {
     return respuesta({
       pagina: { id: "demo", nombre: "Despacho Demo Abogados", categoria: "Bufete de abogados", enlace: null, seguidores: 920, foto: null },

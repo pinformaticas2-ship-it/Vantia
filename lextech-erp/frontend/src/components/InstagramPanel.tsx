@@ -3,7 +3,7 @@ import { useAuth } from "@clerk/clerk-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle, ArrowLeft, CheckCircle2, Clock, Copy, ExternalLink, EyeOff, Flag, Heart, HeartHandshake, Image as ImageIcon, Instagram, Loader2,
-  Lock, MessageCircle, MessageSquare, Plus, RefreshCw, Search, Send, ShieldCheck, Trash2, Upload, UserRound, XCircle,
+  FileText, Lock, MessageCircle, MessageSquare, Plus, RefreshCw, Search, Send, ShieldCheck, Smile, Trash2, Upload, UserRound, XCircle,
 } from "lucide-react";
 import { Spinner } from "./Spinner";
 import { Modal } from "./Modal";
@@ -11,6 +11,7 @@ import { safeJson } from "../lib/api";
 import { useIsMobile } from "../lib/useIsMobile";
 import { t } from '../lib/i18n';
 import InstagramPerfil from "./InstagramPerfil";
+import { EmojiPicker } from "../pages/Chat";
 
 // Comunicación Externa → Instagram: mensajes directos (recibidos por webhook),
 // publicaciones con sus comentarios y publicar reels, fotos o historias.
@@ -43,9 +44,14 @@ interface Mensaje {
   id: string;
   direccion: "entrante" | "saliente";
   texto: string | null;
-  adjuntos: { tipo: string; url: string | null }[] | null;
+  adjuntos: { tipo: string; url: string | null; nombre?: string | null }[] | null;
   enviado_por: string | null;
   created_at: string;
+  estado?: string;
+  error?: string | null;
+  reaccion_cliente?: string | null;
+  reaccion_nuestra?: string | null;
+  reaccionable?: boolean;
 }
 interface Medio {
   id: string;
@@ -97,9 +103,12 @@ export default function InstagramPanel() {
   const [status, setStatus] = useState<Status | null>(null);
   const [cargando, setCargando] = useState(true);
   const [aviso, setAviso] = useState<{ tono: "ok" | "error"; texto: string } | null>(null);
-  const [vista, setVista] = useState<"mensajes" | "perfil" | "publicaciones" | "pagina">(() => (searchParams.get("ver") === "perfil" ? "perfil" : "mensajes"));
+  const [vista, setVista] = useState<"mensajes" | "perfil" | "publicaciones" | "pagina">(() => (searchParams.get("ig") || searchParams.get("ver") === "mensajes" ? "mensajes" : "perfil"));
   const [conectando, setConectando] = useState(false);
   const [publicarPerfil, setPublicarPerfil] = useState(false);
+  // Desde un aviso (?ig=...) aunque ya estuviera abierto Instagram: a esa conversación.
+  const igParam = searchParams.get("ig");
+  useEffect(() => { if (igParam) setVista("mensajes"); }, [igParam]);
   const [recargarPerfil, setRecargarPerfil] = useState(0);
 
   const api = useCallback(async (path: string, init: RequestInit = {}) => {
@@ -183,7 +192,7 @@ export default function InstagramPanel() {
           <PermisosMeta scopes={status.scopes || []} />
         </div>
         <div className="ml-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 [scrollbar-width:none]">
-          {([["mensajes", "Mensajes", MessageCircle], ["perfil", "Perfil", UserRound], ["publicaciones", "Publicaciones", ImageIcon], ["pagina", "Página de Facebook", Flag]] as const).map(([k, label, Icon]) => (
+          {([["perfil", "Perfil", UserRound], ["mensajes", "Mensajes", MessageCircle], ["publicaciones", "Publicaciones", ImageIcon], ["pagina", "Página de Facebook", Flag]] as const).map(([k, label, Icon]) => (
             <button key={k} type="button" onClick={() => setVista(k)} className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition ${vista === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}>
               <Icon size={13} /> {t(label)}
             </button>
@@ -327,6 +336,114 @@ function Avatar({ c, size = 44 }: { c: { foto: string | null }; size?: number })
     : <span style={{ width: size, height: size }} className="flex shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-400"><UserRound size={size * 0.42} /></span>;
 }
 
+/** «[Imagen]», «[Vídeo]»… (lo mismo que guarda el servidor para la lista). */
+function resumenAdjunto(tipo?: string | null): string {
+  switch (tipo) {
+    case "image": return "[Imagen]";
+    case "video": case "ig_reel": case "reel": return "[Vídeo]";
+    case "audio": return "[Audio]";
+    case "file": return "[Archivo]";
+    case "like_heart": return "❤️";
+    case "share": return "[Publicación compartida]";
+    case "story_mention": return "[Te ha mencionado en una historia]";
+    default: return "[Adjunto]";
+  }
+}
+function diaMensaje(iso: string) {
+  const d = new Date(iso);
+  const hoy = new Date();
+  const ayer = new Date(); ayer.setDate(hoy.getDate() - 1);
+  const h = d.toLocaleTimeString(document.documentElement.lang === "en" ? "en-GB" : "es-ES", { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === hoy.toDateString()) return `${t("Hoy")} ${h}`;
+  if (d.toDateString() === ayer.toDateString()) return `${t("Ayer")} ${h}`;
+  return `${d.toLocaleDateString(document.documentElement.lang === "en" ? "en-GB" : "es-ES", { weekday: "short", day: "numeric", month: "short" })} ${h}`;
+}
+// Solo emojis (hasta unos pocos): se ven grandes y sin burbuja, como en Instagram.
+const SOLO_EMOJI = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|️|‍|\s)+$/u;
+
+/** Un mensaje del hilo con el aspecto de Instagram Direct. */
+function BurbujaInstagram({ m, actual, juntoAnterior, visto, onReaccionar }: {
+  m: Mensaje; actual: Conversacion; juntoAnterior: boolean; visto: boolean; onReaccionar?: () => void;
+}) {
+  const sale = m.direccion === "saliente";
+  const [ampliada, setAmpliada] = useState<string | null>(null);
+  const anulado = m.estado === "anulado";
+  const soloEmoji = Boolean(m.texto && !m.adjuntos?.length && SOLO_EMOJI.test(m.texto) && Array.from(m.texto.replace(/\s/g, "")).length <= 8);
+  const reacciones = [m.reaccion_cliente, m.reaccion_nuestra].filter(Boolean) as string[];
+  const detalle = `${sale && m.enviado_por ? `${m.enviado_por} · ` : ""}${hora(m.created_at)}`;
+  return (
+    <div className={juntoAnterior ? "mt-0.5" : "mt-3"}>
+      <div className={`group flex items-end gap-2 ${sale ? "justify-end" : "justify-start"}`}>
+        {!sale && <span className="w-7 shrink-0">{!juntoAnterior && <Avatar c={actual} size={28} />}</span>}
+        <div className={`relative flex min-w-0 max-w-[72%] flex-col gap-1 ${sale ? "items-end" : "items-start"} ${reacciones.length ? "mb-3" : ""}`} title={detalle}>
+          {anulado ? (
+            <p className="rounded-3xl border border-slate-200 px-4 py-2 text-sm italic text-slate-400">{t("Mensaje anulado")}</p>
+          ) : (
+            <>
+              {m.adjuntos?.map((a, i) => <AdjuntoInstagram key={i} a={a} sale={sale} onAmpliar={setAmpliada} />)}
+              {m.texto && (soloEmoji
+                ? <p className="text-4xl leading-tight">{m.texto}</p>
+                : <p className={`whitespace-pre-wrap break-words rounded-3xl px-4 py-2 text-[15px] leading-5 ${sale ? "bg-[#3797f0] text-white" : "bg-[#efefef] text-slate-900"}`}>{m.texto}</p>)}
+            </>
+          )}
+          {reacciones.length > 0 && (
+            <span className={`absolute -bottom-3.5 ${sale ? "right-2" : "left-2"} rounded-full border-2 border-white bg-[#efefef] px-1.5 text-xs leading-5 shadow-sm`}>{reacciones.join("")}</span>
+          )}
+        </div>
+        {onReaccionar && (
+          <button type="button" onClick={onReaccionar} title={m.reaccion_nuestra ? t("Quitar el corazón") : t("Reaccionar con un corazón")} aria-label={t("Reaccionar con un corazón")}
+            className={`mb-1 h-7 w-7 shrink-0 items-center justify-center rounded-full hover:bg-slate-100 ${m.reaccion_nuestra ? "hidden text-[#ff3040] group-hover:inline-flex" : "hidden text-slate-400 hover:text-[#ff3040] group-hover:inline-flex"}`}>
+            <Heart size={15} fill={m.reaccion_nuestra ? "currentColor" : "none"} />
+          </button>
+        )}
+      </div>
+      <p className={`mt-0.5 text-[11px] text-slate-400 ${sale ? "text-right" : "pl-9"} ${visto || m.estado === "error" ? "" : "hidden group-hover:block"}`}>
+        {m.estado === "error" ? <span className="text-red-600">{t("No se pudo enviar")}{m.error ? `: ${m.error}` : ""}</span> : visto ? t("Visto") : detalle}
+      </p>
+      {ampliada && (
+        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/85 p-6" onClick={() => setAmpliada(null)} role="dialog" aria-modal="true">
+          <button type="button" onClick={() => setAmpliada(null)} aria-label={t("Cerrar")} className="absolute right-4 top-4 text-white"><XCircle size={28} /></button>
+          <img src={ampliada} alt="" className="max-h-full max-w-full object-contain" onClick={(e) => e.stopPropagation()} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AdjuntoInstagram({ a, sale, onAmpliar }: { a: { tipo: string; url: string | null; nombre?: string | null }; sale: boolean; onAmpliar: (url: string) => void }) {
+  const [roto, setRoto] = useState(false);
+  if (a.tipo === "like_heart") return <span className="text-5xl leading-none" role="img" aria-label={t("Corazón")}>❤️</span>;
+  const noDisponible = (
+    <span className={`inline-flex items-center gap-1.5 rounded-3xl px-4 py-2 text-sm ${sale ? "bg-[#3797f0] text-white" : "bg-[#efefef] text-slate-600"}`}>
+      <ImageIcon size={14} />{t(resumenAdjunto(a.tipo))}
+    </span>
+  );
+  if (!a.url || roto) return noDisponible;
+  if (a.tipo === "image" || a.tipo === "share" || a.tipo === "story_mention") {
+    return (
+      <div className="flex flex-col gap-1">
+        {a.tipo === "story_mention" && <span className="text-xs text-slate-500">{t("Te ha mencionado en su historia")}</span>}
+        <button type="button" onClick={() => onAmpliar(a.url!)} className="overflow-hidden rounded-2xl border border-slate-100">
+          <img src={a.url} alt="" onError={() => setRoto(true)} className="max-h-72 max-w-[260px] cursor-zoom-in object-cover" loading="lazy" />
+        </button>
+      </div>
+    );
+  }
+  if (a.tipo === "video" || a.tipo === "ig_reel" || a.tipo === "reel") {
+    return <video src={a.url} controls preload="metadata" onError={() => setRoto(true)} className="max-h-80 max-w-[260px] rounded-2xl bg-black" />;
+  }
+  if (a.tipo === "audio") return <audio src={a.url} controls preload="metadata" onError={() => setRoto(true)} className="w-64 max-w-full" />;
+  return (
+    <a href={a.url} target="_blank" rel="noreferrer" className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 ${sale ? "bg-[#3797f0] text-white" : "bg-[#efefef] text-slate-900"}`}>
+      <FileText size={22} className="shrink-0" />
+      <span className="min-w-0">
+        <span className="block max-w-[200px] truncate text-sm font-semibold">{a.nombre || t("Documento")}</span>
+        <span className={`text-xs ${sale ? "text-white/80" : "text-slate-500"}`}>{t("Abrir")}</span>
+      </span>
+    </a>
+  );
+}
+
 function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }) {
   const isMobile = useIsMobile();
   const [lista, setLista] = useState<Conversacion[]>([]);
@@ -335,8 +452,18 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
   // ?ig=<igsid> (desde el CRM): abre esa conversación.
   const [searchParams] = useSearchParams();
   const [sel, setSel] = useState<string>(() => searchParams.get("ig") || "");
-  const [hilo, setHilo] = useState<{ mensajes: Mensaje[]; ventanaAbierta: boolean; ventanaCierra: string | null; agenteHumano?: boolean } | null>(null);
+  const igParam = searchParams.get("ig");
+  useEffect(() => { if (igParam) setSel(igParam); }, [igParam]);
+  const [hilo, setHilo] = useState<{ mensajes: Mensaje[]; ventanaAbierta: boolean; ventanaCierra: string | null; agenteHumano?: boolean; vistoHasta?: string | null } | null>(null);
   const [texto, setTexto] = useState("");
+  // Adjuntos, GIFs y emojis (02/12/2026)
+  const [pendiente, setPendiente] = useState<{ archivo: File; vista: string | null } | null>(null);
+  const [selector, setSelector] = useState<null | "emoji" | "gif">(null);
+  const [arrastrando, setArrastrando] = useState(false);
+  const botonEmoji = useRef<HTMLButtonElement>(null);
+  const botonGif = useRef<HTMLButtonElement>(null);
+  const inputArchivo = useRef<HTMLInputElement>(null);
+  const campoTexto = useRef<HTMLTextAreaElement>(null);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorSync, setErrorSync] = useState<string | null>(null);
@@ -357,7 +484,7 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
   // Cambio de conversación fluido (01/12/2026): caché por conversación, la
   // respuesta tardía de otra conversación se descarta, y se baja al final
   // antes de pintar (antes se vaciaba, salía la rueda y luego saltaba).
-  type Hilo = { mensajes: Mensaje[]; ventanaAbierta: boolean; ventanaCierra: string | null; agenteHumano?: boolean };
+  type Hilo = { mensajes: Mensaje[]; ventanaAbierta: boolean; ventanaCierra: string | null; agenteHumano?: boolean; vistoHasta?: string | null };
   const cacheHilos = useRef(new Map<string, Hilo>());
   const caja = useRef<HTMLDivElement>(null);
   const bajar = useRef(false);
@@ -391,17 +518,68 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
   const filtrados = useMemo(() => lista.filter((c) => !q.trim() || `${c.nombre || ""} ${c.username || ""}`.toLowerCase().includes(q.trim().toLowerCase())), [lista, q]);
   const actual = lista.find((c) => c.igsid === sel) || null;
 
+  /** Añade lo enviado a su conversación (aunque mientras tanto se haya abierto otra). */
+  const agregar = (destino: string, m: Mensaje) => {
+    const previo = selRef.current === destino ? null : cacheHilos.current.get(destino);
+    if (selRef.current === destino) {
+      bajar.current = true;
+      setHilo((h) => { const n = h ? { ...h, mensajes: [...h.mensajes.filter((x) => x.id !== m.id), m] } : h; if (n) cacheHilos.current.set(destino, n); return n; });
+    } else if (previo) cacheHilos.current.set(destino, { ...previo, mensajes: [...previo.mensajes, m] });
+    setLista((p) => p.map((c) => c.igsid === destino ? { ...c, ultimoMensaje: m.texto || resumenAdjunto(m.adjuntos?.[0]?.tipo), ultimoMensajeAt: m.created_at } : c));
+  };
+  const enviarAdjunto = (destino: string, cuerpo: FormData | Record<string, unknown>) =>
+    api(`/api/instagram/conversaciones/${encodeURIComponent(destino)}/adjunto`, { method: "POST", body: cuerpo instanceof FormData ? cuerpo : JSON.stringify(cuerpo) }) as Promise<Mensaje>;
+
+  const quitarPendiente = () => setPendiente((p) => { if (p?.vista) URL.revokeObjectURL(p.vista); return null; });
+  const elegirArchivo = (f: File | null | undefined) => {
+    if (!f) return;
+    if (f.size > 25 * 1024 * 1024) { setError(t("El archivo es demasiado grande para Instagram (máx. 25 MB).")); return; }
+    setError(null);
+    quitarPendiente();
+    setPendiente({ archivo: f, vista: f.type.startsWith("image/") || f.type.startsWith("video/") ? URL.createObjectURL(f) : null });
+    campoTexto.current?.focus();
+  };
+
   const enviar = async () => {
-    if (!sel || !texto.trim()) return;
+    if (!sel || (!texto.trim() && !pendiente) || enviando) return;
+    const destino = sel;
     setEnviando(true); setError(null);
     try {
-      const m: Mensaje = await api(`/api/instagram/conversaciones/${encodeURIComponent(sel)}/mensajes`, { method: "POST", body: JSON.stringify({ texto: texto.trim() }) });
-      bajar.current = true;
-      setHilo((h) => { const n = h ? { ...h, mensajes: [...h.mensajes, m] } : h; if (n) cacheHilos.current.set(sel, n); return n; });
-      setLista((p) => p.map((c) => c.igsid === sel ? { ...c, ultimoMensaje: m.texto, ultimoMensajeAt: m.created_at } : c));
-      setTexto("");
+      // Instagram no deja juntar archivo y texto en un mensaje: van seguidos.
+      if (pendiente) {
+        const f = new FormData(); f.append("archivo", pendiente.archivo);
+        agregar(destino, await enviarAdjunto(destino, f));
+        quitarPendiente();
+      }
+      if (texto.trim()) {
+        const m: Mensaje = await api(`/api/instagram/conversaciones/${encodeURIComponent(destino)}/mensajes`, { method: "POST", body: JSON.stringify({ texto: texto.trim() }) });
+        agregar(destino, m);
+        setTexto("");
+      }
     } catch (e: any) { setError(e.message); } finally { setEnviando(false); }
   };
+  const enviarRapido = async (cuerpo: Record<string, unknown>) => {
+    if (!sel || enviando) return;
+    const destino = sel;
+    setEnviando(true); setError(null); setSelector(null);
+    try { agregar(destino, await enviarAdjunto(destino, cuerpo)); }
+    catch (e: any) { setError(e.message); } finally { setEnviando(false); }
+  };
+  const reaccionar = async (m: Mensaje) => {
+    if (!sel) return;
+    const destino = sel;
+    const poner = !m.reaccion_nuestra;
+    const cambiar = (valor: string | null) => setHilo((h) => {
+      if (!h || selRef.current !== destino) return h;
+      const n = { ...h, mensajes: h.mensajes.map((x) => x.id === m.id ? { ...x, reaccion_nuestra: valor } : x) };
+      cacheHilos.current.set(destino, n); return n;
+    });
+    cambiar(poner ? "❤️" : null);
+    try { await api(`/api/instagram/conversaciones/${encodeURIComponent(destino)}/mensajes/${m.id}/reaccion`, { method: "POST", body: JSON.stringify({ reaccionar: poner }) }); }
+    catch (e: any) { cambiar(m.reaccion_nuestra || null); setError(e.message); }
+  };
+  const ultimoSalienteId = hilo ? [...hilo.mensajes].reverse().find((m) => m.direccion === "saliente" && m.estado !== "error")?.id : undefined;
+  const puedeEscribir = Boolean(hilo?.ventanaAbierta);
 
   return (
     <div className="flex flex-1 min-h-0 overflow-hidden bg-white">
@@ -462,24 +640,42 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
               </div>
               <BotonCrm api={api} c={actual} />
             </div>
-            <div ref={caja} className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-4 sm:px-6">
+            <div ref={caja} className="relative min-h-0 flex-1 overflow-y-auto bg-white px-3 py-4 sm:px-5"
+              onDragOver={(e) => { if (puedeEscribir && e.dataTransfer.types.includes("Files")) { e.preventDefault(); setArrastrando(true); } }}
+              onDragLeave={(e) => { if (e.currentTarget === e.target) setArrastrando(false); }}
+              onDrop={(e) => { if (!puedeEscribir) return; e.preventDefault(); setArrastrando(false); elegirArchivo(e.dataTransfer.files?.[0]); }}>
+              {arrastrando && (
+                <div className="pointer-events-none absolute inset-2 z-10 flex items-center justify-center rounded-2xl border-2 border-dashed border-pink-300 bg-pink-50/80 text-sm font-semibold text-pink-600">
+                  {t("Suelta aquí para enviarlo por Instagram")}
+                </div>
+              )}
               {!hilo ? (
                 <div className="flex h-full flex-col justify-end gap-3" role="status" aria-label={t("Cargando mensajes…")}>
-                  {[55, 38, 62, 44].map((w, i) => <div key={i} className={`h-10 rounded-2xl bg-slate-200/70 animate-pulse ${i % 2 ? "ml-auto" : ""}`} style={{ width: `${w}%` }} />)}
+                  {[55, 38, 62, 44].map((w, i) => <div key={i} className={`h-10 rounded-3xl bg-slate-100 animate-pulse ${i % 2 ? "ml-auto" : ""}`} style={{ width: `${w}%` }} />)}
                 </div>
-              ) : hilo.mensajes.map((m) => (
-                <div key={m.id} className={`flex ${m.direccion === "saliente" ? "justify-end" : "justify-start"}`}>
-                  <div className={`max-w-[75%] rounded-2xl px-3.5 py-2 text-sm shadow-sm ${m.direccion === "saliente" ? "rounded-br-sm bg-gradient-to-br from-fuchsia-500 to-pink-500 text-white" : "rounded-bl-sm bg-white text-slate-800"}`}>
-                    {m.adjuntos?.map((a, i) => a.url && (a.tipo === "image" || a.tipo === "share" || a.tipo === "story_mention")
-                      ? <a key={i} href={a.url} target="_blank" rel="noreferrer"><img src={a.url} alt="" className="mb-1 max-h-60 rounded-lg" /></a>
-                      : <a key={i} href={a.url || "#"} target="_blank" rel="noreferrer" className="mb-1 block text-xs underline">[{a.tipo === "video" ? t("Vídeo") : a.tipo === "audio" ? t("Audio") : t("Adjunto")}]</a>)}
-                    {m.texto && <p className="whitespace-pre-wrap break-words">{m.texto}</p>}
-                    <p className={`mt-0.5 text-right text-[10px] ${m.direccion === "saliente" ? "text-white/70" : "text-slate-400"}`}>
-                      {m.direccion === "saliente" && m.enviado_por ? `${m.enviado_por} · ` : ""}{hora(m.created_at)}
-                    </p>
+              ) : (
+                <>
+                  <div className="flex flex-col items-center gap-1.5 pb-6 pt-2 text-center">
+                    <Avatar c={actual} size={72} />
+                    <p className="mt-1 text-base font-semibold text-slate-900">{nombreDe(actual)}</p>
+                    {actual.username && <p className="text-sm text-slate-500">{actual.username} · {t("Instagram")}</p>}
+                    {actual.username && <a href={`https://instagram.com/${actual.username}`} target="_blank" rel="noreferrer" className="mt-2 rounded-lg bg-[#efefef] px-4 py-1.5 text-sm font-semibold text-slate-900 hover:bg-[#dbdbdb]">{t("Ver perfil")}</a>}
                   </div>
-                </div>
-              ))}
+                  {hilo.mensajes.map((m, i) => {
+                    const ant = hilo.mensajes[i - 1];
+                    const nuevoDia = !ant || new Date(ant.created_at).toDateString() !== new Date(m.created_at).toDateString();
+                    const juntoAnterior = ant && !nuevoDia && ant.direccion === m.direccion && new Date(m.created_at).getTime() - new Date(ant.created_at).getTime() < 5 * 60_000;
+                    return (
+                      <div key={m.id}>
+                        {nuevoDia && <p className="my-4 text-center text-xs font-semibold text-slate-400">{diaMensaje(m.created_at)}</p>}
+                        <BurbujaInstagram m={m} actual={actual} juntoAnterior={Boolean(juntoAnterior)}
+                          visto={m.id === ultimoSalienteId && Boolean(hilo.vistoHasta && new Date(hilo.vistoHasta) >= new Date(m.created_at))}
+                          onReaccionar={m.direccion === "entrante" && m.reaccionable && puedeEscribir ? () => void reaccionar(m) : undefined} />
+                      </div>
+                    );
+                  })}
+                </>
+              )}
               <div ref={fin} />
             </div>
             {/* sm:pr-20: deja sitio al botón flotante de ayuda, que queda abajo a la derecha. */}
@@ -496,14 +692,51 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
                 <p className="mb-2 flex items-center gap-1 text-[11px] text-slate-400"><Clock size={11} />{" "}{t("Puedes contestar hasta")}{" "}{new Date(hilo.ventanaCierra).toLocaleString("es-ES", { weekday: "short", hour: "2-digit", minute: "2-digit" })}</p>
               )}
               {error && <p className="mb-2 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
-              <div className="flex items-end gap-2">
-                <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={2} disabled={!hilo?.ventanaAbierta}
+              {pendiente && (
+                <div className="mb-2 flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-2 pr-3">
+                  {pendiente.vista && pendiente.archivo.type.startsWith("image/")
+                    ? <img src={pendiente.vista} alt="" className="h-14 w-14 rounded-xl object-cover" />
+                    : pendiente.vista
+                      ? <video src={pendiente.vista} muted className="h-14 w-14 rounded-xl bg-black object-cover" />
+                      : <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-white text-slate-400"><FileText size={22} /></span>}
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-slate-800">{pendiente.archivo.name}</p>
+                    <p className="text-xs text-slate-400">{pendiente.archivo.size < 1024 * 1024 ? `${Math.max(1, Math.round(pendiente.archivo.size / 1024))} KB` : `${(pendiente.archivo.size / 1024 / 1024).toLocaleString("es-ES", { maximumFractionDigits: 1 })} MB`} · {t("se enviará al pulsar Enviar")}</p>
+                  </div>
+                  <button type="button" onClick={quitarPendiente} aria-label={t("Quitar archivo")} title={t("Quitar archivo")} className="text-slate-400 hover:text-slate-700"><XCircle size={18} /></button>
+                </div>
+              )}
+              <div className={`flex items-end gap-1 rounded-[22px] border border-slate-300 bg-white px-2 py-1.5 ${puedeEscribir ? "" : "opacity-60"}`}>
+                <button ref={botonEmoji} type="button" disabled={!puedeEscribir} onClick={() => setSelector((s) => (s === "emoji" ? null : "emoji"))} title={t("Emoji")} aria-label={t("Emoji")}
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100"><Smile size={22} /></button>
+                <textarea ref={campoTexto} value={texto} onChange={(e) => setTexto(e.target.value)} rows={1} disabled={!puedeEscribir}
                   onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void enviar(); } }}
-                  placeholder={hilo?.ventanaAbierta ? t("Escribe un mensaje... (Enter para enviar)") : t("No se puede contestar ahora")}
-                  className="min-h-[44px] flex-1 resize-none rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm outline-none focus:border-slate-300 disabled:opacity-60" />
-                <button type="button" onClick={enviar} disabled={!texto.trim() || enviando || !hilo?.ventanaAbierta} className={`inline-flex h-11 items-center gap-2 rounded-2xl px-4 text-sm font-semibold text-white ${GRADIENTE} disabled:opacity-40`}>
-                  {enviando ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}{" "}{t("Enviar")}</button>
+                  onPaste={(e) => { const f = e.clipboardData?.files?.[0]; if (f) { e.preventDefault(); elegirArchivo(f); } }}
+                  placeholder={puedeEscribir ? t("Mensaje...") : t("No se puede contestar ahora")}
+                  className="max-h-32 min-h-[36px] flex-1 resize-none border-0 bg-transparent px-1 py-2 text-sm shadow-none outline-none ring-0 focus:border-0 focus:shadow-none focus:outline-none focus:ring-0" style={{ boxShadow: "none" }} />
+                {texto.trim() || pendiente ? (
+                  <button type="button" onClick={() => void enviar()} disabled={enviando || !puedeEscribir} className="h-9 shrink-0 px-2 text-sm font-semibold text-[#0095f6] hover:text-[#00376b] disabled:opacity-40">
+                    {enviando ? <Loader2 size={16} className="animate-spin" /> : t("Enviar")}
+                  </button>
+                ) : (
+                  <div className="flex shrink-0 items-center">
+                    <button ref={botonGif} type="button" disabled={!puedeEscribir || enviando} onClick={() => setSelector((s) => (s === "gif" ? null : "gif"))} title={t("GIF")} aria-label={t("GIF")}
+                      className="inline-flex h-9 items-center justify-center rounded-full px-1.5 text-slate-700 hover:bg-slate-100"><span className="rounded-md border-2 border-current px-1 text-[10px] font-extrabold leading-4">GIF</span></button>
+                    <button type="button" disabled={!puedeEscribir || enviando} onClick={() => inputArchivo.current?.click()} title={t("Foto, vídeo, audio o PDF")} aria-label={t("Adjuntar archivo")}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100"><ImageIcon size={21} /></button>
+                    <button type="button" disabled={!puedeEscribir || enviando} onClick={() => void enviarRapido({ corazon: true })} title={t("Enviar un corazón")} aria-label={t("Enviar un corazón")}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100">{enviando ? <Loader2 size={18} className="animate-spin" /> : <Heart size={21} />}</button>
+                  </div>
+                )}
+                <input ref={inputArchivo} type="file" hidden accept="image/jpeg,image/png,image/gif,video/mp4,video/quicktime,video/webm,audio/aac,audio/mp4,audio/x-m4a,audio/wav,application/pdf"
+                  onChange={(e) => { elegirArchivo(e.target.files?.[0]); e.target.value = ""; }} />
               </div>
+              {selector && (
+                <EmojiPicker anchorRef={selector === "emoji" ? botonEmoji : botonGif} align="left" defaultTab={selector}
+                  onPick={(e) => { setTexto((x) => x + e); campoTexto.current?.focus(); }}
+                  onPickGif={(url) => void enviarRapido({ gifUrl: url })}
+                  onClose={() => setSelector(null)} />
+              )}
             </div>
           </>
         )}

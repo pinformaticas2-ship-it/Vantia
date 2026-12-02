@@ -25,7 +25,7 @@ let otraOrg: string;
 let ig: any;
 let utils: any;
 
-function call(handler: any, opts: { params?: any; body?: any; query?: any; org?: string; headers?: any; rol?: string } = {}): Promise<{ status: number; body: any }> {
+function call(handler: any, opts: { params?: any; body?: any; query?: any; org?: string; headers?: any; rol?: string; file?: any } = {}): Promise<{ status: number; body: any }> {
   return new Promise((resolve) => {
     let status = 200;
     const res: any = {
@@ -37,7 +37,7 @@ function call(handler: any, opts: { params?: any; body?: any; query?: any; org?:
     };
     Promise.resolve(handler({
       headers: opts.headers || {}, socket: {}, query: opts.query || {}, params: opts.params || {}, body: opts.body ?? {},
-      auth: { userId: 'ig_ana' }, organizacionId: opts.org || org, organizacionRol: opts.rol || 'propietario',
+      auth: { userId: 'ig_ana' }, organizacionId: opts.org || org, organizacionRol: opts.rol || 'propietario', file: opts.file,
     }, res));
   });
 }
@@ -316,5 +316,72 @@ test('instagram: borrar una publicación desde el perfil (02/12/2026)', { skip }
     const del = llamadas.filter((l) => l.metodo === 'DELETE');
     assert.equal(del.length, 1);
     assert.match(del[0].url, /\/media_propio$/);
+  } finally { (global as any).fetch = realFetch; }
+});
+
+test('instagram: adjuntos, corazón, GIF, reacciones, «visto» y avisos (02/12/2026)', { skip }, async () => {
+  const realFetch = global.fetch;
+  const llamadas: { url: string; body: any }[] = [];
+  let n = 0;
+  (global as any).fetch = async (url: string, init?: any) => {
+    llamadas.push({ url: String(url), body: init?.body ? JSON.parse(init.body) : null });
+    return new Response(JSON.stringify({ recipient_id: 'cliente_adj', message_id: `m-adj-${++n}` }), { status: 200 });
+  };
+  try {
+    await ig.procesarWebhook({ object: 'instagram', entry: [{ id: '1784000', messaging: [
+      { sender: { id: 'cliente_adj' }, recipient: { id: '1784000' }, timestamp: Date.now(), message: { mid: 'm-adj-entrante', text: '¿Me mandáis la hoja de encargo?' } }] }] });
+
+    // Tipo no admitido por Instagram: no se guarda ni se envía.
+    const malo = await call(ig.enviarAdjunto, { params: { igsid: 'cliente_adj' }, file: { mimetype: 'application/zip', size: 10, buffer: Buffer.from('x'), originalname: 'a.zip' } });
+    assert.equal(malo.status, 400);
+
+    // PDF: se guarda en la base de datos, Meta recibe una URL pública y se puede descargar.
+    const pdf = Buffer.from('%PDF-1.4 prueba');
+    const r = await call(ig.enviarAdjunto, { params: { igsid: 'cliente_adj' }, file: { mimetype: 'application/pdf', size: pdf.length, buffer: pdf, originalname: 'Hoja de encargo.pdf' } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const enviado = llamadas.at(-1)!;
+    assert.equal(enviado.body.message.attachment.type, 'file');
+    const url: string = enviado.body.message.attachment.payload.url;
+    assert.match(url, /\/api\/instagram\/dm-archivo\/[a-f0-9]{48}$/);
+    assert.equal(r.body.data.adjuntos[0].nombre, 'Hoja de encargo.pdf');
+    const servido = await call(ig.servirArchivoMensaje, { params: { token: url.split('/').pop() } });
+    assert.ok(Buffer.isBuffer(servido.body) && servido.body.equals(pdf));
+    assert.equal((await call(ig.servirArchivoMensaje, { params: { token: 'f'.repeat(48) } })).status, 404);
+
+    // GIF (URL) y corazón.
+    await call(ig.enviarAdjunto, { params: { igsid: 'cliente_adj' }, body: { gifUrl: 'https://media.giphy.com/media/x/giphy.gif' } });
+    assert.deepEqual(llamadas.at(-1)!.body.message, { attachment: { type: 'image', payload: { url: 'https://media.giphy.com/media/x/giphy.gif' } } });
+    assert.equal((await call(ig.enviarAdjunto, { params: { igsid: 'cliente_adj' }, body: { gifUrl: 'javascript:alert(1)' } })).status, 400);
+    await call(ig.enviarAdjunto, { params: { igsid: 'cliente_adj' }, body: { corazon: true } });
+    assert.deepEqual(llamadas.at(-1)!.body.message, { attachment: { type: 'like_heart' } });
+
+    // Otro despacho no puede enviar en esta conversación.
+    assert.equal((await call(ig.enviarAdjunto, { params: { igsid: 'cliente_adj' }, body: { corazon: true }, org: otraOrg })).status, 404);
+
+    // Avisos: hay un mensaje sin leer; al abrir la conversación desaparece.
+    const avisos = (await call(ig.avisosInstagram)).body.data;
+    assert.ok(avisos.some((a: any) => a.igsid === 'cliente_adj' && a.noLeidos === 1));
+    assert.equal((await call(ig.avisosInstagram, { org: otraOrg })).body.data.some((a: any) => a.igsid === 'cliente_adj'), false);
+    let hilo = (await call(ig.verConversacion, { params: { igsid: 'cliente_adj' } })).body.data;
+    assert.equal((await call(ig.avisosInstagram)).body.data.some((a: any) => a.igsid === 'cliente_adj'), false);
+
+    // Reaccionar a su mensaje.
+    const suyo = hilo.mensajes.find((m: any) => m.direccion === 'entrante');
+    assert.equal((await call(ig.reaccionarMensaje, { params: { igsid: 'cliente_adj', id: suyo.id }, body: { reaccionar: true } })).status, 200);
+    assert.deepEqual(llamadas.at(-1)!.body, { recipient: { id: 'cliente_adj' }, sender_action: 'react', payload: { message_id: 'm-adj-entrante', reaction: 'love' } });
+
+    // Webhook: «visto», su reacción a nuestro PDF y un mensaje anulado.
+    const midPdf = (await pool.query(`SELECT mid FROM instagram_mensajes WHERE organizacion_id=$1 AND igsid='cliente_adj' AND adjuntos->0->>'tipo'='file'`, [org])).rows[0].mid;
+    await ig.procesarWebhook({ object: 'instagram', entry: [{ id: '1784000', messaging: [
+      { sender: { id: 'cliente_adj' }, recipient: { id: '1784000' }, timestamp: Date.now(), read: { mid: midPdf } },
+      { sender: { id: 'cliente_adj' }, recipient: { id: '1784000' }, timestamp: Date.now(), reaction: { mid: midPdf, action: 'react', reaction: 'love', emoji: '❤️' } },
+      { sender: { id: 'cliente_adj' }, recipient: { id: '1784000' }, timestamp: Date.now(), message: { mid: 'm-adj-entrante', is_deleted: true } },
+    ] }] });
+    hilo = (await call(ig.verConversacion, { params: { igsid: 'cliente_adj' } })).body.data;
+    assert.ok(hilo.vistoHasta);
+    assert.equal(hilo.mensajes.find((m: any) => m.adjuntos?.[0]?.tipo === 'file').reaccion_cliente, '❤️');
+    const anulado = hilo.mensajes.find((m: any) => m.direccion === 'entrante');
+    assert.equal(anulado.estado, 'anulado');
+    assert.equal(anulado.texto, null);
   } finally { (global as any).fetch = realFetch; }
 });

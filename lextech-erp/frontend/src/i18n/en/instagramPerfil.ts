@@ -24,6 +24,25 @@ registrarEn({
   "Escribe un mensaje…": "Write a message…", "Añade una respuesta…": "Add a reply…", "Publicar@@respuesta": "Post",
   "Pulsa «Responder» en un comentario para contestar.": "Click “Reply” on a comment to answer it.", "Los comentarios aparecerán aquí.": "Comments will appear here.",
   "Sí, eliminar de Instagram": "Yes, delete from Instagram", "Eliminar la publicación de Instagram": "Delete the post from Instagram",
+  // Mensajes directos (02/12/2026)
+  "[Imagen]": "[Photo]", "[Vídeo]": "[Video]", "[Audio]": "[Audio]", "[Archivo]": "[File]", "[Adjunto]": "[Attachment]",
+  "[Publicación compartida]": "[Shared post]", "[Te ha mencionado en una historia]": "[Mentioned you in a story]",
+  "Hoy": "Today", "Ayer": "Yesterday", "Ver perfil": "View profile", "Mensaje anulado": "Unsent message",
+  "Quitar el corazón": "Remove heart", "Reaccionar con un corazón": "React with a heart", "No se pudo enviar": "Couldn't send",
+  "Visto": "Seen", "Corazón": "Heart", "Te ha mencionado en su historia": "Mentioned you in their story", "Documento": "Document", "Abrir": "Open",
+  "Suelta aquí para enviarlo por Instagram": "Drop here to send it on Instagram", "se enviará al pulsar Enviar": "will be sent when you press Send",
+  "Quitar archivo": "Remove file", "Emoji": "Emoji", "Mensaje...": "Message...", "GIF": "GIF",
+  "Foto, vídeo, audio o PDF": "Photo, video, audio or PDF", "Adjuntar archivo": "Attach file", "Enviar un corazón": "Send a heart",
+  "El archivo es demasiado grande para Instagram (máx. 25 MB).": "The file is too big for Instagram (max. 25 MB).",
+  "Editar perfil": "Edit profile",
+  "Instagram no permite cambiar la foto, el nombre ni la biografía desde otras aplicaciones: se abre la edición del perfil en Instagram.":
+    "Instagram doesn't allow other apps to change the photo, name or bio: this opens profile editing on Instagram.",
+  "Mensaje recibido por Instagram": "Message received on Instagram", "Usuario de Instagram": "Instagram user",
   // Servidor
+  "Instagram no admite ese tipo de archivo. Fotos JPG, PNG o GIF; vídeo MP4 o MOV; audio M4A, AAC o WAV; o PDF.":
+    "Instagram doesn't accept that file type. JPG, PNG or GIF photos; MP4 or MOV video; M4A, AAC or WAV audio; or PDF.",
+  "El archivo es demasiado grande para Instagram (máx. 8 MB).": "The file is too big for Instagram (max. 8 MB).",
+  "No se pudo leer el archivo.": "The file could not be read.", "GIF no válido.": "Invalid GIF.", "Falta el archivo.": "The file is missing.",
+  "Mensaje no encontrado.": "Message not found.",
   "Solo el propietario o un administrador pueden borrar publicaciones de Instagram.": "Only the owner or an administrator can delete Instagram posts.",
 });

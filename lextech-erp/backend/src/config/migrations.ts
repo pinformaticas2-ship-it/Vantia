@@ -3769,6 +3769,28 @@ export async function runMigrations(): Promise<void> {
       console.warn('⚠️  ficha del expediente encadenada:', e?.message || e);
     }
 
+    // ── Instagram: adjuntos, reacciones y «visto» en los mensajes (02/12/2026) ──
+    try {
+      for (const sql of [
+        `CREATE TABLE IF NOT EXISTS instagram_dm_archivos (
+           token           VARCHAR(64) PRIMARY KEY,
+           organizacion_id UUID NOT NULL,
+           nombre          VARCHAR(300),
+           mimetype        VARCHAR(120) NOT NULL,
+           tamano          INTEGER NOT NULL,
+           datos           BYTEA NOT NULL,
+           created_by      VARCHAR(150),
+           created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+        `ALTER TABLE instagram_mensajes ADD COLUMN IF NOT EXISTS reaccion_cliente VARCHAR(40)`,
+        `ALTER TABLE instagram_mensajes ADD COLUMN IF NOT EXISTS reaccion_nuestra VARCHAR(40)`,
+        `ALTER TABLE instagram_contactos ADD COLUMN IF NOT EXISTS visto_at TIMESTAMPTZ`,
+      ]) {
+        await client.query(sql);
+      }
+    } catch (e: any) {
+      console.warn('⚠️  instagram adjuntos:', e?.message || e);
+    }
+
     // ── Permisos en schema public (requerido en PostgreSQL 15+) ────
     for (const grant of [
       `GRANT USAGE ON SCHEMA public TO admin`,

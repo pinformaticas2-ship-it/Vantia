@@ -1145,7 +1145,7 @@ function Av({ url, name, size=8 }: { url?: string|null; name: string; size?: num
 // ══════════════════════════════════════════════════════════════════════════════
 // EMOJI PICKER
 // ══════════════════════════════════════════════════════════════════════════════
-function EmojiPicker({
+export function EmojiPicker({
   onPick,
   onPickGif,
   onClose,

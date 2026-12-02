@@ -277,6 +277,36 @@ export async function enviarMensajeInstagram(c: CuentaInstagram, destino: { igsi
   return igFetch(g(`${c.pageId || c.igUserId}/messages`), { token: c.token, body: { recipient, message: { text: texto }, ...etiqueta } });
 }
 
+export type TipoAdjuntoInstagram = 'image' | 'video' | 'audio' | 'file';
+
+/**
+ * Manda un adjunto por mensaje directo (02/12/2026): foto o GIF, vídeo, audio,
+ * PDF (Meta lo descarga de la URL pública) o el corazón «like_heart».
+ */
+export async function enviarAdjuntoInstagram(c: CuentaInstagram, igsid: string,
+  adj: { tipo: TipoAdjuntoInstagram; url: string } | { tipo: 'like_heart' }, o: { agenteHumano?: boolean } = {}) {
+  const etiqueta = o.agenteHumano ? { messaging_type: 'MESSAGE_TAG', tag: 'HUMAN_AGENT' } : {};
+  const message = adj.tipo === 'like_heart'
+    ? { attachment: { type: 'like_heart' } }
+    : { attachment: { type: adj.tipo, payload: { url: adj.url } } };
+  return igFetch(g(`${c.pageId || c.igUserId}/messages`), { token: c.token, body: { recipient: { id: igsid }, message, ...etiqueta } });
+}
+
+/** Reacciona (❤️) a un mensaje o quita la reacción. La API solo admite «love». */
+export async function reaccionarInstagram(c: CuentaInstagram, igsid: string, mid: string, reaccionar: boolean) {
+  return igFetch(g(`${c.pageId || c.igUserId}/messages`), {
+    token: c.token,
+    body: { recipient: { id: igsid }, sender_action: reaccionar ? 'react' : 'unreact', payload: { message_id: mid, ...(reaccionar ? { reaction: 'love' } : {}) } },
+  });
+}
+
+/** «Visto» para quien escribió (mark_seen). Si Meta no lo acepta, no pasa nada. */
+export async function marcarVistoInstagram(c: CuentaInstagram, igsid: string) {
+  try {
+    await igFetch(g(`${c.pageId || c.igUserId}/messages`), { token: c.token, body: { recipient: { id: igsid }, sender_action: 'mark_seen' } });
+  } catch { /* opcional */ }
+}
+
 export interface MensajeApiInstagram {
   id: string; message?: string; created_time?: string;
   from?: { id?: string; username?: string };

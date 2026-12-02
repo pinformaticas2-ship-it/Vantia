@@ -139,16 +139,19 @@ export default function InstagramPerfil({ api, cuenta, pagina, onPublicar, onDes
             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <h2 className="mr-2 truncate text-xl font-normal text-slate-900">{cuenta.username || t("instagram")}</h2>
               <div className="flex flex-wrap items-center gap-2">
+                {/* Meta no deja cambiar foto, nombre ni biografía desde otras aplicaciones: se abre en Instagram. */}
+                <a href="https://www.instagram.com/accounts/edit/" target="_blank" rel="noreferrer" title={t("Instagram no permite cambiar la foto, el nombre ni la biografía desde otras aplicaciones: se abre la edición del perfil en Instagram.")}
+                  className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#efefef] px-3 py-1.5 text-sm font-semibold text-slate-900 hover:bg-[#dbdbdb] sm:px-4">{t("Editar perfil")}<ExternalLink size={13} className="opacity-60" /></a>
                 <button type="button" onClick={onPublicar} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#efefef] px-3 py-1.5 text-sm font-semibold sm:px-4 text-slate-900 hover:bg-[#dbdbdb]"><Plus size={15} />{t("Publicar")}</button>
-                {cuenta.username && (
-                  <a href={`https://www.instagram.com/${cuenta.username}/`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#efefef] px-3 py-1.5 text-sm font-semibold sm:px-4 text-slate-900 hover:bg-[#dbdbdb]">{t("Ver en Instagram")}</a>
-                )}
                 <div className="relative">
                   <button type="button" onClick={() => setMenu((v) => !v)} title={t("Opciones de la cuenta")} aria-label={t("Opciones de la cuenta")} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-800 hover:bg-[#efefef]"><Settings size={20} /></button>
                   {menu && (
                     <>
                       <div className="fixed inset-0 z-30" onClick={() => setMenu(false)} />
                       <div className="absolute right-0 z-40 mt-1 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-sm shadow-xl">
+                        {cuenta.username && (
+                          <a href={`https://www.instagram.com/${cuenta.username}/`} target="_blank" rel="noreferrer" onClick={() => setMenu(false)} className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left hover:bg-slate-50"><Instagram size={15} />{t("Ver en Instagram")}</a>
+                        )}
                         <button type="button" onClick={() => { setMenu(false); void cargar(); cargarHistorias(); }} className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left hover:bg-slate-50"><RefreshCw size={15} />{t("Actualizar")}</button>
                         <button type="button" onClick={() => { setMenu(false); setConfirmar("desconectar"); }} className="peligro flex w-full items-center gap-2.5 px-4 py-2.5 text-left font-semibold text-red-600 hover:bg-red-50"><Unplug size={15} />{t("Desconectar cuenta")}</button>
                       </div>

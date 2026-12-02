@@ -9,6 +9,7 @@ import {
   getInstagramStatus, startInstagramConnect, conectarConToken, instagramCallback, disconnectInstagram, reintentarWebhook,
   listarConversaciones, verConversacion, enviarMensaje, listarMedios, publicar, estadoPublicacion,
   listarComentarios, responderComentario, ocultarComentario, borrarComentario, servirArchivo, verPaginaFacebook, borrarMedio, listarHistorias,
+  enviarAdjunto, servirArchivoMensaje, reaccionarMensaje, avisosInstagram, ADJUNTO_MAX_BYTES,
 } from '../controllers/instagramController';
 
 // Comunicación Externa → Instagram. El webhook va aparte (routes/instagramWebhook.ts)
@@ -28,11 +29,20 @@ const subida = multer({
   },
 });
 
+// Adjuntos de los mensajes directos: en memoria, se guardan en la base de datos.
+const subidaMensaje = multer({ storage: multer.memoryStorage(), limits: { fileSize: ADJUNTO_MAX_BYTES, files: 1 } });
+const conAdjunto = (req: any, res: any, next: any) => subidaMensaje.single('archivo')(req, res, (e: any) => {
+  if (!e) return next();
+  const grande = e?.code === 'LIMIT_FILE_SIZE';
+  return res.status(400).json({ success: false, error: grande ? 'El archivo es demasiado grande para Instagram (máx. 25 MB).' : 'No se pudo leer el archivo.' });
+});
+
 const router = Router();
 
 // Públicas: vuelta desde Instagram y archivos que descarga Meta al publicar.
 router.get('/callback', instagramCallback);
 router.get('/archivo/:token', servirArchivo);
+router.get('/dm-archivo/:token', servirArchivoMensaje);
 
 router.use(requireAuth);
 router.use(requireModulePermission('whatsapp'));
@@ -46,6 +56,9 @@ router.delete('/', disconnectInstagram);
 router.get('/conversaciones', listarConversaciones);
 router.get('/conversaciones/:igsid', verConversacion);
 router.post('/conversaciones/:igsid/mensajes', enviarMensaje);
+router.post('/conversaciones/:igsid/adjunto', conAdjunto, enviarAdjunto);
+router.post('/conversaciones/:igsid/mensajes/:id/reaccion', reaccionarMensaje);
+router.get('/avisos', avisosInstagram);
 
 router.get('/medios', listarMedios);
 router.get('/pagina', verPaginaFacebook);

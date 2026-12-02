@@ -9,7 +9,7 @@ import { Outlet, Link, useLocation, useNavigate } from "react-router-dom";
 import { Clock,
   LayoutDashboard, Briefcase, Users, Settings,
   Menu, Search, X, Bell, Calendar,
-  MessageCircle, Bot, Send, ChevronRight, ChevronLeft, Loader2, History, CheckCircle2,
+  MessageCircle, Instagram, Bot, Send, ChevronRight, ChevronLeft, Loader2, History, CheckCircle2,
   MessageSquare, LogOut, Mail, Library, Receipt, Sparkles, ChevronsUpDown,
   MoreVertical, RotateCcw, Copy, Check, Crown, ShieldCheck, UserRound, ArrowRight,
   Pen, AlertTriangle, RefreshCw, Link2, Plus, Trash2, Scale, Gavel, ChevronDown,
@@ -48,7 +48,7 @@ function diasHastaMadrid(fecha: string | Date): number {
 const fuenteDeAviso = (id: string) =>
   id.startsWith("chat-") ? "chat" : id.startsWith("email-") ? "email" : id.startsWith("wa-") ? "wa"
   : id.startsWith("plazo-exp-") ? "exp" : id.startsWith("plazo-") ? "tareas" : id.startsWith("soporte-") ? "soporte"
-  : id.startsWith("vista-") ? "vistas" : id.startsWith("auto-") ? "auto" : "otro";
+  : id.startsWith("vista-") ? "vistas" : id.startsWith("auto-") ? "auto" : id.startsWith("ig-") ? "ig" : "otro";
 import type { Modulo } from "../lib/useOrganizacion";
 import { t, t as tr, tn, idioma, locale as localeApp } from '../lib/i18n';
 import { haceTiempo } from "../lib/haceTiempo";
@@ -1040,7 +1040,7 @@ function WhatsAppWidget() {
 // ── Notifications Panel ──────────────────────────────────────────────────────
 type UnifiedNotification = {
   id: string;
-  kind: "chat" | "email" | "whatsapp" | "plazo" | "soporte" | "vista" | "auto";
+  kind: "chat" | "email" | "whatsapp" | "instagram" | "plazo" | "soporte" | "vista" | "auto";
   title: string;
   subtitle?: string;
   meta?: string;
@@ -1065,6 +1065,7 @@ const TIPOS_AVISO: Record<UnifiedNotification["kind"], { label: string; icono: R
   plazo:    { label: "Plazos",           icono: Clock,         color: "bg-amber-50 text-amber-600 ring-amber-100" },
   chat:     { label: "Chat",             icono: MessageSquare, color: "bg-violet-50 text-violet-600 ring-violet-100" },
   whatsapp: { label: "WhatsApp",         icono: MessageCircle, color: "bg-emerald-50 text-emerald-600 ring-emerald-100" },
+  instagram: { label: "Instagram",        icono: Instagram,     color: "bg-pink-50 text-pink-600 ring-pink-100" },
   email:    { label: "Correo",           icono: Mail,          color: "bg-sky-50 text-sky-600 ring-sky-100" },
   auto:     { label: "Automatizaciones", icono: Sparkles,      color: "bg-indigo-50 text-indigo-600 ring-indigo-100" },
   soporte:  { label: "Soporte",          icono: LifeBuoy,      color: "bg-slate-100 text-slate-600 ring-slate-200" },
@@ -2516,7 +2517,7 @@ export default function DashboardLayout() {
       const token = await getToken();
       if (!token) return;
       const headers = { Authorization: `Bearer ${token}` };
-      const [chatRes, emailRes, waRes, tasksRes, expNotifRes, soporteRes, vistasRes, autoRes] = await Promise.all([
+      const [chatRes, emailRes, waRes, tasksRes, expNotifRes, soporteRes, vistasRes, autoRes, igRes] = await Promise.all([
         fetch("/api/chat/canales", { headers }),
         fetch("/api/email/messages?folder=INBOX&unread=1&page=1&pageSize=50", { headers }),
         fetch("/api/whatsapp/contacts", { headers }),
@@ -2525,9 +2526,11 @@ export default function DashboardLayout() {
         fetch("/api/soporte/notificaciones", { headers }),
         fetch("/api/vistas/avisos", { headers }),
         fetch("/api/automatizaciones/avisos", { headers }),
+        // Instagram (02/12/2026): conversaciones con mensajes sin leer.
+        fetch("/api/instagram/avisos", { headers }).catch(() => null),
       ]);
 
-      const [chatData, emailData, waData, tasksData, expNotifData, soporteData, vistasData, autoData] = await Promise.all([
+      const [chatData, emailData, waData, tasksData, expNotifData, soporteData, vistasData, autoData, igData] = await Promise.all([
         safeJson(chatRes),
         safeJson(emailRes),
         safeJson(waRes),
@@ -2536,6 +2539,7 @@ export default function DashboardLayout() {
         safeJson(soporteRes),
         vistasRes.ok ? safeJson(vistasRes) : Promise.resolve(null),
         autoRes.ok ? safeJson(autoRes) : Promise.resolve(null),
+        igRes?.ok ? safeJson(igRes) : Promise.resolve(null),
       ]);
 
       const next: UnifiedNotification[] = [];
@@ -2545,8 +2549,27 @@ export default function DashboardLayout() {
       // momentáneo de una fuente hacía reaparecer todo lo descartado).
       const fuentesOk = new Set<string>([
         chatRes.ok && "chat", emailRes.ok && "email", waRes.ok && "wa", tasksRes.ok && "tareas",
-        expNotifRes.ok && "exp", soporteRes.ok && "soporte", vistasRes.ok && "vistas", autoRes.ok && "auto",
+        expNotifRes.ok && "exp", soporteRes.ok && "soporte", vistasRes.ok && "vistas", autoRes.ok && "auto", igRes?.ok && "ig",
       ].filter(Boolean) as string[]);
+
+      if (igRes?.ok) {
+        for (const c of Array.isArray(igData?.data) ? igData.data : []) {
+          if (!c?.igsid || !c?.ultimoMensajeAt) continue;
+          const url = `/dashboard/whatsapp?canal=instagram&ig=${encodeURIComponent(c.igsid)}`;
+          next.push({
+            id: `ig-${c.igsid}-${c.ultimoMensajeAt}`,
+            clave: `ig-${c.igsid}`,
+            kind: "instagram",
+            title: c.nombre || t("Usuario de Instagram"),
+            subtitle: t("Mensaje recibido por Instagram"),
+            meta: c.ultimoMensaje ? t(c.ultimoMensaje) : undefined,
+            count: Number(c.noLeidos || 1),
+            created_at: c.ultimoMensajeAt,
+            url,
+            onClick: () => navigate(url),
+          });
+        }
+      }
 
       if (chatRes.ok) {
         const chatItems = Array.isArray(chatData?.data) ? chatData.data : [];

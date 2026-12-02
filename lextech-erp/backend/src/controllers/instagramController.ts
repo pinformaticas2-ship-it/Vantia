@@ -10,7 +10,9 @@ import {
   crearContenedorInstagram, estadoContenedorInstagram, publicarContenedorInstagram, comentariosInstagram,
   responderComentarioInstagram, ocultarComentarioInstagram, borrarComentarioInstagram, borrarMedioInstagram, historiasInstagram, paginaFacebookInstagram, nombrePaginaFacebook, enlaceMedioInstagram, permisosDelToken, type FormatoInstagram,
   conversacionesInstagram, type ConversacionApiInstagram,
+  enviarAdjuntoInstagram, reaccionarInstagram, marcarVistoInstagram, type TipoAdjuntoInstagram,
 } from '../utils/instagram';
+import { sendPushToOrgModule } from '../utils/webPush';
 
 // Comunicación Externa → Instagram. Conectar va por redirección completa
 // (Vantia → Instagram → GET /api/instagram/callback → /dashboard/whatsapp?canal=instagram).
@@ -262,8 +264,36 @@ export async function procesarWebhook(datos: any): Promise<void> {
     const org = rows[0]?.organizacion_id;
     if (!org) continue;
     for (const ev of Array.isArray(entry.messaging) ? entry.messaging : []) {
+      // «Visto» de la otra persona (messaging_seen): hasta qué mensaje ha leído.
+      if (ev?.read) {
+        const quien = String(ev?.sender?.id || '');
+        if (quien && quien !== String(entry.id)) {
+          const hasta = ev.read.mid
+            ? (await pool.query(`SELECT created_at FROM instagram_mensajes WHERE organizacion_id=$1 AND mid=$2`, [org, String(ev.read.mid)])).rows[0]?.created_at
+            : null;
+          const cuando = hasta || (ev.timestamp ? new Date(Number(ev.timestamp)) : new Date());
+          await pool.query(`UPDATE instagram_contactos SET visto_at=GREATEST(COALESCE(visto_at, $3), $3) WHERE organizacion_id=$1 AND igsid=$2`, [org, quien, cuando]);
+        }
+        continue;
+      }
+      // Reacción a un mensaje (message_reactions).
+      if (ev?.reaction?.mid) {
+        const quien = String(ev?.sender?.id || '');
+        const mia = quien === String(entry.id);
+        const valor = ev.reaction.action === 'unreact' ? null : String(ev.reaction.emoji || (ev.reaction.reaction === 'love' ? '❤️' : ev.reaction.reaction || '❤️')).slice(0, 40);
+        await pool.query(
+          `UPDATE instagram_mensajes SET ${mia ? 'reaccion_nuestra' : 'reaccion_cliente'}=$3 WHERE organizacion_id=$1 AND mid=$2`,
+          [org, String(ev.reaction.mid), valor],
+        );
+        continue;
+      }
       const m = ev?.message;
-      if (!m?.mid || m.is_deleted || m.is_unsupported) continue;
+      if (m?.mid && m.is_deleted) {
+        // La persona anuló el mensaje en Instagram: aquí también deja de verse.
+        await pool.query(`UPDATE instagram_mensajes SET texto=NULL, adjuntos=NULL, estado='anulado' WHERE organizacion_id=$1 AND mid=$2`, [org, String(m.mid)]);
+        continue;
+      }
+      if (!m?.mid || m.is_unsupported) continue;
       const echo = Boolean(m.is_echo);
       const igsid = String(echo ? ev?.recipient?.id : ev?.sender?.id || '');
       if (!igsid || igsid === String(entry.id)) continue;
@@ -273,12 +303,48 @@ export async function procesarWebhook(datos: any): Promise<void> {
         ? m.attachments.map((a: any) => ({ tipo: a?.type, url: a?.payload?.url || null })) : null;
       const nuevo = await guardarMensajeRecibido(org, { igsid, mid: String(m.mid), saliente: echo, texto, adjuntos, fecha, contarNoLeido: !echo });
       if (!nuevo) continue; // ya estaba (p. ej. el eco de un mensaje enviado desde Vantia)
-      if (!echo) await completarPerfil(org, igsid).catch(() => {});
+      if (!echo) {
+        await completarPerfil(org, igsid).catch(() => {});
+        void avisarMensajeNuevo(org, igsid, texto, adjuntos);
+      }
     }
   }
 }
 
-type Adjunto = { tipo: string; url: string | null };
+type Adjunto = { tipo: string; url: string | null; nombre?: string | null };
+
+/** «[Imagen]», «[Vídeo]»… para la lista de conversaciones y los avisos. */
+function resumenAdjunto(tipo?: string | null): string {
+  switch (tipo) {
+    case 'image': return '[Imagen]';
+    case 'video': case 'ig_reel': case 'reel': return '[Vídeo]';
+    case 'audio': return '[Audio]';
+    case 'file': return '[Archivo]';
+    case 'like_heart': return '❤️';
+    case 'share': return '[Publicación compartida]';
+    case 'story_mention': return '[Te ha mencionado en una historia]';
+    default: return '[Adjunto]';
+  }
+}
+
+/**
+ * Aviso (push) a quien puede ver Comunicación Externa cuando llega un mensaje.
+ * Solo se llama cuando el mensaje es nuevo de verdad (el INSERT no chocó), así
+ * que aunque webhook y sincronización lo traigan a la vez, se avisa una vez.
+ */
+async function avisarMensajeNuevo(org: string, igsid: string, texto: string | null, adjuntos: Adjunto[] | null) {
+  try {
+    const { rows } = await pool.query(`SELECT name, username FROM instagram_contactos WHERE organizacion_id=$1 AND igsid=$2`, [org, igsid]);
+    const quien = rows[0]?.name || (rows[0]?.username ? `@${rows[0].username}` : 'Instagram');
+    await sendPushToOrgModule(org, 'whatsapp', {
+      title: `${quien} · Instagram`,
+      body: (texto || resumenAdjunto(adjuntos?.[0]?.tipo)).slice(0, 180),
+      url: `/dashboard/whatsapp?canal=instagram&ig=${encodeURIComponent(igsid)}`,
+      tag: `instagram-${igsid}`,
+      tipo: 'whatsapp',
+    });
+  } catch (e: any) { console.warn('[instagram] aviso:', e?.message || e); }
+}
 
 /**
  * Guarda un mensaje (del webhook o de la sincronización) y actualiza el
@@ -296,7 +362,7 @@ async function guardarMensajeRecibido(org: string, m: { igsid: string; mid: stri
   );
   if (!ins.rowCount) return false;
   const a = m.adjuntos?.[0];
-  const resumen = m.texto || (a ? `[${a.tipo === 'image' ? 'Imagen' : a.tipo === 'video' ? 'Vídeo' : a.tipo === 'audio' ? 'Audio' : 'Adjunto'}]` : '');
+  const resumen = m.texto || (a ? resumenAdjunto(a.tipo) : '');
   await pool.query(
     `INSERT INTO instagram_contactos (organizacion_id, igsid, last_message_at, last_message_text, last_inbound_at, no_leidos)
      VALUES ($1,$2,$3,$4,$5,$6)
@@ -376,11 +442,20 @@ async function guardarConversacion(org: string, cuenta: { igUserId: string; user
       );
       if (rowCount) continue;
     }
+    if (saliente && !texto && adjuntos) {
+      const { rowCount } = await pool.query(
+        `SELECT 1 FROM instagram_mensajes WHERE organizacion_id=$1 AND igsid=$2 AND direccion='saliente' AND texto IS NULL AND adjuntos IS NOT NULL
+            AND created_at BETWEEN $3::timestamptz - INTERVAL '10 minutes' AND $3::timestamptz + INTERVAL '10 minutes' LIMIT 1`,
+        [org, igsid, fecha],
+      );
+      if (rowCount) continue;
+    }
     const nuevo = await guardarMensajeRecibido(org, {
       igsid, mid: String(msg.id), saliente, texto, adjuntos, fecha,
       contarNoLeido: !saliente && Date.now() - fecha.getTime() < NO_LEIDO_SI_RECIENTE_MS,
     });
     if (nuevo) algunoNuevo = true;
+    if (nuevo && !saliente && Date.now() - fecha.getTime() < 10 * 60 * 1000) void avisarMensajeNuevo(org, igsid, texto, adjuntos);
   }
   if (otro.username) {
     await pool.query(`UPDATE instagram_contactos SET username=COALESCE(username, $3) WHERE organizacion_id=$1 AND igsid=$2`, [org, igsid, otro.username]);
@@ -445,13 +520,16 @@ export async function verConversacion(req: Request, res: Response) {
     const { org } = ctx(req);
     const igsid = String(req.params.igsid);
     await sincronizarAntesDeLeer(org);
-    const { rows: c } = await pool.query(`SELECT last_inbound_at FROM instagram_contactos WHERE organizacion_id=$1 AND igsid=$2`, [org, igsid]);
+    const { rows: c } = await pool.query(`SELECT last_inbound_at, no_leidos, visto_at FROM instagram_contactos WHERE organizacion_id=$1 AND igsid=$2`, [org, igsid]);
     if (!c.length) return res.status(404).json({ success: false, error: 'Conversación no encontrada.' });
     const { rows } = await pool.query(
-      `SELECT id, direccion, texto, adjuntos, enviado_por, estado, error, created_at FROM instagram_mensajes
-        WHERE organizacion_id=$1 AND igsid=$2 ORDER BY created_at ASC LIMIT 500`, [org, igsid],
+      `SELECT * FROM (SELECT id, direccion, texto, adjuntos, enviado_por, estado, error, created_at, reaccion_cliente, reaccion_nuestra,
+              (mid IS NOT NULL) AS reaccionable
+         FROM instagram_mensajes WHERE organizacion_id=$1 AND igsid=$2 ORDER BY created_at DESC LIMIT 500) m ORDER BY created_at ASC`, [org, igsid],
     );
     await pool.query(`UPDATE instagram_contactos SET no_leidos=0 WHERE organizacion_id=$1 AND igsid=$2`, [org, igsid]);
+    // Le llega el «visto» a la persona (como al abrir el chat en Instagram).
+    if (c[0].no_leidos > 0) void cuentaInstagram(org).then((cu) => marcarVistoInstagram(cu, igsid)).catch(() => {});
     const ultimo = c[0].last_inbound_at ? new Date(c[0].last_inbound_at).getTime() : 0;
     const agenteHumano = Boolean(ultimo && Date.now() - ultimo >= VENTANA_MS);
     return ok(res, {
@@ -459,8 +537,40 @@ export async function verConversacion(req: Request, res: Response) {
       ventanaAbierta: Boolean(ultimo && Date.now() - ultimo < VENTANA_AGENTE_MS),
       ventanaCierra: ultimo ? new Date(ultimo + (agenteHumano ? VENTANA_AGENTE_MS : VENTANA_MS)).toISOString() : null,
       agenteHumano,
+      vistoHasta: c[0].visto_at || null,
     });
   } catch (e) { return err(res, e); }
+}
+
+/**
+ * Comprueba la ventana de Instagram (24 h, o 7 días con HUMAN_AGENT porque lo
+ * envía una persona desde la bandeja). Devuelve null y ya ha respondido si no se puede.
+ */
+async function ventanaParaEnviar(res: Response, org: string, igsid: string): Promise<{ agenteHumano: boolean } | null> {
+  const { rows: c } = await pool.query(`SELECT last_inbound_at FROM instagram_contactos WHERE organizacion_id=$1 AND igsid=$2`, [org, igsid]);
+  if (!c.length) { res.status(404).json({ success: false, error: 'Conversación no encontrada.' }); return null; }
+  const desde = c[0].last_inbound_at ? Date.now() - new Date(c[0].last_inbound_at).getTime() : Infinity;
+  if (desde >= VENTANA_AGENTE_MS) {
+    res.status(400).json({ success: false, error: 'Han pasado más de 7 días desde su último mensaje: Instagram no deja contestar hasta que vuelva a escribir.' });
+    return null;
+  }
+  return { agenteHumano: desde >= VENTANA_MS };
+}
+
+/** Guarda lo enviado desde Vantia y pone al día la conversación. */
+async function guardarEnviado(org: string, igsid: string, mid: string | null, texto: string | null, adjuntos: Adjunto[] | null, autor: string | null) {
+  const { rows } = await pool.query(
+    `INSERT INTO instagram_mensajes (organizacion_id, igsid, mid, direccion, texto, adjuntos, enviado_por)
+     VALUES ($1,$2,$3,'saliente',$4,$5,$6)
+     ON CONFLICT (organizacion_id, mid) WHERE mid IS NOT NULL DO UPDATE SET enviado_por=EXCLUDED.enviado_por, adjuntos=COALESCE(instagram_mensajes.adjuntos, EXCLUDED.adjuntos)
+     RETURNING id, direccion, texto, adjuntos, enviado_por, estado, error, created_at, reaccion_cliente, reaccion_nuestra, (mid IS NOT NULL) AS reaccionable`,
+    [org, igsid, mid, texto, adjuntos ? JSON.stringify(adjuntos) : null, autor],
+  );
+  await pool.query(
+    `UPDATE instagram_contactos SET last_message_at=NOW(), last_message_text=$3 WHERE organizacion_id=$1 AND igsid=$2`,
+    [org, igsid, (texto || resumenAdjunto(adjuntos?.[0]?.tipo)).slice(0, 300)],
+  );
+  return rows[0];
 }
 
 // POST /api/instagram/conversaciones/:igsid/mensajes { texto }
@@ -471,28 +581,120 @@ export async function enviarMensaje(req: Request, res: Response) {
     const texto = String(req.body?.texto || '').trim();
     if (!texto) return res.status(400).json({ success: false, error: 'Escribe el mensaje.' });
     if (Buffer.byteLength(texto, 'utf8') > 1000) return res.status(400).json({ success: false, error: 'El mensaje es demasiado largo para Instagram (máx. ~1.000 caracteres).' });
-    const { rows: c } = await pool.query(`SELECT last_inbound_at FROM instagram_contactos WHERE organizacion_id=$1 AND igsid=$2`, [org, igsid]);
-    if (!c.length) return res.status(404).json({ success: false, error: 'Conversación no encontrada.' });
-    const desde = c[0].last_inbound_at ? Date.now() - new Date(c[0].last_inbound_at).getTime() : Infinity;
-    if (desde >= VENTANA_AGENTE_MS) {
-      return res.status(400).json({ success: false, error: 'Han pasado más de 7 días desde su último mensaje: Instagram no deja contestar hasta que vuelva a escribir.' });
-    }
+    const v = await ventanaParaEnviar(res, org, igsid);
+    if (!v) return;
     const cuenta = await cuentaInstagram(org);
     const autor = await resolveUserName(userId).catch(() => null);
-    // Solo lo envía una persona desde la bandeja: es el uso permitido de HUMAN_AGENT.
-    const r = await enviarMensajeInstagram(cuenta, { igsid }, texto, { agenteHumano: desde >= VENTANA_MS });
+    const r = await enviarMensajeInstagram(cuenta, { igsid }, texto, v);
+    return ok(res, await guardarEnviado(org, igsid, r?.message_id || null, texto, null, autor));
+  } catch (e) { return err(res, e); }
+}
+
+// Lo que Instagram admite por mensaje directo (02/12/2026).
+const TIPOS_ADJUNTO: { re: RegExp; tipo: TipoAdjuntoInstagram; maxMb: number }[] = [
+  { re: /^image\/(jpeg|png|gif)$/, tipo: 'image', maxMb: 8 },
+  { re: /^video\/(mp4|quicktime|webm|ogg|x-msvideo)$/, tipo: 'video', maxMb: 25 },
+  { re: /^audio\/(aac|mp4|x-m4a|m4a|wav|x-wav|wave)$/, tipo: 'audio', maxMb: 25 },
+  { re: /^application\/pdf$/, tipo: 'file', maxMb: 25 },
+];
+export const ADJUNTO_MAX_BYTES = 25 * 1024 * 1024;
+
+/**
+ * POST /api/instagram/conversaciones/:igsid/adjunto
+ *   multipart «archivo» (foto, GIF, vídeo, audio o PDF), o JSON { gifUrl } o { corazon: true }.
+ * El archivo se guarda en la base de datos y se sirve en una URL pública con
+ * un token imposible de adivinar: Meta lo descarga de ahí y en Vantia se sigue
+ * viendo aunque se reinicie el servidor.
+ */
+export async function enviarAdjunto(req: Request, res: Response) {
+  try {
+    const { org, userId } = ctx(req);
+    const igsid = String(req.params.igsid);
+    const file = (req as any).file as Express.Multer.File | undefined;
+    const gifUrl = String(req.body?.gifUrl || '').trim();
+    const corazon = req.body?.corazon === true || req.body?.corazon === 'true';
+    let adj: { tipo: TipoAdjuntoInstagram; url: string } | { tipo: 'like_heart' };
+    let nombre: string | null = null;
+    let guardar: (() => Promise<void>) | null = null;
+    if (file) {
+      const t = TIPOS_ADJUNTO.find((x) => x.re.test(file.mimetype));
+      if (!t) return res.status(400).json({ success: false, error: 'Instagram no admite ese tipo de archivo. Fotos JPG, PNG o GIF; vídeo MP4 o MOV; audio M4A, AAC o WAV; o PDF.' });
+      if (file.size > t.maxMb * 1024 * 1024) return res.status(400).json({ success: false, error: `El archivo es demasiado grande para Instagram (máx. ${t.maxMb} MB).` });
+      const token = crypto.randomBytes(24).toString('hex');
+      nombre = String(file.originalname || '').slice(0, 300) || null;
+      adj = { tipo: t.tipo, url: `${instagramPublicBase()}/api/instagram/dm-archivo/${token}` };
+      guardar = async () => {
+        await pool.query(
+          `INSERT INTO instagram_dm_archivos (token, organizacion_id, nombre, mimetype, tamano, datos, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+          [token, org, nombre, file.mimetype, file.size, file.buffer, userId],
+        );
+      };
+    } else if (gifUrl) {
+      if (!/^https:\/\/[^\s]+$/i.test(gifUrl) || gifUrl.length > 1000) return res.status(400).json({ success: false, error: 'GIF no válido.' });
+      adj = { tipo: 'image', url: gifUrl };
+    } else if (corazon) {
+      adj = { tipo: 'like_heart' };
+    } else {
+      return res.status(400).json({ success: false, error: 'Falta el archivo.' });
+    }
+    const v = await ventanaParaEnviar(res, org, igsid);
+    if (!v) return;
+    // Primero se guarda (Meta lo descarga en cuanto se le pide enviarlo).
+    if (guardar) await guardar();
+    const cuenta = await cuentaInstagram(org);
+    const autor = await resolveUserName(userId).catch(() => null);
+    const r = await enviarAdjuntoInstagram(cuenta, igsid, adj, v);
+    const adjunto: Adjunto = adj.tipo === 'like_heart' ? { tipo: 'like_heart', url: null } : { tipo: adj.tipo, url: adj.url, nombre };
+    return ok(res, await guardarEnviado(org, igsid, r?.message_id || null, null, [adjunto], autor));
+  } catch (e) { return err(res, e); }
+}
+
+// GET /api/instagram/dm-archivo/:token — público: lo descarga Meta y lo enseña Vantia.
+export async function servirArchivoMensaje(req: Request, res: Response) {
+  const token = String(req.params.token || '');
+  if (!/^[a-f0-9]{48}$/.test(token)) return res.sendStatus(404);
+  const { rows } = await pool.query(`SELECT nombre, mimetype, datos FROM instagram_dm_archivos WHERE token=$1`, [token]).catch(() => ({ rows: [] as any[] }));
+  const r = rows[0];
+  if (!r) return res.sendStatus(404);
+  res.setHeader('Content-Type', r.mimetype);
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  if (r.nombre) res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(r.nombre)}`);
+  return res.send(r.datos);
+}
+
+// POST /api/instagram/conversaciones/:igsid/mensajes/:id/reaccion { reaccionar }
+export async function reaccionarMensaje(req: Request, res: Response) {
+  try {
+    const { org } = ctx(req);
+    const igsid = String(req.params.igsid);
+    const reaccionar = req.body?.reaccionar !== false;
     const { rows } = await pool.query(
-      `INSERT INTO instagram_mensajes (organizacion_id, igsid, mid, direccion, texto, enviado_por)
-       VALUES ($1,$2,$3,'saliente',$4,$5)
-       ON CONFLICT (organizacion_id, mid) WHERE mid IS NOT NULL DO UPDATE SET enviado_por=EXCLUDED.enviado_por
-       RETURNING id, direccion, texto, adjuntos, enviado_por, estado, error, created_at`,
-      [org, igsid, r?.message_id || null, texto, autor],
+      `SELECT mid FROM instagram_mensajes WHERE organizacion_id=$1 AND igsid=$2 AND id::text=$3`, [org, igsid, String(req.params.id)],
     );
-    await pool.query(
-      `UPDATE instagram_contactos SET last_message_at=NOW(), last_message_text=$3 WHERE organizacion_id=$1 AND igsid=$2`,
-      [org, igsid, texto.slice(0, 300)],
+    if (!rows[0]?.mid) return res.status(404).json({ success: false, error: 'Mensaje no encontrado.' });
+    const cuenta = await cuentaInstagram(org);
+    await reaccionarInstagram(cuenta, igsid, rows[0].mid, reaccionar);
+    await pool.query(`UPDATE instagram_mensajes SET reaccion_nuestra=$3 WHERE organizacion_id=$1 AND id::text=$2`, [org, String(req.params.id), reaccionar ? '❤️' : null]);
+    return ok(res, { reaccion: reaccionar ? '❤️' : null });
+  } catch (e) { return err(res, e); }
+}
+
+// GET /api/instagram/avisos → conversaciones con mensajes sin leer (campana). Sin cuenta: lista vacía.
+export async function avisosInstagram(req: Request, res: Response) {
+  try {
+    const { org } = ctx(req);
+    const { rows } = await pool.query(
+      `SELECT igsid, username, name, profile_pic, no_leidos, last_message_text, last_message_at
+         FROM instagram_contactos
+        WHERE organizacion_id=$1 AND no_leidos > 0 AND last_message_at > NOW() - INTERVAL '48 hours'
+          AND EXISTS (SELECT 1 FROM instagram_cuentas WHERE organizacion_id=$1)
+        ORDER BY last_message_at DESC LIMIT 30`, [org],
     );
-    return ok(res, rows[0]);
+    return ok(res, rows.map((r) => ({
+      igsid: r.igsid, nombre: r.name || (r.username ? `@${r.username}` : null), foto: r.profile_pic,
+      noLeidos: r.no_leidos, ultimoMensaje: r.last_message_text, ultimoMensajeAt: r.last_message_at,
+    })));
   } catch (e) { return err(res, e); }
 }
 
