@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef, useMemo, ReactNode, useContex
 import { SidebarContext } from "../layouts/DashboardLayout";
 import { Spinner } from "../components/Spinner";
 import { HalloweenDecor } from "../components/HalloweenDecor";
+import { NavidadDecor, FiestaCartel } from "../components/NavidadDecor";
 import { createPortal } from "react-dom";
 import { useUser, useAuth } from "@clerk/clerk-react";
 import {
@@ -1594,7 +1595,7 @@ export default function DashboardHome() {
       {/* CABECERA */}
       <div className="relative z-20 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 anim-fade-up">
         <div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-semibold text-slate-900">
               {greeting}, <span className="text-red-600">{user?.firstName || t("usuario")}</span>
             </h1>
@@ -1605,6 +1606,7 @@ export default function DashboardHome() {
                 {weather.city && <span className="text-slate-400 font-normal hidden sm:inline">· {weather.city}</span>}
               </div>
             )}
+            <FiestaCartel />
           </div>
           <p className="text-sm text-slate-500 mt-1 capitalize">
             {new Date().toLocaleDateString("es-ES", { weekday:"long", day:"numeric", month:"long", year:"numeric" })}
@@ -1771,6 +1773,7 @@ export default function DashboardHome() {
         />
       )}
       <HalloweenDecor />
+      <NavidadDecor />
     </div>
   );
 }

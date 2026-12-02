@@ -33,6 +33,7 @@ import { useVistasStatus } from "../lib/useVistasStatus";
 import { useAparienciaClerk } from "../lib/preferencias";
 import { suscribirTiempoReal } from "../lib/realtime";
 import { PumpkinShape, isHalloweenActive } from "../components/HalloweenDecor";
+import { GorroAsistente } from "../components/NavidadDecor";
 
 // Días entre hoy y una fecha, contados en el calendario de Madrid (antes en
 // la hora local del navegador y con redondeos: de noche decía "Vence hoy"
@@ -960,6 +961,8 @@ function VantiaWidget({ pathname, getToken }: { pathname: string; getToken: (opt
           )}
 
           {!open && halloween && <PumpkinShape className="absolute -inset-1 h-16 w-16" />}
+
+          {!open && <GorroAsistente className="pointer-events-none absolute -top-5 -right-3 h-9 w-10 rotate-[18deg]" />}
 
           <span className={`relative transition-transform duration-200 ${open ? "-rotate-90" : ""} ${!open && halloween ? "translate-y-1" : ""}`}>
             {open ? <X size={18} className="text-white" /> : <Bot size={22} className="text-white" />}
