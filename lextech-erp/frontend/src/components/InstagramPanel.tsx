@@ -362,9 +362,10 @@ function diaMensaje(iso: string) {
 const SOLO_EMOJI = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|️|‍|\s)+$/u;
 
 /** Un mensaje del hilo con el aspecto de Instagram Direct. */
-function BurbujaInstagram({ m, actual, juntoAnterior, visto, onReaccionar }: {
-  m: Mensaje; actual: Conversacion; juntoAnterior: boolean; visto: boolean; onReaccionar?: () => void;
+function BurbujaInstagram({ m, actual, juntoAnterior, visto, onReaccionar, onReintentar, onQuitar }: {
+  m: Mensaje; actual: Conversacion; juntoAnterior: boolean; visto: boolean; onReaccionar?: () => void; onReintentar?: () => void; onQuitar?: () => void;
 }) {
+  const enviandose = m.estado === "enviando";
   const sale = m.direccion === "saliente";
   const [ampliada, setAmpliada] = useState<string | null>(null);
   const anulado = m.estado === "anulado";
@@ -375,7 +376,7 @@ function BurbujaInstagram({ m, actual, juntoAnterior, visto, onReaccionar }: {
     <div className={juntoAnterior ? "mt-0.5" : "mt-3"}>
       <div className={`group flex items-end gap-2 ${sale ? "justify-end" : "justify-start"}`}>
         {!sale && <span className="w-7 shrink-0">{!juntoAnterior && <Avatar c={actual} size={28} />}</span>}
-        <div className={`relative flex min-w-0 max-w-[72%] flex-col gap-1 ${sale ? "items-end" : "items-start"} ${reacciones.length ? "mb-3" : ""}`} title={detalle}>
+        <div className={`relative flex min-w-0 max-w-[72%] flex-col gap-1 transition-opacity ${sale ? "items-end" : "items-start"} ${reacciones.length ? "mb-3" : ""} ${enviandose ? "opacity-60" : ""}`} title={detalle}>
           {anulado ? (
             <p className="rounded-3xl border border-slate-200 px-4 py-2 text-sm italic text-slate-400">{t("Mensaje anulado")}</p>
           ) : (
@@ -397,8 +398,14 @@ function BurbujaInstagram({ m, actual, juntoAnterior, visto, onReaccionar }: {
           </button>
         )}
       </div>
-      <p className={`mt-0.5 text-[11px] text-slate-400 ${sale ? "text-right" : "pl-9"} ${visto || m.estado === "error" ? "" : "hidden group-hover:block"}`}>
-        {m.estado === "error" ? <span className="text-red-600">{t("No se pudo enviar")}{m.error ? `: ${m.error}` : ""}</span> : visto ? t("Visto") : detalle}
+      <p className={`mt-0.5 text-[11px] text-slate-400 ${sale ? "text-right" : "pl-9"} ${visto || enviandose || m.estado === "error" ? "" : "hidden group-hover:block"}`}>
+        {m.estado === "error" ? (
+          <span className="text-red-600">
+            {t("No se pudo enviar")}{m.error ? `: ${t(m.error)}` : ""}
+            {onReintentar && <> · <button type="button" onClick={onReintentar} className="font-semibold underline">{t("Reintentar")}</button></>}
+            {onQuitar && <> · <button type="button" onClick={onQuitar} className="font-semibold underline">{t("Quitar")}</button></>}
+          </span>
+        ) : enviandose ? t("Enviando…") : visto ? <span className="font-semibold text-slate-500">{t("Visto")}</span> : detalle}
       </p>
       {ampliada && (
         <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/85 p-6" onClick={() => setAmpliada(null)} role="dialog" aria-modal="true">
@@ -464,7 +471,6 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
   const botonGif = useRef<HTMLButtonElement>(null);
   const inputArchivo = useRef<HTMLInputElement>(null);
   const campoTexto = useRef<HTMLTextAreaElement>(null);
-  const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorSync, setErrorSync] = useState<string | null>(null);
   const fin = useRef<HTMLDivElement>(null);
@@ -488,23 +494,51 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
   const cacheHilos = useRef(new Map<string, Hilo>());
   const caja = useRef<HTMLDivElement>(null);
   const bajar = useRef(false);
+  // Envío al instante (02/12/2026): lo que se manda aparece ya en el hilo
+  // («Enviando…») y se confirma cuando responde el servidor. Mientras tanto,
+  // las consultas periódicas no lo borran (se guardan aquí por conversación).
+  const pendientes = useRef(new Map<string, Mensaje[]>());
+  const reintentos = useRef(new Map<string, () => void>());
+  const firmas = useRef(new Map<string, string>());
+  const conPendientes = (igsid: string, h: Hilo): Hilo => {
+    const p = pendientes.current.get(igsid);
+    return p?.length ? { ...h, mensajes: [...h.mensajes, ...p] } : h;
+  };
   const cargarHilo = useCallback(async (igsid: string) => {
     try {
       const h: Hilo = await api(`/api/instagram/conversaciones/${encodeURIComponent(igsid)}`);
-      cacheHilos.current.set(igsid, h);
-      if (selRef.current !== igsid) return;
+      // Si no ha cambiado nada desde la última consulta, no se vuelve a pintar.
+      const firma = JSON.stringify(h);
+      const igual = firmas.current.get(igsid) === firma;
+      firmas.current.set(igsid, firma);
+      const conP = conPendientes(igsid, h);
+      cacheHilos.current.set(igsid, conP);
+      if (selRef.current !== igsid || (igual && hiloRef.current)) return;
       const el = caja.current;
       if (!el || el.scrollHeight - el.scrollTop - el.clientHeight < 80) bajar.current = true;
-      setHilo(h);
+      setHilo(conP);
     } catch (e: any) { if (selRef.current === igsid) setError(e.message); }
   }, [api]);
+  const hiloRef = useRef<Hilo | null>(null);
+  hiloRef.current = hilo;
 
-  // Sin tiempo real: se consulta cada 10 s. Los mensajes entran por el webhook y,
-  // además, el servidor los pide a Meta al listar (por si el webhook no llega).
+  // Sin tiempo real: con la pestaña a la vista, la conversación abierta se
+  // consulta cada 3 s y la lista cada 6 s (antes, todo cada 10 s). Con la
+  // pestaña oculta no se consulta; al volver, al momento. Los mensajes entran
+  // por el webhook y, además, el servidor los pide a Meta (por si no llega).
   useEffect(() => {
     void cargarLista();
-    const t = setInterval(() => { void cargarLista(); if (sel) void cargarHilo(sel); }, 10000);
-    return () => clearInterval(t);
+    let vuelta = 0;
+    const tick = () => {
+      if (document.hidden) return;
+      vuelta++;
+      if (sel) void cargarHilo(sel);
+      if (vuelta % 2 === 0 || !sel) void cargarLista();
+    };
+    const t = setInterval(tick, 3000);
+    const alVolver = () => { if (!document.hidden) { void cargarLista(); if (sel) void cargarHilo(sel); } };
+    document.addEventListener("visibilitychange", alVolver);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", alVolver); };
   }, [cargarLista, cargarHilo, sel]);
   useEffect(() => { if (!sel && !isMobile && lista.length) setSel(lista[0].igsid); }, [lista, sel, isMobile]);
   useEffect(() => { bajar.current = true; setHilo(cacheHilos.current.get(sel) || null); setError(null); if (sel) { void cargarHilo(sel); setLista((p) => p.map((c) => c.igsid === sel ? { ...c, noLeidos: 0 } : c)); } }, [sel, cargarHilo]);
@@ -540,30 +574,69 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
     campoTexto.current?.focus();
   };
 
-  const enviar = async () => {
-    if (!sel || (!texto.trim() && !pendiente) || enviando) return;
-    const destino = sel;
-    setEnviando(true); setError(null);
-    try {
-      // Instagram no deja juntar archivo y texto en un mensaje: van seguidos.
-      if (pendiente) {
-        const f = new FormData(); f.append("archivo", pendiente.archivo);
-        agregar(destino, await enviarAdjunto(destino, f));
-        quitarPendiente();
-      }
-      if (texto.trim()) {
-        const m: Mensaje = await api(`/api/instagram/conversaciones/${encodeURIComponent(destino)}/mensajes`, { method: "POST", body: JSON.stringify({ texto: texto.trim() }) });
-        agregar(destino, m);
-        setTexto("");
-      }
-    } catch (e: any) { setError(e.message); } finally { setEnviando(false); }
+  /** Cambia un mensaje provisional (por id) en su conversación, esté abierta o no. */
+  const tocarProvisional = (destino: string, id: string, cambio: (m: Mensaje) => Mensaje | null) => {
+    const lista = (pendientes.current.get(destino) || []).map((m) => (m.id === id ? cambio(m) : m)).filter(Boolean) as Mensaje[];
+    pendientes.current.set(destino, lista);
+    const aplicar = (h: Hilo): Hilo => ({ ...h, mensajes: h.mensajes.map((m) => (m.id === id ? cambio(m) : m)).filter(Boolean) as Mensaje[] });
+    const c = cacheHilos.current.get(destino);
+    if (c) cacheHilos.current.set(destino, aplicar(c));
+    if (selRef.current === destino) setHilo((h) => (h ? aplicar(h) : h));
   };
-  const enviarRapido = async (cuerpo: Record<string, unknown>) => {
-    if (!sel || enviando) return;
+  // Los envíos de una conversación salen en orden, uno detrás de otro.
+  const cola = useRef<Promise<void>>(Promise.resolve());
+  const encolar = (destino: string, provisional: Mensaje, mandar: () => Promise<Mensaje>) => {
+    pendientes.current.set(destino, [...(pendientes.current.get(destino) || []), provisional]);
+    agregar(destino, provisional);
+    const intento = () => {
+      cola.current = cola.current.then(async () => {
+        try {
+          const real = await mandar();
+          // Se cambia el provisional por el de verdad (si la consulta periódica ya lo trajo, no se duplica).
+          tocarProvisional(destino, provisional.id, () => null);
+          reintentos.current.delete(provisional.id);
+          agregar(destino, real);
+        } catch (e: any) {
+          tocarProvisional(destino, provisional.id, (m) => ({ ...m, estado: "error", error: e?.message || t("No se pudo enviar") }));
+        }
+      });
+    };
+    reintentos.current.set(provisional.id, () => { tocarProvisional(destino, provisional.id, (m) => ({ ...m, estado: "enviando", error: null })); intento(); });
+    intento();
+  };
+  const provisional = (parcial: Partial<Mensaje>): Mensaje => ({
+    id: `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, direccion: "saliente", texto: null, adjuntos: null,
+    enviado_por: null, created_at: new Date().toISOString(), estado: "enviando", ...parcial,
+  });
+
+  const enviar = () => {
+    if (!sel || (!texto.trim() && !pendiente) || !puedeEscribir) return;
     const destino = sel;
-    setEnviando(true); setError(null); setSelector(null);
-    try { agregar(destino, await enviarAdjunto(destino, cuerpo)); }
-    catch (e: any) { setError(e.message); } finally { setEnviando(false); }
+    setError(null);
+    // Instagram no deja juntar archivo y texto en un mensaje: van seguidos.
+    if (pendiente) {
+      const archivo = pendiente.archivo;
+      const tipo = archivo.type.startsWith("image/") ? "image" : archivo.type.startsWith("video/") ? "video" : archivo.type.startsWith("audio/") ? "audio" : "file";
+      encolar(destino, provisional({ adjuntos: [{ tipo, url: pendiente.vista || (tipo === "audio" ? URL.createObjectURL(archivo) : null), nombre: archivo.name }] }), () => {
+        const f = new FormData(); f.append("archivo", archivo);
+        return enviarAdjunto(destino, f);
+      });
+      setPendiente(null); // la vista previa la sigue usando el mensaje provisional
+    }
+    const txt = texto.trim();
+    if (txt) {
+      encolar(destino, provisional({ texto: txt }), () =>
+        api(`/api/instagram/conversaciones/${encodeURIComponent(destino)}/mensajes`, { method: "POST", body: JSON.stringify({ texto: txt }) }));
+      setTexto("");
+    }
+    campoTexto.current?.focus();
+  };
+  const enviarRapido = (cuerpo: Record<string, unknown>) => {
+    if (!sel || !puedeEscribir) return;
+    const destino = sel;
+    setError(null); setSelector(null);
+    const adj = cuerpo.gifUrl ? { tipo: "image", url: String(cuerpo.gifUrl) } : { tipo: "like_heart", url: null };
+    encolar(destino, provisional({ adjuntos: [adj] }), () => enviarAdjunto(destino, cuerpo));
   };
   const reaccionar = async (m: Mensaje) => {
     if (!sel) return;
@@ -578,7 +651,7 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
     try { await api(`/api/instagram/conversaciones/${encodeURIComponent(destino)}/mensajes/${m.id}/reaccion`, { method: "POST", body: JSON.stringify({ reaccionar: poner }) }); }
     catch (e: any) { cambiar(m.reaccion_nuestra || null); setError(e.message); }
   };
-  const ultimoSalienteId = hilo ? [...hilo.mensajes].reverse().find((m) => m.direccion === "saliente" && m.estado !== "error")?.id : undefined;
+  const ultimoSalienteId = hilo ? [...hilo.mensajes].reverse().find((m) => m.direccion === "saliente" && m.estado !== "error" && !m.id.startsWith("tmp-"))?.id : undefined;
   const puedeEscribir = Boolean(hilo?.ventanaAbierta);
 
   return (
@@ -670,7 +743,9 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
                         {nuevoDia && <p className="my-4 text-center text-xs font-semibold text-slate-400">{diaMensaje(m.created_at)}</p>}
                         <BurbujaInstagram m={m} actual={actual} juntoAnterior={Boolean(juntoAnterior)}
                           visto={m.id === ultimoSalienteId && Boolean(hilo.vistoHasta && new Date(hilo.vistoHasta) >= new Date(m.created_at))}
-                          onReaccionar={m.direccion === "entrante" && m.reaccionable && puedeEscribir ? () => void reaccionar(m) : undefined} />
+                          onReaccionar={m.direccion === "entrante" && m.reaccionable && puedeEscribir ? () => void reaccionar(m) : undefined}
+                          onReintentar={m.estado === "error" && reintentos.current.has(m.id) ? () => reintentos.current.get(m.id)?.() : undefined}
+                          onQuitar={m.id.startsWith("tmp-") && m.estado === "error" && sel ? () => { reintentos.current.delete(m.id); tocarProvisional(sel, m.id, () => null); } : undefined} />
                       </div>
                     );
                   })}
@@ -715,17 +790,17 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
                   placeholder={puedeEscribir ? t("Mensaje...") : t("No se puede contestar ahora")}
                   className="max-h-32 min-h-[36px] flex-1 resize-none border-0 bg-transparent px-1 py-2 text-sm shadow-none outline-none ring-0 focus:border-0 focus:shadow-none focus:outline-none focus:ring-0" style={{ boxShadow: "none" }} />
                 {texto.trim() || pendiente ? (
-                  <button type="button" onClick={() => void enviar()} disabled={enviando || !puedeEscribir} className="h-9 shrink-0 px-2 text-sm font-semibold text-[#0095f6] hover:text-[#00376b] disabled:opacity-40">
-                    {enviando ? <Loader2 size={16} className="animate-spin" /> : t("Enviar")}
+                  <button type="button" onClick={() => void enviar()} disabled={!puedeEscribir} className="h-9 shrink-0 px-2 text-sm font-semibold text-[#0095f6] hover:text-[#00376b] disabled:opacity-40">
+                    {t("Enviar")}
                   </button>
                 ) : (
                   <div className="flex shrink-0 items-center">
-                    <button ref={botonGif} type="button" disabled={!puedeEscribir || enviando} onClick={() => setSelector((s) => (s === "gif" ? null : "gif"))} title={t("GIF")} aria-label={t("GIF")}
+                    <button ref={botonGif} type="button" disabled={!puedeEscribir} onClick={() => setSelector((s) => (s === "gif" ? null : "gif"))} title={t("GIF")} aria-label={t("GIF")}
                       className="inline-flex h-9 items-center justify-center rounded-full px-1.5 text-slate-700 hover:bg-slate-100"><span className="rounded-md border-2 border-current px-1 text-[10px] font-extrabold leading-4">GIF</span></button>
-                    <button type="button" disabled={!puedeEscribir || enviando} onClick={() => inputArchivo.current?.click()} title={t("Foto, vídeo, audio o PDF")} aria-label={t("Adjuntar archivo")}
+                    <button type="button" disabled={!puedeEscribir} onClick={() => inputArchivo.current?.click()} title={t("Foto, vídeo, audio o PDF")} aria-label={t("Adjuntar archivo")}
                       className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100"><ImageIcon size={21} /></button>
-                    <button type="button" disabled={!puedeEscribir || enviando} onClick={() => void enviarRapido({ corazon: true })} title={t("Enviar un corazón")} aria-label={t("Enviar un corazón")}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100">{enviando ? <Loader2 size={18} className="animate-spin" /> : <Heart size={21} />}</button>
+                    <button type="button" disabled={!puedeEscribir} onClick={() => void enviarRapido({ corazon: true })} title={t("Enviar un corazón")} aria-label={t("Enviar un corazón")}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100"><Heart size={21} /></button>
                   </div>
                 )}
                 <input ref={inputArchivo} type="file" hidden accept="image/jpeg,image/png,image/gif,video/mp4,video/quicktime,video/webm,audio/aac,audio/mp4,audio/x-m4a,audio/wav,application/pdf"

@@ -9,7 +9,7 @@ import {
   guardarCuentaInstagram, cuentaInstagram, paginaDeInstagram, tokenLargaDuracion, firmaValida, perfilRemitente, enviarMensajeInstagram, listarMediosInstagram,
   crearContenedorInstagram, estadoContenedorInstagram, publicarContenedorInstagram, comentariosInstagram,
   responderComentarioInstagram, ocultarComentarioInstagram, borrarComentarioInstagram, borrarMedioInstagram, historiasInstagram, paginaFacebookInstagram, nombrePaginaFacebook, enlaceMedioInstagram, permisosDelToken, type FormatoInstagram,
-  conversacionesInstagram, type ConversacionApiInstagram,
+  conversacionesInstagram, type ConversacionApiInstagram, VERSION_WEBHOOK_INSTAGRAM,
   enviarAdjuntoInstagram, reaccionarInstagram, marcarVistoInstagram, type TipoAdjuntoInstagram,
 } from '../utils/instagram';
 import { sendPushToOrgModule } from '../utils/webPush';
@@ -52,9 +52,11 @@ export async function getInstagramStatus(req: Request, res: Response) {
     const configured = instagramConfigurado();
     const webhookUrl = `${instagramPublicBase()}/api/instagram/webhook`;
     const { rows } = await pool.query(
-      `SELECT ig_user_id, username, name, profile_picture, scopes, token_expiry, webhook_ok, webhook_error, connected_at
+      `SELECT ig_user_id, username, name, profile_picture, scopes, token_expiry, webhook_ok, webhook_error, connected_at, webhook_campos
          FROM instagram_cuentas WHERE organizacion_id=$1`, [org],
     );
+    // Cuentas conectadas antes de pedir el «visto» y las reacciones: se suscriben de nuevo, una vez.
+    if (rows.length && !String(rows[0].webhook_campos || '').startsWith(VERSION_WEBHOOK_INSTAGRAM)) void renovarSuscripcion(org);
     const base = { configured, faltaConfig: instagramFaltaConfig(), webhookUrl, verifyTokenConfigurado: Boolean(instagramVerifyToken()) };
     if (!rows.length) return ok(res, { ...base, connected: false });
     const r = rows[0];
@@ -84,6 +86,27 @@ export async function getInstagramStatus(req: Request, res: Response) {
       scopes: String(r.scopes || '').split(',').filter(Boolean),
     });
   } catch (e) { return err(res, e); }
+}
+
+const renovando = new Set<string>();
+/** Vuelve a pedir a Meta los avisos con los campos actuales (sin hacer esperar a nadie). */
+async function renovarSuscripcion(org: string) {
+  if (renovando.has(org)) return;
+  renovando.add(org);
+  try {
+    // Lo marca antes de llamar a Meta: si dos personas abren a la vez, solo uno lo intenta.
+    const { rowCount } = await pool.query(
+      `UPDATE instagram_cuentas SET webhook_campos=$2 WHERE organizacion_id=$1 AND webhook_campos IS DISTINCT FROM $2`,
+      [org, `${VERSION_WEBHOOK_INSTAGRAM}-pendiente`],
+    );
+    if (!rowCount) return;
+    const c = await cuentaInstagram(org);
+    const r = await suscribirWebhooksInstagram(c);
+    await pool.query(`UPDATE instagram_cuentas SET webhook_campos=$2, webhook_ok=TRUE, webhook_error=NULL WHERE organizacion_id=$1`, [org, `${VERSION_WEBHOOK_INSTAGRAM}-${r}`]);
+  } catch (e: any) {
+    console.warn('[instagram] renovar suscripción:', e?.message || e);
+    await pool.query(`UPDATE instagram_cuentas SET webhook_campos=$2 WHERE organizacion_id=$1`, [org, `${VERSION_WEBHOOK_INSTAGRAM}-error`]).catch(() => {});
+  } finally { renovando.delete(org); }
 }
 
 // POST /api/instagram/connect → URL de autorización de Instagram
@@ -215,8 +238,8 @@ export async function reintentarWebhook(req: Request, res: Response) {
     if (!esGestor(rol)) return res.status(403).json({ success: false, error: 'Solo el propietario o un administrador.' });
     const c = await cuentaInstagram(org);
     try {
-      await suscribirWebhooksInstagram(c);
-      await pool.query(`UPDATE instagram_cuentas SET webhook_ok=TRUE, webhook_error=NULL WHERE organizacion_id=$1`, [org]);
+      const r = await suscribirWebhooksInstagram(c);
+      await pool.query(`UPDATE instagram_cuentas SET webhook_ok=TRUE, webhook_error=NULL, webhook_campos=$2 WHERE organizacion_id=$1`, [org, `${VERSION_WEBHOOK_INSTAGRAM}-${r}`]);
       return ok(res, { webhookOk: true });
     } catch (e: any) {
       await pool.query(`UPDATE instagram_cuentas SET webhook_ok=FALSE, webhook_error=$1 WHERE organizacion_id=$2`, [e?.message || String(e), org]);
@@ -382,7 +405,7 @@ async function guardarMensajeRecibido(org: string, m: { igsid: string; mid: stri
 // abrir o refrescar la bandeja, se piden también las últimas conversaciones
 // a Meta. Como mucho una vez cada SYNC_CADA_MS por despacho; si varias
 // personas del despacho tienen la bandeja abierta, comparten la misma pasada.
-const SYNC_CADA_MS = 15_000;
+const SYNC_CADA_MS = 8_000;
 const NO_LEIDO_SI_RECIENTE_MS = 48 * 3600 * 1000; // la primera pasada no marca como no leído el historial antiguo
 const syncEstado = new Map<string, { at: number; enCurso: Promise<void> | null; error: string | null }>();
 
@@ -466,7 +489,8 @@ async function guardarConversacion(org: string, cuenta: { igUserId: string; user
 /** Sincroniza antes de leer la bandeja, sin hacer esperar más de unos segundos. */
 async function sincronizarAntesDeLeer(org: string) {
   if (process.env.INSTAGRAM_SYNC_AUTO === '0') return;
-  await Promise.race([sincronizarMensajesInstagram(org).catch(() => {}), new Promise((r) => setTimeout(r, 6000))]);
+  // Lo que llegue más tarde se ve en la siguiente consulta (cada pocos segundos).
+  await Promise.race([sincronizarMensajesInstagram(org).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
 }
 
 /** Nombre, usuario y foto de quien escribe (una vez al día como mucho). */
@@ -581,10 +605,10 @@ export async function enviarMensaje(req: Request, res: Response) {
     const texto = String(req.body?.texto || '').trim();
     if (!texto) return res.status(400).json({ success: false, error: 'Escribe el mensaje.' });
     if (Buffer.byteLength(texto, 'utf8') > 1000) return res.status(400).json({ success: false, error: 'El mensaje es demasiado largo para Instagram (máx. ~1.000 caracteres).' });
+    // La ventana se mira primero (solo base de datos); luego cuenta y autor a la vez.
     const v = await ventanaParaEnviar(res, org, igsid);
     if (!v) return;
-    const cuenta = await cuentaInstagram(org);
-    const autor = await resolveUserName(userId).catch(() => null);
+    const [cuenta, autor] = await Promise.all([cuentaInstagram(org), resolveUserName(userId).catch(() => null)]);
     const r = await enviarMensajeInstagram(cuenta, { igsid }, texto, v);
     return ok(res, await guardarEnviado(org, igsid, r?.message_id || null, texto, null, autor));
   } catch (e) { return err(res, e); }
@@ -640,9 +664,7 @@ export async function enviarAdjunto(req: Request, res: Response) {
     const v = await ventanaParaEnviar(res, org, igsid);
     if (!v) return;
     // Primero se guarda (Meta lo descarga en cuanto se le pide enviarlo).
-    if (guardar) await guardar();
-    const cuenta = await cuentaInstagram(org);
-    const autor = await resolveUserName(userId).catch(() => null);
+    const [cuenta, autor] = await Promise.all([cuentaInstagram(org), resolveUserName(userId).catch(() => null), guardar ? guardar() : null]);
     const r = await enviarAdjuntoInstagram(cuenta, igsid, adj, v);
     const adjunto: Adjunto = adj.tipo === 'like_heart' ? { tipo: 'like_heart', url: null } : { tipo: adj.tipo, url: adj.url, nombre };
     return ok(res, await guardarEnviado(org, igsid, r?.message_id || null, null, [adjunto], autor));

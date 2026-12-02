@@ -211,15 +211,36 @@ export async function paginaDeInstagram(token: string, igUserId: string): Promis
   } catch { return null; }
 }
 
-/** Activa los avisos (webhook) de mensajes y comentarios para la cuenta. */
-export async function suscribirWebhooksInstagram(c: { igUserId: string; token: string; pageId?: string | null }) {
-  await igFetch(g(`${c.igUserId}/subscribed_apps`), { token: c.token, form: { subscribed_fields: 'messages,comments' } });
+/**
+ * Versión de los avisos que se piden a Meta. Al cambiarla, las cuentas ya
+ * conectadas se vuelven a suscribir solas (ver getInstagramStatus).
+ * v2 (02/12/2026): además de mensajes y comentarios, el «visto»
+ * (messaging_seen) y las reacciones (message_reactions); antes no se pedían
+ * y por eso el «Visto» nunca llegaba.
+ */
+export const VERSION_WEBHOOK_INSTAGRAM = 'v2';
+const CAMPOS_CUENTA = 'messages,comments,messaging_seen,message_reactions';
+const CAMPOS_PAGINA = 'messages,feed,message_reads,message_reactions';
+
+/** Activa los avisos (webhook) para la cuenta. Devuelve si se pudieron pedir todos o solo los básicos. */
+export async function suscribirWebhooksInstagram(c: { igUserId: string; token: string; pageId?: string | null }): Promise<'completo' | 'basico'> {
+  let resultado: 'completo' | 'basico' = 'completo';
+  try {
+    await igFetch(g(`${c.igUserId}/subscribed_apps`), { token: c.token, form: { subscribed_fields: CAMPOS_CUENTA } });
+  } catch (e: any) {
+    // Si Meta no acepta algún campo nuevo, al menos mensajes y comentarios.
+    console.warn('[instagram] suscripción completa rechazada, se piden los básicos:', e?.message || e);
+    await igFetch(g(`${c.igUserId}/subscribed_apps`), { token: c.token, form: { subscribed_fields: 'messages,comments' } });
+    resultado = 'basico';
+  }
   // Por Facebook Login, Meta solo manda los avisos si la app está instalada en la página.
   // Pide pages_manage_metadata, que no siempre se puede añadir al ajuste: si falla, se sigue con la de la cuenta.
   if (c.pageId) {
-    await igFetch(g(`${c.pageId}/subscribed_apps`), { token: c.token, form: { subscribed_fields: 'messages,feed' } })
+    await igFetch(g(`${c.pageId}/subscribed_apps`), { token: c.token, form: { subscribed_fields: CAMPOS_PAGINA } })
+      .catch(() => igFetch(g(`${c.pageId}/subscribed_apps`), { token: c.token, form: { subscribed_fields: 'messages,feed' } }))
       .catch((e) => console.warn('[instagram] no se pudo suscribir la página', c.pageId, e?.message || e));
   }
+  return resultado;
 }
 
 export async function guardarCuentaInstagram(org: string, userId: string,

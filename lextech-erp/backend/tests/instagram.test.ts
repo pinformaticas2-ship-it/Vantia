@@ -385,3 +385,28 @@ test('instagram: adjuntos, corazón, GIF, reacciones, «visto» y avisos (02/12/
     assert.equal(anulado.texto, null);
   } finally { (global as any).fetch = realFetch; }
 });
+
+test('instagram: las cuentas ya conectadas se suscriben solas al «visto» y a las reacciones (02/12/2026)', { skip }, async () => {
+  const realFetch = global.fetch;
+  const suscripciones: string[] = [];
+  (global as any).fetch = async (url: string, init?: any) => {
+    if (String(url).includes('subscribed_apps')) suscripciones.push(String(init?.body || ''));
+    return new Response(JSON.stringify({ success: true, id: '1784000', username: 'despacho' }), { status: 200 });
+  };
+  try {
+    await pool.query(`UPDATE instagram_cuentas SET webhook_campos=NULL WHERE organizacion_id=$1`, [org]);
+    await Promise.all([call(ig.getInstagramStatus), call(ig.getInstagramStatus)]); // dos personas a la vez
+    for (let i = 0; i < 50 && !suscripciones.length; i++) await espera(20);
+    await espera(100);
+    const deCuenta = suscripciones.filter((s) => s.includes('comments'));
+    assert.equal(deCuenta.length, 1, 'se suscribe una sola vez');
+    assert.match(decodeURIComponent(deCuenta[0]), /messaging_seen/);
+    assert.match(decodeURIComponent(deCuenta[0]), /message_reactions/);
+    const { rows } = await pool.query(`SELECT webhook_campos FROM instagram_cuentas WHERE organizacion_id=$1`, [org]);
+    assert.equal(rows[0].webhook_campos, 'v2-completo');
+    // Ya renovada: no se vuelve a pedir.
+    suscripciones.length = 0;
+    await call(ig.getInstagramStatus); await espera(100);
+    assert.equal(suscripciones.length, 0);
+  } finally { (global as any).fetch = realFetch; }
+});
