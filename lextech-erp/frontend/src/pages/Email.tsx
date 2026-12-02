@@ -1947,10 +1947,12 @@ function Sidebar({
 // ─── Email List Item ──────────────────────────────────────────────────────────
 
 function EmailItem({
-  email, selected, onClick, onDoubleClick, onStar, sentFolder, compacta,
+  email, selected, onClick, onDoubleClick, onStar, sentFolder, compacta, onHover,
 }: {
   email: ParsedEmail; selected: boolean;
   onClick: () => void;
+  /** Precarga del cuerpo al pasar el ratón (solo correos ya leídos). */
+  onHover?: () => void;
   onDoubleClick: () => void;
   onStar: (e: React.MouseEvent) => void;
   sentFolder?: boolean;
@@ -1971,6 +1973,7 @@ function EmailItem({
       <a
         href={`/dashboard/correo?openEmail=${encodeURIComponent(email.id)}`}
         onClick={(e) => { e.preventDefault(); onClick(); }}
+        onPointerEnter={onHover}
         onDoubleClick={(e) => { e.preventDefault(); onDoubleClick(); }}
         className={`group relative mx-2 my-1 block rounded-md border px-3 py-2 transition-colors ${
           selected ? 'border-red-300 bg-red-50/70' : unreadC ? 'border-slate-200 bg-white hover:border-slate-300' : 'border-slate-200 bg-white hover:bg-slate-50'
@@ -2006,7 +2009,7 @@ function EmailItem({
       href={`/dashboard/correo?openEmail=${encodeURIComponent(email.id)}`}
       onClick={(e) => { e.preventDefault(); onClick(); }}
       onDoubleClick={(e) => { e.preventDefault(); window.open(`/dashboard/correo?openEmail=${encodeURIComponent(email.id)}&solo=1`, '_blank'); }}
-      onMouseEnter={() => setHovered(true)}
+      onMouseEnter={() => { setHovered(true); onHover?.(); }}
       onMouseLeave={() => setHovered(false)}
       className={`relative flex items-start gap-3 border-b border-slate-100 px-4 py-3.5 cursor-pointer transition-colors duration-150 ${
         selected ? 'bg-red-50/60' : unread ? 'bg-white hover:bg-slate-50' : 'bg-slate-50/30 hover:bg-white'
@@ -3836,6 +3839,10 @@ export default function Email() {
   const triggerRefreshRef = useRef<(() => void) | null>(null);
   const loadEmailsGenRef = useRef(0);        // cancela respuestas de carpetas anteriores
   const bodyLoadingRef = useRef<string | null>(null); // id del correo cuyo body está cargando
+  // Correos IMAP cuyo cuerpo ya está cargado (01/12/2026): al volver a uno se
+  // ve al instante, sin volver a pedirlo ni enseñar la carga.
+  const cuerposRef = useRef(new Map<string, ParsedEmail>());
+  const precargaCorreoRef = useRef(new Set<string>());
   const [bodyLoadingId, setBodyLoadingId] = useState<string | null>(null);
   // Saved Gmail profile matching the active token — used for hybrid DB sync
   const currentGmailProfileRef = useRef<SavedOAuthProfile | null>(null);
@@ -4826,6 +4833,15 @@ export default function Email() {
       setUnreadCount(c => Math.max(0, c - 1));
     }
     if (email.source === 'imap') {
+      const yaCargado = cuerposRef.current.get(email.id);
+      if (yaCargado) {
+        setSelectedEmail({ ...yaCargado, isRead: true, isStarred: email.isStarred });
+        if (!email.isRead) {
+          // Sigue marcándose como leído en el servidor (lo hace al pedirlo).
+          void authFetch(`${API}/email/messages/${email.id}`).catch(() => {});
+        }
+        return;
+      }
       bodyLoadingRef.current = email.id;
       setBodyLoadingId(email.id);
       try {
@@ -4833,6 +4849,7 @@ export default function Email() {
         const payload = await res.json();
         if (!res.ok || !payload?.success) throw new Error(payload?.error || t("No se pudo abrir el correo"));
         const parsed = parseImapEmail(payload.data as ImapApiEmail);
+        cuerposRef.current.set(email.id, parsed);
         setSelectedEmail(prev => prev?.id === email.id ? parsed : prev);
         setEmails(prev => prev.map(e => e.id === email.id ? parsed : e));
       } catch (e: any) {
@@ -4856,6 +4873,20 @@ export default function Email() {
       gmail.markRead(email.id, true).catch(() => {});
     }
   }, [gmail, handleGmailError, tokenGetter]);
+
+  /** Precarga el cuerpo de un correo YA LEÍDO al pasar el ratón (pedirlo lo marca como leído, así que los no leídos no). */
+  const precargarCorreo = useCallback((email: ParsedEmail) => {
+    if (email.source !== 'imap' || !email.isRead || cuerposRef.current.has(email.id) || precargaCorreoRef.current.has(email.id)) return;
+    if (precargaCorreoRef.current.size > 40) return;
+    precargaCorreoRef.current.add(email.id);
+    void (async () => {
+      try {
+        const res = await authFetch(`${API}/email/messages/${email.id}`);
+        const payload = await res.json();
+        if (res.ok && payload?.success) cuerposRef.current.set(email.id, parseImapEmail(payload.data as ImapApiEmail));
+      } catch { /* solo era una precarga */ } finally { precargaCorreoRef.current.delete(email.id); }
+    })();
+  }, [authFetch]);
 
   // ── Descargar un adjunto real del correo abierto ──────────────────────────
   const downloadAttachment = useCallback(async (email: ParsedEmail, index: number) => {
@@ -5832,6 +5863,7 @@ ${email.bodyHtml || `<pre>${email.bodyText}</pre>`}`;
                     email={email}
                     selected={selectedEmail?.id === email.id}
                     onClick={() => openEmail(email)}
+                    onHover={() => precargarCorreo(email)}
                     onDoubleClick={() => { void openEmail(email); setFullscreenEmail(email); }}
                     onStar={e => toggleStar(email.id, email.isStarred, e)}
                     sentFolder={selectedFolder === 'SENT'}

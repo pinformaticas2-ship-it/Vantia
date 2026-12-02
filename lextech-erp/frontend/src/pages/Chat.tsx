@@ -3900,10 +3900,10 @@ function IconoCanal({ canal, size, className = "" }: { canal: Canal; size: numbe
     : <Hash size={size} className={`shrink-0 ${className}`}/>;
 }
 
-function CanalItem({ canal, activo, onClick, unreadCount = 0, borrador = false }: { canal: Canal; activo: boolean; onClick:()=>void; unreadCount?: number; borrador?: boolean }) {
+function CanalItem({ canal, activo, onClick, onHover, unreadCount = 0, borrador = false }: { canal: Canal; activo: boolean; onClick:()=>void; onHover?: ()=>void; unreadCount?: number; borrador?: boolean }) {
   const hasUnread = unreadCount > 0 && !activo && !canal.silenciado;
   return (
-    <button onClick={onClick}
+    <button onClick={onClick} onPointerEnter={onHover} onFocus={onHover}
       className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-left transition-all duration-200 text-sm ${
         activo ? "border border-red-200 bg-white text-slate-800 shadow-sm ring-1 ring-red-100" :
         hasUnread ? "border border-slate-200 bg-white text-slate-800 shadow-sm" :
@@ -3928,8 +3928,8 @@ function CanalItem({ canal, activo, onClick, unreadCount = 0, borrador = false }
 }
 
 // UserDMItem — muestra un usuario del sistema en la sección DMs
-function UserDMItem({ user: u, dmCanal, activo, loading, onClick, unreadCount = 0, presenceByUserId, borrador = false }: {
-  user: SysUser; dmCanal?: Canal; activo: boolean; loading: boolean; onClick:()=>void; unreadCount?: number;
+function UserDMItem({ user: u, dmCanal, activo, loading, onClick, onHover, unreadCount = 0, presenceByUserId, borrador = false }: {
+  user: SysUser; dmCanal?: Canal; activo: boolean; loading: boolean; onClick:()=>void; onHover?: ()=>void; unreadCount?: number;
   presenceByUserId: MapaPresencia; borrador?: boolean;
 }) {
   const st = estadoVisible(u.user_id, presenceByUserId);
@@ -3939,7 +3939,7 @@ function UserDMItem({ user: u, dmCanal, activo, loading, onClick, unreadCount = 
   // Si eligió un estado ("En juicio", "⚖️ En sala 3"...), se ve en la lista.
   const displayRole = st.elegido ? st.label : (u.role_label?.trim() || "Colaborador");
   return (
-    <button onClick={onClick} disabled={loading}
+    <button onClick={onClick} onPointerEnter={onHover} onFocus={onHover} disabled={loading}
       className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all duration-200 text-xs group ${
         activo ? "bg-white text-slate-800 border border-slate-200 shadow-sm" :
         hasUnread ? "bg-white text-slate-800 border border-slate-200 shadow-sm" :
@@ -4377,6 +4377,13 @@ export default function Chat() {
   const usersRequestRef = useRef<Promise<void> | null>(null);
   const prevUnreadDMsRef = useRef<Record<string, number>>({});
   const mensajesCountRef = useRef(0);
+  // Cambio de conversación fluido (01/12/2026): los mensajes de cada canal ya
+  // visto (o precargado al pasar el ratón) se guardan aquí. Al volver a él se
+  // pintan al instante, ya abajo del todo, y la carga del servidor solo pone al
+  // día en segundo plano. Antes se vaciaba la lista y salía «Cargando…».
+  const mensajesCacheRef = useRef(new Map<string, Mensaje[]>());
+  const precargandoRef = useRef(new Set<string>());
+  const primeraCargaCanalRef = useRef<string | null>(null);
   const mensajesIdsRef = useRef<Set<string>>(new Set());
   const mensajesRef = useRef<Mensaje[]>([]);
   // Mensajes propios aún sin confirmar (tmpId → datos para enviarlo). Se
@@ -4489,6 +4496,10 @@ export default function Chat() {
     mensajesCountRef.current = mensajes.length;
     mensajesIdsRef.current = new Set(mensajes.map(m => m.id));
     mensajesRef.current = mensajes;
+    const id = canalActivoIdRef.current;
+    if (id && mensajes.length && !mensajes.some((m) => m.canal_id && m.canal_id !== id)) {
+      mensajesCacheRef.current.set(id, mensajes.slice(-150));
+    }
   }, [mensajes]);
 
   useEffect(() => {
@@ -4747,9 +4758,9 @@ export default function Chat() {
   const fetchMensajes = useCallback(async (canal: Canal) => {
     if (fetchMensajesInFlightRef.current) return;
     fetchMensajesInFlightRef.current = true;
-    const isFirstLoad = mensajesCountRef.current === 0;
+    const isFirstLoad = primeraCargaCanalRef.current === canal.id || mensajesCountRef.current === 0;
     const expectedCanalId = canal.id;
-    setLoadingMsgs(isFirstLoad);
+    setLoadingMsgs(isFirstLoad && !mensajesCacheRef.current.has(canal.id) && mensajesCountRef.current === 0);
     // Solo resetear hasMore en la primera carga; en full-syncs no mover el indicador "sin mensajes anteriores"
     if (isFirstLoad) setHasMore(true);
     lastAt.current = null;
@@ -4779,6 +4790,8 @@ export default function Chat() {
         if (isFirstLoad || atBottom.current) {
           pendingScrollToBottomRef.current = true;
         }
+        if (primeraCargaCanalRef.current === canal.id) primeraCargaCanalRef.current = null;
+        mensajesCacheRef.current.set(canal.id, conPend.slice(-150));
         await fetch(`/api/chat/canales/${canal.id}/leido`, { method:"PUT", headers: h });
         clearUnread(canal.id, canal.dm_target_user_id);
         void refreshUnread();
@@ -5160,6 +5173,23 @@ export default function Chat() {
     return () => { if (sidebarPollRef.current) clearInterval(sidebarPollRef.current); };
   }, [refreshUnread, sidebarPollMs]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Trae los mensajes de un canal a la caché sin abrirlo (no lo marca como leído). */
+  const precargar = (c: Canal) => {
+    if (!c?.id || c.id === canalActivo?.id || mensajesCacheRef.current.has(c.id) || precargandoRef.current.has(c.id)) return;
+    precargandoRef.current.add(c.id);
+    void (async () => {
+      try {
+        const h = await hdr();
+        const res = await fetch(`/api/chat/canales/${c.id}/mensajes`, { headers: h });
+        const d = await safeJson(res);
+        if (res.ok && !mensajesCacheRef.current.has(c.id)) mensajesCacheRef.current.set(c.id, (d.data || []).slice(-150));
+      } catch { /* solo era una precarga */ } finally {
+        // Se puede volver a precargar pasado un rato (por si llegan mensajes).
+        setTimeout(() => precargandoRef.current.delete(c.id), 30_000);
+      }
+    })();
+  };
+
   const seleccionar = (c: Canal) => {
     if (canalActivo?.id===c.id) return;
     // Resetear flags de inflight para que el nuevo canal pueda hacer su primer fetch/poll sin esperar al anterior
@@ -5168,7 +5198,10 @@ export default function Chat() {
     cambiosDesdeRef.current = new Date().toISOString();
     scrollRestoreRef.current = null;
     mensajesIdsRef.current = new Set();
-    setIsSwitchingChat(true);
+    const enCache = mensajesCacheRef.current.get(c.id) || null;
+    primeraCargaCanalRef.current = c.id;
+    // Solo un leve fundido si no hay nada que enseñar todavía.
+    setIsSwitchingChat(!enCache);
     setFreshIncomingMessageIds(new Set());
     atBottom.current = true;
     const unreadAtOpen = getUnreadCountForCanal(c);
@@ -5177,8 +5210,10 @@ export default function Chat() {
     setShowChannelMenu(false);
     clearUnread(c.id, c.dm_target_user_id);                 // badge desaparece al instante
     setCanales(prev => prev.map(x => x.id===c.id ? {...x, no_leidos:0} : x));
+    canalActivoIdRef.current = c.id;
     setCanalActivo(c);
-    setMensajes([]); setReplyTo(null); setEditingMsg(null);
+    if (enCache) { pendingScrollToBottomRef.current = true; setHasMore(enCache.length >= 60); }
+    setMensajes(enCache || []); setReplyTo(null); setEditingMsg(null);
     setRightPanel(null); setNewMsgCount(0);
     setSesionExpediente(null);
   };
@@ -6194,6 +6229,7 @@ export default function Chat() {
                       unreadCount={getUnreadCountForCanal(c)}
                       borrador={!!borradores[c.id]}
                       onClick={()=>seleccionar(c)}
+                      onHover={()=>precargar(c)}
                     />
                   ))}
                   {canalesPublicos.length+canalesPrivados.length===0&&(
@@ -6244,6 +6280,7 @@ export default function Chat() {
                         unreadCount={unreadCount}
                         borrador={!!(dmCanal && borradores[dmCanal.id])}
                         onClick={()=>{ if (dmCanal) seleccionar(dmCanal); else handleDMUser(u); }}
+                        onHover={()=>{ if (dmCanal) precargar(dmCanal); }}
                         presenceByUserId={presenceByUserId}
                       />
                     );
@@ -6345,7 +6382,7 @@ export default function Chat() {
         ):(
           <>
             {/* Canal header */}
-            <div className={`flex items-center gap-3 px-3 sm:px-6 py-3.5 border-b border-slate-200 shrink-0 bg-white shadow-sm transition-all duration-200 ${isSwitchingChat ? "translate-y-1 opacity-70" : "translate-y-0 opacity-100"}`}>
+            <div className={`flex items-center gap-3 px-3 sm:px-6 py-3.5 border-b border-slate-200 shrink-0 bg-white shadow-sm transition-opacity duration-150 ${isSwitchingChat ? "opacity-80" : "opacity-100"}`}>
               {isMobile && (
                 <button onClick={() => setCanalActivo(null)} title={t("Volver a la lista")}
                   className="shrink-0 -ml-1 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors md:hidden">
@@ -6488,7 +6525,7 @@ export default function Chat() {
             )}
 
             {/* Messages + right panels */}
-            <div className={`flex min-h-0 flex-1 overflow-hidden transition-all duration-200 ${isSwitchingChat ? "opacity-70 translate-y-2" : "opacity-100 translate-y-0"}`}>
+            <div className={`flex min-h-0 flex-1 overflow-hidden transition-opacity duration-150 ${isSwitchingChat ? "opacity-60" : "opacity-100"}`}>
               {/* Messages list */}
               <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                 <div ref={listRef} onScroll={onScroll} style={{ scrollbarGutter: "stable" }} className="flex-1 overflow-y-auto pb-1 pr-2 bg-white">
@@ -6508,10 +6545,13 @@ export default function Chat() {
                     </div>
                   )}
                   {loadingMsgs?(
-                    <div className="flex flex-col items-center justify-center h-40 gap-3">
-                      <div className="rounded-2xl bg-white/90 px-5 py-4 shadow-sm border border-slate-200 flex flex-col items-center gap-2">
-                        <Spinner size="md" muted label={t("Cargando mensajes…")} />
-                      </div>
+                    <div className="flex flex-col justify-end gap-4 px-2 py-6" role="status" aria-label={t("Cargando mensajes…")}>
+                      {[64, 40, 72, 52, 36].map((w, i) => (
+                        <div key={i} className={`flex items-end gap-2 ${i % 2 ? "justify-end" : ""}`}>
+                          {i % 2 === 0 && <div className="h-8 w-8 shrink-0 rounded-full bg-slate-200/80 animate-pulse" />}
+                          <div className="h-10 rounded-2xl bg-slate-200/70 animate-pulse" style={{ width: `${w}%`, maxWidth: 420 }} />
+                        </div>
+                      ))}
                     </div>
                   ):filteredMensajes.length===0 && messageSearchQ.trim()?(
                     <div className="flex flex-col items-center justify-center h-full py-16 px-8 gap-3 text-center">

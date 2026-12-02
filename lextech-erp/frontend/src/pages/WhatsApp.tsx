@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Spinner } from "../components/Spinner";
 import { ConnectionErrorBanner } from "../components/ConnectionErrorBanner";
 import { useAuth } from "@clerk/clerk-react";
@@ -128,6 +128,8 @@ export default function WhatsApp() {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadingConversation, setLoadingConversation] = useState(false);
+  // Canales ya abiertos en esta visita (se quedan montados, ver más abajo).
+  const visitadosRef = useRef(new Set<string>());
   const [error, setError] = useState<string | null>(null);
   const [composer, setComposer] = useState("");
   const [sending, setSending] = useState(false);
@@ -196,21 +198,44 @@ export default function WhatsApp() {
     }
   }, [apiGet]);
 
+  // Cambio de conversación fluido (01/12/2026): lo ya visto se pinta al
+  // instante desde esta caché, ya abajo del todo, y se pone al día por detrás.
+  // Una respuesta que llega tarde de otra conversación ya no pisa la abierta.
+  const cacheConvRef = useRef(new Map<string, WhatsAppMessage[]>());
+  const pedidaRef = useRef("");
+  const listaRef = useRef<HTMLDivElement>(null);
+  const bajarRef = useRef(false);
   const fetchConversation = useCallback(async (clientId: string) => {
+    pedidaRef.current = clientId;
     if (!clientId) {
       setConversation([]);
       return;
     }
+    const enCache = cacheConvRef.current.get(clientId);
+    bajarRef.current = true;
+    setConversation(enCache || []);
     try {
-      setLoadingConversation(true);
+      setLoadingConversation(!enCache);
       const result = await apiGet(`/api/whatsapp/conversations/client/${clientId}`);
-      setConversation(result.data?.messages || []);
+      if (pedidaRef.current !== clientId) return;
+      const msgs: WhatsAppMessage[] = result.data?.messages || [];
+      cacheConvRef.current.set(clientId, msgs);
+      const el = listaRef.current;
+      const abajo = !el || el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+      if (abajo) bajarRef.current = true;
+      setConversation(msgs);
     } catch (err: any) {
-      setError(err.message || t("No se pudo cargar la conversación"));
+      if (pedidaRef.current === clientId) setError(err.message || t("No se pudo cargar la conversación"));
     } finally {
-      setLoadingConversation(false);
+      if (pedidaRef.current === clientId) setLoadingConversation(false);
     }
   }, [apiGet]);
+  useLayoutEffect(() => {
+    if (!bajarRef.current) return;
+    bajarRef.current = false;
+    const el = listaRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [conversation, loadingConversation]);
 
   useEffect(() => {
     fetchShell();
@@ -243,14 +268,13 @@ export default function WhatsApp() {
   }, [selectedClient]);
 
   useEffect(() => {
-    if (selectedClientId) {
-      fetchConversation(selectedClientId);
-      return;
-    }
-    if (!selectedClientId && filteredContacts.length > 0) {
+    if (selectedClientId) void fetchConversation(selectedClientId);
+  }, [fetchConversation, selectedClientId]);
+  useEffect(() => {
+    if (!selectedClientId && !isMobile && filteredContacts.length > 0) {
       setSelectedClientId(initialClientId || filteredContacts[0].id);
     }
-  }, [fetchConversation, filteredContacts, initialClientId, selectedClientId]);
+  }, [filteredContacts, initialClientId, selectedClientId, isMobile]);
 
   const handleSend = async () => {
     if (!selectedClient || !composer.trim()) return;
@@ -263,7 +287,12 @@ export default function WhatsApp() {
         body: composer.trim(),
       };
       const result = await apiPost("/api/whatsapp/messages", payload);
-      setConversation((prev) => [...prev, result.data]);
+      bajarRef.current = true;
+      setConversation((prev) => {
+        const next = [...prev, result.data];
+        cacheConvRef.current.set(selectedClient.id, next);
+        return next;
+      });
       setContacts((prev) => prev.map((item) => (
         item.id === selectedClient.id
           ? {
@@ -288,6 +317,8 @@ export default function WhatsApp() {
     ...(tiktokConectado || volviendoDeTikTok ? ["tiktok" as const] : []),
   ];
   const canal = canales.includes(channel) ? channel : canales[0];
+  if (canal) visitadosRef.current.add(canal);
+  const visitados = [...visitadosRef.current];
 
   // Mientras se averigua qué canales hay conectados: la silueta de la bandeja,
   // sin texto ni nombre de canal (antes decía "WhatsApp Business" aunque el
@@ -367,12 +398,18 @@ export default function WhatsApp() {
         )}
       </div>
 
-      {canal === "tiktok" ? (
-        <TikTokPanel />
-      ) : canal === "instagram" ? (
-        INSTAGRAM_DEMO && !instagramConectado && !volviendoDeInstagram ? <InstagramSimulado /> : <InstagramPanel />
-      ) : (
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+      {/* Cada canal ya abierto se queda montado (oculto): volver a él es
+          instantáneo, sin recargar ni perder la conversación abierta. */}
+      {visitados.includes("tiktok") && (
+        <div className={canal === "tiktok" ? "flex flex-1 min-h-0 flex-col" : "hidden"}><TikTokPanel /></div>
+      )}
+      {visitados.includes("instagram") && (
+        <div className={canal === "instagram" ? "flex flex-1 min-h-0 flex-col" : "hidden"}>
+          {INSTAGRAM_DEMO && !instagramConectado && !volviendoDeInstagram ? <InstagramSimulado /> : <InstagramPanel />}
+        </div>
+      )}
+      {visitados.includes("whatsapp") && (
+      <div className={canal === "whatsapp" ? "flex flex-1 min-h-0 overflow-hidden" : "hidden"}>
       <aside className={`${isMobile && selectedClientId ? "hidden" : "flex w-full"} md:flex md:w-[320px] shrink-0 flex-col bg-white border-r border-slate-200`}>
         <div className="border-b border-slate-100 px-5 py-5">
           <div className="flex items-center justify-between gap-3">
@@ -515,12 +552,14 @@ export default function WhatsApp() {
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 overflow-y-auto bg-[radial-gradient(circle_at_top,rgba(var(--accent-glow),0.06),transparent_26%),linear-gradient(180deg,#f8fafc_0%,#f3f6fb_100%)] px-6 py-5">
+          <div ref={listaRef} className="min-h-0 flex-1 overflow-y-auto bg-[radial-gradient(circle_at_top,rgba(var(--accent-glow),0.06),transparent_26%),linear-gradient(180deg,#f8fafc_0%,#f3f6fb_100%)] px-6 py-5">
             {!selectedClient ? (
               <EmptyConversation />
-            ) : loadingConversation ? (
-              <div className="flex h-full items-center justify-center">
-                <Spinner size="md" />
+            ) : loadingConversation && conversation.length === 0 ? (
+              <div className="flex h-full flex-col justify-end gap-4" role="status" aria-label={t("Cargando mensajes…")}>
+                {[58, 42, 66, 38].map((w, i) => (
+                  <div key={i} className={`h-12 rounded-[24px] bg-slate-200/70 animate-pulse ${i % 2 ? "ml-auto" : ""}`} style={{ width: `${w}%` }} />
+                ))}
               </div>
             ) : conversation.length === 0 ? (
               <div className="mx-auto flex max-w-xl flex-col items-center rounded-[28px] border border-dashed border-slate-200 bg-white px-8 py-10 text-center">

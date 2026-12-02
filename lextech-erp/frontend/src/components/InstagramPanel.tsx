@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@clerk/clerk-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -348,8 +348,22 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
       setLista(l.map((c) => (c.igsid === selRef.current ? { ...c, noLeidos: 0 } : c)));
     } catch { /* se reintenta en la siguiente pasada */ } finally { setCargando(false); }
   }, [api]);
+  // Cambio de conversación fluido (01/12/2026): caché por conversación, la
+  // respuesta tardía de otra conversación se descarta, y se baja al final
+  // antes de pintar (antes se vaciaba, salía la rueda y luego saltaba).
+  type Hilo = { mensajes: Mensaje[]; ventanaAbierta: boolean; ventanaCierra: string | null; agenteHumano?: boolean };
+  const cacheHilos = useRef(new Map<string, Hilo>());
+  const caja = useRef<HTMLDivElement>(null);
+  const bajar = useRef(false);
   const cargarHilo = useCallback(async (igsid: string) => {
-    try { setHilo(await api(`/api/instagram/conversaciones/${encodeURIComponent(igsid)}`)); } catch (e: any) { setError(e.message); }
+    try {
+      const h: Hilo = await api(`/api/instagram/conversaciones/${encodeURIComponent(igsid)}`);
+      cacheHilos.current.set(igsid, h);
+      if (selRef.current !== igsid) return;
+      const el = caja.current;
+      if (!el || el.scrollHeight - el.scrollTop - el.clientHeight < 80) bajar.current = true;
+      setHilo(h);
+    } catch (e: any) { if (selRef.current === igsid) setError(e.message); }
   }, [api]);
 
   // Sin tiempo real: se consulta cada 10 s. Los mensajes entran por el webhook y,
@@ -360,8 +374,13 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
     return () => clearInterval(t);
   }, [cargarLista, cargarHilo, sel]);
   useEffect(() => { if (!sel && !isMobile && lista.length) setSel(lista[0].igsid); }, [lista, sel, isMobile]);
-  useEffect(() => { setHilo(null); setError(null); if (sel) { void cargarHilo(sel); setLista((p) => p.map((c) => c.igsid === sel ? { ...c, noLeidos: 0 } : c)); } }, [sel, cargarHilo]);
-  useEffect(() => { fin.current?.scrollIntoView({ block: "end" }); }, [hilo?.mensajes.length]);
+  useEffect(() => { bajar.current = true; setHilo(cacheHilos.current.get(sel) || null); setError(null); if (sel) { void cargarHilo(sel); setLista((p) => p.map((c) => c.igsid === sel ? { ...c, noLeidos: 0 } : c)); } }, [sel, cargarHilo]);
+  useLayoutEffect(() => {
+    if (!bajar.current || !hilo) return;
+    bajar.current = false;
+    const el = caja.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [hilo]);
 
   const filtrados = useMemo(() => lista.filter((c) => !q.trim() || `${c.nombre || ""} ${c.username || ""}`.toLowerCase().includes(q.trim().toLowerCase())), [lista, q]);
   const actual = lista.find((c) => c.igsid === sel) || null;
@@ -371,7 +390,8 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
     setEnviando(true); setError(null);
     try {
       const m: Mensaje = await api(`/api/instagram/conversaciones/${encodeURIComponent(sel)}/mensajes`, { method: "POST", body: JSON.stringify({ texto: texto.trim() }) });
-      setHilo((h) => h ? { ...h, mensajes: [...h.mensajes, m] } : h);
+      bajar.current = true;
+      setHilo((h) => { const n = h ? { ...h, mensajes: [...h.mensajes, m] } : h; if (n) cacheHilos.current.set(sel, n); return n; });
       setLista((p) => p.map((c) => c.igsid === sel ? { ...c, ultimoMensaje: m.texto, ultimoMensajeAt: m.created_at } : c));
       setTexto("");
     } catch (e: any) { setError(e.message); } finally { setEnviando(false); }
@@ -436,8 +456,12 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
               </div>
               <BotonCrm api={api} c={actual} />
             </div>
-            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-4 sm:px-6">
-              {!hilo ? <div className="flex justify-center py-10"><Spinner size="sm" muted /></div> : hilo.mensajes.map((m) => (
+            <div ref={caja} className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-4 sm:px-6">
+              {!hilo ? (
+                <div className="flex h-full flex-col justify-end gap-3" role="status" aria-label={t("Cargando mensajes…")}>
+                  {[55, 38, 62, 44].map((w, i) => <div key={i} className={`h-10 rounded-2xl bg-slate-200/70 animate-pulse ${i % 2 ? "ml-auto" : ""}`} style={{ width: `${w}%` }} />)}
+                </div>
+              ) : hilo.mensajes.map((m) => (
                 <div key={m.id} className={`flex ${m.direccion === "saliente" ? "justify-end" : "justify-start"}`}>
                   <div className={`max-w-[75%] rounded-2xl px-3.5 py-2 text-sm shadow-sm ${m.direccion === "saliente" ? "rounded-br-sm bg-gradient-to-br from-fuchsia-500 to-pink-500 text-white" : "rounded-bl-sm bg-white text-slate-800"}`}>
                     {m.adjuntos?.map((a, i) => a.url && (a.tipo === "image" || a.tipo === "share" || a.tipo === "story_mention")
