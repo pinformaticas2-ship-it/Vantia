@@ -3,7 +3,7 @@ import { useAuth } from "@clerk/clerk-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle, ArrowLeft, CheckCircle2, Clock, Copy, ExternalLink, EyeOff, Flag, Heart, HeartHandshake, Image as ImageIcon, Instagram, Loader2,
-  FileText, Lock, MessageCircle, MessageSquare, Plus, RefreshCw, Search, Send, ShieldCheck, Smile, Trash2, Upload, UserRound, XCircle,
+  FileText, Lock, MessageCircle, MessageSquare, Plus, RefreshCw, Reply, Search, Send, ShieldCheck, Smile, Trash2, Upload, UserRound, X, XCircle,
 } from "lucide-react";
 import { Spinner } from "./Spinner";
 import { Modal } from "./Modal";
@@ -52,6 +52,22 @@ interface Mensaje {
   reaccion_cliente?: string | null;
   reaccion_nuestra?: string | null;
   reaccionable?: boolean;
+  /** A qué mensaje contesta (02/12/2026). id null: ese mensaje ya no está en Vantia. */
+  responde_a?: { id: string | null; direccion?: "entrante" | "saliente"; texto?: string | null; tipo?: string | null; anulado?: boolean } | null;
+}
+type Cita = NonNullable<Mensaje["responde_a"]>;
+/** Lo que se enseña de un mensaje citado (texto o «[Imagen]»...). */
+function textoCita(c: { texto?: string | null; tipo?: string | null; anulado?: boolean; id?: string | null }) {
+  if (c.anulado) return t("Mensaje eliminado");
+  if (!c.id) return t("Mensaje no disponible");
+  return c.texto || t(resumenAdjunto(c.tipo));
+}
+/** Texto de la lista: la reacción llega del servidor como «Ha reaccionado ❤️ a tu mensaje». */
+function textoLista(s: string | null) {
+  if (!s) return "—";
+  const r = /^Ha reaccionado (.+) a tu mensaje$/.exec(s);
+  if (r) return t("Ha reaccionado {emoji} a tu mensaje", { emoji: r[1] });
+  return /^\[.*\]$/.test(s) ? t(s) : s;
 }
 interface Medio {
   id: string;
@@ -346,6 +362,7 @@ function resumenAdjunto(tipo?: string | null): string {
     case "like_heart": return "❤️";
     case "share": return "[Publicación compartida]";
     case "story_mention": return "[Te ha mencionado en una historia]";
+    case "story_reply": return "[Ha respondido a tu historia]";
     default: return "[Adjunto]";
   }
 }
@@ -362,8 +379,9 @@ function diaMensaje(iso: string) {
 const SOLO_EMOJI = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|️|‍|\s)+$/u;
 
 /** Un mensaje del hilo con el aspecto de Instagram Direct. */
-function BurbujaInstagram({ m, actual, juntoAnterior, visto, onReaccionar, onReintentar, onQuitar }: {
-  m: Mensaje; actual: Conversacion; juntoAnterior: boolean; visto: boolean; onReaccionar?: () => void; onReintentar?: () => void; onQuitar?: () => void;
+function BurbujaInstagram({ m, actual, juntoAnterior, visto, onReaccionar, onResponder, onIrA, onReintentar, onQuitar }: {
+  m: Mensaje; actual: Conversacion; juntoAnterior: boolean; visto: boolean; onReaccionar?: () => void; onResponder?: () => void;
+  onIrA?: (id: string) => void; onReintentar?: () => void; onQuitar?: () => void;
 }) {
   const enviandose = m.estado === "enviando";
   const sale = m.direccion === "saliente";
@@ -372,11 +390,47 @@ function BurbujaInstagram({ m, actual, juntoAnterior, visto, onReaccionar, onRei
   const soloEmoji = Boolean(m.texto && !m.adjuntos?.length && SOLO_EMOJI.test(m.texto) && Array.from(m.texto.replace(/\s/g, "")).length <= 8);
   const reacciones = [m.reaccion_cliente, m.reaccion_nuestra].filter(Boolean) as string[];
   const detalle = `${sale && m.enviado_por ? `${m.enviado_por} · ` : ""}${hora(m.created_at)}`;
+  const cita = m.responde_a;
+  // En el móvil no hay «pasar el ratón»: al tocar el mensaje salen Responder y el corazón.
+  const [acciones, setAcciones] = useState(false);
+  const tactil = typeof window !== "undefined" && window.matchMedia?.("(hover: none)").matches;
+  const nombre = nombreDe(actual);
+  // Como en Instagram: «Has respondido a Jorge», «Jorge te ha respondido», «Jorge ha respondido a su mensaje».
+  const etiquetaCita = !cita ? "" : sale
+    ? (cita.direccion === "saliente" ? t("Te has respondido a ti") : t("Has respondido a {nombre}", { nombre }))
+    : (cita.direccion === "entrante" ? t("{nombre} ha respondido a su mensaje", { nombre }) : t("{nombre} te ha respondido", { nombre }));
+  const botones = (
+    <div className={`mb-1 shrink-0 items-center group-hover:flex ${acciones ? "flex" : "hidden"} ${sale ? "flex-row-reverse" : ""}`}>
+      {onResponder && (
+        <button type="button" onClick={() => { setAcciones(false); onResponder(); }} title={t("Responder")} aria-label={t("Responder")}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"><Reply size={15} /></button>
+      )}
+      {onReaccionar && (
+        <button type="button" onClick={onReaccionar} title={m.reaccion_nuestra ? t("Quitar el corazón") : t("Reaccionar con un corazón")} aria-label={t("Reaccionar con un corazón")}
+          className={`inline-flex h-7 w-7 items-center justify-center rounded-full hover:bg-slate-100 ${m.reaccion_nuestra ? "text-[#ff3040]" : "text-slate-400 hover:text-[#ff3040]"}`}>
+          <Heart size={15} fill={m.reaccion_nuestra ? "currentColor" : "none"} />
+        </button>
+      )}
+    </div>
+  );
   return (
-    <div className={juntoAnterior ? "mt-0.5" : "mt-3"}>
-      <div className={`group flex items-end gap-2 ${sale ? "justify-end" : "justify-start"}`}>
-        {!sale && <span className="w-7 shrink-0">{!juntoAnterior && <Avatar c={actual} size={28} />}</span>}
-        <div className={`relative flex min-w-0 max-w-[72%] flex-col gap-1 transition-opacity ${sale ? "items-end" : "items-start"} ${reacciones.length ? "mb-3" : ""} ${enviandose ? "opacity-60" : ""}`} title={detalle}>
+    <div id={`ig-msg-${m.id}`} className={`${juntoAnterior && !cita ? "mt-0.5" : "mt-3"} rounded-2xl transition-colors duration-700`}>
+      {cita && (
+        <div className={`flex ${sale ? "justify-end" : "justify-start pl-9"}`}>
+          <div className={`flex max-w-[72%] flex-col ${sale ? "items-end" : "items-start"}`}>
+            <p className="mb-1 flex items-center gap-1 px-1 text-[11px] text-slate-500"><Reply size={11} />{etiquetaCita}</p>
+            <button type="button" disabled={!cita.id || cita.anulado} onClick={() => cita.id && onIrA?.(cita.id)}
+              className={`-mb-3 max-w-full rounded-3xl bg-[#efefef] px-4 pb-5 pt-2 text-left text-[13px] leading-5 text-slate-500 ${cita.id && !cita.anulado ? "hover:bg-[#e4e4e4]" : "italic"}`}>
+              <span className="line-clamp-3 whitespace-pre-wrap break-words">{textoCita(cita)}</span>
+            </button>
+          </div>
+        </div>
+      )}
+      <div className={`group relative flex items-end gap-2 ${sale ? "justify-end" : "justify-start"}`}>
+        {!sale && <span className="w-7 shrink-0">{(!juntoAnterior || cita) && <Avatar c={actual} size={28} />}</span>}
+        {sale && botones}
+        <div className={`relative flex min-w-0 max-w-[72%] flex-col gap-1 transition-opacity ${sale ? "items-end" : "items-start"} ${reacciones.length ? "mb-3" : ""} ${enviandose ? "opacity-60" : ""}`} title={detalle}
+          onClick={() => { if (tactil && (onResponder || onReaccionar)) setAcciones((x) => !x); }}>
           {anulado ? (
             <p className="rounded-3xl border border-slate-200 px-4 py-2 text-sm italic text-slate-400">{t("Mensaje anulado")}</p>
           ) : (
@@ -391,12 +445,7 @@ function BurbujaInstagram({ m, actual, juntoAnterior, visto, onReaccionar, onRei
             <span className={`absolute -bottom-3.5 ${sale ? "right-2" : "left-2"} rounded-full border-2 border-white bg-[#efefef] px-1.5 text-xs leading-5 shadow-sm`}>{reacciones.join("")}</span>
           )}
         </div>
-        {onReaccionar && (
-          <button type="button" onClick={onReaccionar} title={m.reaccion_nuestra ? t("Quitar el corazón") : t("Reaccionar con un corazón")} aria-label={t("Reaccionar con un corazón")}
-            className={`mb-1 h-7 w-7 shrink-0 items-center justify-center rounded-full hover:bg-slate-100 ${m.reaccion_nuestra ? "hidden text-[#ff3040] group-hover:inline-flex" : "hidden text-slate-400 hover:text-[#ff3040] group-hover:inline-flex"}`}>
-            <Heart size={15} fill={m.reaccion_nuestra ? "currentColor" : "none"} />
-          </button>
-        )}
+        {!sale && botones}
       </div>
       <p className={`mt-0.5 text-[11px] text-slate-400 ${sale ? "text-right" : "pl-9"} ${visto || enviandose || m.estado === "error" ? "" : "hidden group-hover:block"}`}>
         {m.estado === "error" ? (
@@ -426,10 +475,11 @@ function AdjuntoInstagram({ a, sale, onAmpliar }: { a: { tipo: string; url: stri
     </span>
   );
   if (!a.url || roto) return noDisponible;
-  if (a.tipo === "image" || a.tipo === "share" || a.tipo === "story_mention") {
+  if (a.tipo === "image" || a.tipo === "share" || a.tipo === "story_mention" || a.tipo === "story_reply") {
     return (
       <div className="flex flex-col gap-1">
         {a.tipo === "story_mention" && <span className="text-xs text-slate-500">{t("Te ha mencionado en su historia")}</span>}
+        {a.tipo === "story_reply" && <span className="text-xs text-slate-500">{t("Ha respondido a tu historia")}</span>}
         <button type="button" onClick={() => onAmpliar(a.url!)} className="overflow-hidden rounded-2xl border border-slate-100">
           <img src={a.url} alt="" onError={() => setRoto(true)} className="max-h-72 max-w-[260px] cursor-zoom-in object-cover" loading="lazy" />
         </button>
@@ -463,6 +513,8 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
   useEffect(() => { if (igParam) setSel(igParam); }, [igParam]);
   const [hilo, setHilo] = useState<{ mensajes: Mensaje[]; ventanaAbierta: boolean; ventanaCierra: string | null; agenteHumano?: boolean; vistoHasta?: string | null } | null>(null);
   const [texto, setTexto] = useState("");
+  // Responder a un mensaje concreto (02/12/2026)
+  const [respondiendo, setRespondiendo] = useState<Mensaje | null>(null);
   // Adjuntos, GIFs y emojis (02/12/2026)
   const [pendiente, setPendiente] = useState<{ archivo: File; vista: string | null } | null>(null);
   const [selector, setSelector] = useState<null | "emoji" | "gif">(null);
@@ -541,7 +593,7 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", alVolver); };
   }, [cargarLista, cargarHilo, sel]);
   useEffect(() => { if (!sel && !isMobile && lista.length) setSel(lista[0].igsid); }, [lista, sel, isMobile]);
-  useEffect(() => { bajar.current = true; setHilo(cacheHilos.current.get(sel) || null); setError(null); if (sel) { void cargarHilo(sel); setLista((p) => p.map((c) => c.igsid === sel ? { ...c, noLeidos: 0 } : c)); } }, [sel, cargarHilo]);
+  useEffect(() => { bajar.current = true; setHilo(cacheHilos.current.get(sel) || null); setError(null); setRespondiendo(null); if (sel) { void cargarHilo(sel); setLista((p) => p.map((c) => c.igsid === sel ? { ...c, noLeidos: 0 } : c)); } }, [sel, cargarHilo]);
   useLayoutEffect(() => {
     if (!bajar.current || !hilo) return;
     bajar.current = false;
@@ -608,25 +660,42 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
     id: `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, direccion: "saliente", texto: null, adjuntos: null,
     enviado_por: null, created_at: new Date().toISOString(), estado: "enviando", ...parcial,
   });
+  /** La cita que se enseña ya en el mensaje provisional. */
+  const citaDe = (m: Mensaje | null): Cita | null => (m ? { id: m.id, direccion: m.direccion, texto: m.texto, tipo: m.adjuntos?.[0]?.tipo || null } : null);
+  const responderA = (m: Mensaje) => { setRespondiendo(m); campoTexto.current?.focus(); };
+  const irAMensaje = (id: string) => {
+    const el = document.getElementById(`ig-msg-${id}`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.add("bg-sky-50");
+    setTimeout(() => el.classList.remove("bg-sky-50"), 1400);
+  };
 
   const enviar = () => {
     if (!sel || (!texto.trim() && !pendiente) || !puedeEscribir) return;
     const destino = sel;
     setError(null);
+    // La respuesta va en el primer mensaje que sale (el archivo, o si no, el texto).
+    const resp = respondiendo; setRespondiendo(null);
+    let respPendiente: Mensaje | null = resp;
+    const tomarResp = () => { const r = respPendiente; respPendiente = null; return r; };
     // Instagram no deja juntar archivo y texto en un mensaje: van seguidos.
     if (pendiente) {
       const archivo = pendiente.archivo;
       const tipo = archivo.type.startsWith("image/") ? "image" : archivo.type.startsWith("video/") ? "video" : archivo.type.startsWith("audio/") ? "audio" : "file";
-      encolar(destino, provisional({ adjuntos: [{ tipo, url: pendiente.vista || (tipo === "audio" ? URL.createObjectURL(archivo) : null), nombre: archivo.name }] }), () => {
+      const r = tomarResp();
+      encolar(destino, provisional({ adjuntos: [{ tipo, url: pendiente.vista || (tipo === "audio" ? URL.createObjectURL(archivo) : null), nombre: archivo.name }], responde_a: citaDe(r) }), () => {
         const f = new FormData(); f.append("archivo", archivo);
+        if (r) f.append("respondeA", r.id);
         return enviarAdjunto(destino, f);
       });
       setPendiente(null); // la vista previa la sigue usando el mensaje provisional
     }
     const txt = texto.trim();
     if (txt) {
-      encolar(destino, provisional({ texto: txt }), () =>
-        api(`/api/instagram/conversaciones/${encodeURIComponent(destino)}/mensajes`, { method: "POST", body: JSON.stringify({ texto: txt }) }));
+      const r = tomarResp();
+      encolar(destino, provisional({ texto: txt, responde_a: citaDe(r) }), () =>
+        api(`/api/instagram/conversaciones/${encodeURIComponent(destino)}/mensajes`, { method: "POST", body: JSON.stringify({ texto: txt, ...(r ? { respondeA: r.id } : {}) }) }));
       setTexto("");
     }
     campoTexto.current?.focus();
@@ -636,7 +705,10 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
     const destino = sel;
     setError(null); setSelector(null);
     const adj = cuerpo.gifUrl ? { tipo: "image", url: String(cuerpo.gifUrl) } : { tipo: "like_heart", url: null };
-    encolar(destino, provisional({ adjuntos: [adj] }), () => enviarAdjunto(destino, cuerpo));
+    // Un GIF puede ir como respuesta; el corazón, no (Instagram no lo admite).
+    const r = cuerpo.gifUrl ? respondiendo : null;
+    if (r) setRespondiendo(null);
+    encolar(destino, provisional({ adjuntos: [adj], responde_a: citaDe(r) }), () => enviarAdjunto(destino, r ? { ...cuerpo, respondeA: r.id } : cuerpo));
   };
   const reaccionar = async (m: Mensaje) => {
     if (!sel) return;
@@ -689,7 +761,7 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
                     <span className="shrink-0 text-[11px] text-slate-400">{hora(c.ultimoMensajeAt)}</span>
                   </div>
                   <div className="mt-0.5 flex items-center gap-2">
-                    <p className={`line-clamp-1 flex-1 text-xs ${c.noLeidos ? "font-semibold text-slate-700" : "text-slate-500"}`}>{c.ultimoMensaje || "—"}</p>
+                    <p className={`line-clamp-1 flex-1 text-xs ${c.noLeidos ? "font-semibold text-slate-700" : "text-slate-500"}`}>{textoLista(c.ultimoMensaje)}</p>
                     {c.noLeidos > 0 && <span className="shrink-0 rounded-full bg-pink-500 px-1.5 text-[10px] font-bold text-white">{c.noLeidos}</span>}
                   </div>
                 </div>
@@ -744,6 +816,8 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
                         <BurbujaInstagram m={m} actual={actual} juntoAnterior={Boolean(juntoAnterior)}
                           visto={m.id === ultimoSalienteId && Boolean(hilo.vistoHasta && new Date(hilo.vistoHasta) >= new Date(m.created_at))}
                           onReaccionar={m.direccion === "entrante" && m.reaccionable && puedeEscribir ? () => void reaccionar(m) : undefined}
+                          onResponder={m.reaccionable && !m.id.startsWith("tmp-") && puedeEscribir ? () => responderA(m) : undefined}
+                          onIrA={irAMensaje}
                           onReintentar={m.estado === "error" && reintentos.current.has(m.id) ? () => reintentos.current.get(m.id)?.() : undefined}
                           onQuitar={m.id.startsWith("tmp-") && m.estado === "error" && sel ? () => { reintentos.current.delete(m.id); tocarProvisional(sel, m.id, () => null); } : undefined} />
                       </div>
@@ -767,6 +841,18 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
                 <p className="mb-2 flex items-center gap-1 text-[11px] text-slate-400"><Clock size={11} />{" "}{t("Puedes contestar hasta")}{" "}{new Date(hilo.ventanaCierra).toLocaleString("es-ES", { weekday: "short", hour: "2-digit", minute: "2-digit" })}</p>
               )}
               {error && <p className="mb-2 rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
+              {respondiendo && (
+                <div className="mb-2 flex items-start gap-2 border-l-2 border-[#3797f0] pl-3 pr-1">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-slate-700">
+                      {respondiendo.direccion === "saliente" ? t("Respondiendo a ti mismo") : t("Respondiendo a {nombre}", { nombre: nombreDe(actual) })}
+                    </p>
+                    <p className="truncate text-xs text-slate-500">{textoCita(citaDe(respondiendo)!)}</p>
+                  </div>
+                  <button type="button" onClick={() => setRespondiendo(null)} aria-label={t("Cancelar respuesta")} title={t("Cancelar respuesta")}
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X size={14} /></button>
+                </div>
+              )}
               {pendiente && (
                 <div className="mb-2 flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-2 pr-3">
                   {pendiente.vista && pendiente.archivo.type.startsWith("image/")
@@ -785,7 +871,7 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
                 <button ref={botonEmoji} type="button" disabled={!puedeEscribir} onClick={() => setSelector((s) => (s === "emoji" ? null : "emoji"))} title={t("Emoji")} aria-label={t("Emoji")}
                   className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100"><Smile size={22} /></button>
                 <textarea ref={campoTexto} value={texto} onChange={(e) => setTexto(e.target.value)} rows={1} disabled={!puedeEscribir}
-                  onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void enviar(); } }}
+                  onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void enviar(); } else if (e.key === "Escape" && respondiendo) setRespondiendo(null); }}
                   onPaste={(e) => { const f = e.clipboardData?.files?.[0]; if (f) { e.preventDefault(); elegirArchivo(f); } }}
                   placeholder={puedeEscribir ? t("Mensaje...") : t("No se puede contestar ahora")}
                   className="max-h-32 min-h-[36px] flex-1 resize-none border-0 bg-transparent px-1 py-2 text-sm shadow-none outline-none ring-0 focus:border-0 focus:shadow-none focus:outline-none focus:ring-0" style={{ boxShadow: "none" }} />

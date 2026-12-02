@@ -304,16 +304,23 @@ export async function procesarWebhook(datos: any): Promise<void> {
         const quien = String(ev?.sender?.id || '');
         const mia = quien === String(entry.id);
         const valor = ev.reaction.action === 'unreact' ? null : String(ev.reaction.emoji || (ev.reaction.reaction === 'love' ? '❤️' : ev.reaction.reaction || '❤️')).slice(0, 40);
-        await pool.query(
-          `UPDATE instagram_mensajes SET ${mia ? 'reaccion_nuestra' : 'reaccion_cliente'}=$3 WHERE organizacion_id=$1 AND mid=$2`,
+        const { rows: r } = await pool.query(
+          `UPDATE instagram_mensajes SET ${mia ? 'reaccion_nuestra' : 'reaccion_cliente'}=$3 WHERE organizacion_id=$1 AND mid=$2
+             AND ${mia ? 'reaccion_nuestra' : 'reaccion_cliente'} IS DISTINCT FROM $3 RETURNING igsid`,
           [org, String(ev.reaction.mid), valor],
         );
+        // Como en Instagram: «Ha reaccionado ❤️ a tu mensaje» en la lista y aviso.
+        if (r.length && !mia && valor) await avisarReaccion(org, r[0].igsid, valor);
         continue;
       }
       const m = ev?.message;
       if (m?.mid && m.is_deleted) {
         // La persona anuló el mensaje en Instagram: aquí también deja de verse.
-        await pool.query(`UPDATE instagram_mensajes SET texto=NULL, adjuntos=NULL, estado='anulado' WHERE organizacion_id=$1 AND mid=$2`, [org, String(m.mid)]);
+        const { rows: r } = await pool.query(
+          `UPDATE instagram_mensajes SET texto=NULL, adjuntos=NULL, estado='anulado' WHERE organizacion_id=$1 AND mid=$2 AND estado<>'anulado' RETURNING igsid`,
+          [org, String(m.mid)],
+        );
+        if (r.length) await recalcularUltimo(org, r[0].igsid);
         continue;
       }
       if (!m?.mid || m.is_unsupported) continue;
@@ -322,9 +329,12 @@ export async function procesarWebhook(datos: any): Promise<void> {
       if (!igsid || igsid === String(entry.id)) continue;
       const fecha = ev.timestamp ? new Date(Number(ev.timestamp)) : new Date();
       const texto = m.text ? String(m.text) : null;
-      const adjuntos = Array.isArray(m.attachments) && m.attachments.length
+      let adjuntos: Adjunto[] | null = Array.isArray(m.attachments) && m.attachments.length
         ? m.attachments.map((a: any) => ({ tipo: a?.type, url: a?.payload?.url || null })) : null;
-      const nuevo = await guardarMensajeRecibido(org, { igsid, mid: String(m.mid), saliente: echo, texto, adjuntos, fecha, contarNoLeido: !echo });
+      // Respuesta a una historia: se enseña la historia encima, como en Instagram.
+      if (m.reply_to?.story?.url) adjuntos = [{ tipo: 'story_reply', url: String(m.reply_to.story.url) }, ...(adjuntos || [])];
+      const respondeA = m.reply_to?.mid ? String(m.reply_to.mid) : null;
+      const nuevo = await guardarMensajeRecibido(org, { igsid, mid: String(m.mid), saliente: echo, texto, adjuntos, fecha, contarNoLeido: !echo, respondeA });
       if (!nuevo) continue; // ya estaba (p. ej. el eco de un mensaje enviado desde Vantia)
       if (!echo) {
         await completarPerfil(org, igsid).catch(() => {});
@@ -346,6 +356,7 @@ function resumenAdjunto(tipo?: string | null): string {
     case 'like_heart': return '❤️';
     case 'share': return '[Publicación compartida]';
     case 'story_mention': return '[Te ha mencionado en una historia]';
+    case 'story_reply': return '[Ha respondido a tu historia]';
     default: return '[Adjunto]';
   }
 }
@@ -369,19 +380,40 @@ async function avisarMensajeNuevo(org: string, igsid: string, texto: string | nu
   } catch (e: any) { console.warn('[instagram] aviso:', e?.message || e); }
 }
 
+/** Una reacción del cliente: se ve en la lista de conversaciones y llega un aviso. */
+async function avisarReaccion(org: string, igsid: string, emoji: string) {
+  const texto = `Ha reaccionado ${emoji} a tu mensaje`;
+  await pool.query(
+    `UPDATE instagram_contactos SET last_message_at=GREATEST(COALESCE(last_message_at, NOW()), NOW()), last_message_text=$3 WHERE organizacion_id=$1 AND igsid=$2`,
+    [org, igsid, texto],
+  );
+  void avisarMensajeNuevo(org, igsid, texto, null);
+}
+
+/** Tras borrar un mensaje, el último texto de la lista vuelve a ser el del último que queda. */
+async function recalcularUltimo(org: string, igsid: string) {
+  const { rows } = await pool.query(
+    `SELECT texto, adjuntos FROM instagram_mensajes WHERE organizacion_id=$1 AND igsid=$2 AND estado<>'anulado' ORDER BY created_at DESC LIMIT 1`,
+    [org, igsid],
+  );
+  const u = rows[0];
+  const resumen: string = u ? (u.texto || resumenAdjunto(u.adjuntos?.[0]?.tipo)) : '';
+  await pool.query(`UPDATE instagram_contactos SET last_message_text=$3 WHERE organizacion_id=$1 AND igsid=$2`, [org, igsid, resumen.slice(0, 300)]);
+}
+
 /**
  * Guarda un mensaje (del webhook o de la sincronización) y actualiza el
  * contacto. Devuelve false si ya estaba: el mid es único por despacho, así que
  * webhook y sincronización nunca lo duplican aunque lleguen a la vez.
  */
 async function guardarMensajeRecibido(org: string, m: { igsid: string; mid: string; saliente: boolean; texto: string | null;
-  adjuntos: Adjunto[] | null; fecha: Date; contarNoLeido: boolean }): Promise<boolean> {
+  adjuntos: Adjunto[] | null; fecha: Date; contarNoLeido: boolean; respondeA?: string | null }): Promise<boolean> {
   const ins = await pool.query(
-    `INSERT INTO instagram_mensajes (organizacion_id, igsid, mid, direccion, texto, adjuntos, enviado_por, created_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+    `INSERT INTO instagram_mensajes (organizacion_id, igsid, mid, direccion, texto, adjuntos, enviado_por, created_at, responde_a_mid)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
      ON CONFLICT (organizacion_id, mid) WHERE mid IS NOT NULL DO NOTHING RETURNING id`,
     [org, m.igsid, m.mid, m.saliente ? 'saliente' : 'entrante', m.texto, m.adjuntos ? JSON.stringify(m.adjuntos) : null,
-      m.saliente ? 'Desde Instagram' : null, m.fecha],
+      m.saliente ? 'Desde Instagram' : null, m.fecha, m.respondeA || null],
   );
   if (!ins.rowCount) return false;
   const a = m.adjuntos?.[0];
@@ -422,8 +454,8 @@ export async function sincronizarMensajesInstagram(org: string, o: { forzar?: bo
   e.enCurso = (async () => {
     try {
       const cuenta = await cuentaInstagram(org);
-      const convs = await conversacionesInstagram(cuenta);
-      for (const conv of convs) await guardarConversacion(org, cuenta, conv);
+      const { convs, completos } = await conversacionesInstagram(cuenta);
+      for (const conv of convs) await guardarConversacion(org, cuenta, conv, completos);
       e.error = null;
     } catch (err: any) {
       e.error = err?.message || String(err);
@@ -435,7 +467,13 @@ export async function sincronizarMensajesInstagram(org: string, o: { forzar?: bo
   return e.enCurso;
 }
 
-async function guardarConversacion(org: string, cuenta: { igUserId: string; username: string | null }, conv: ConversacionApiInstagram) {
+/** «love» → ❤️; cualquier otro emoji tal cual. */
+function emojiReaccion(r?: string | null): string | null {
+  if (!r) return null;
+  return (r === 'love' ? '❤️' : String(r)).slice(0, 40);
+}
+
+async function guardarConversacion(org: string, cuenta: { igUserId: string; username: string | null }, conv: ConversacionApiInstagram, completos = false) {
   const propia = (p?: { id?: string; username?: string }) =>
     Boolean(p && (String(p.id || '') === cuenta.igUserId || (cuenta.username && p.username === cuenta.username)));
   const otro = (conv.participants?.data || []).find((p) => p?.id && !propia(p));
@@ -444,8 +482,22 @@ async function guardarConversacion(org: string, cuenta: { igUserId: string; user
   // De más antiguo a más reciente, para que el último texto del contacto sea el correcto.
   const mensajes = [...(conv.messages?.data || [])].reverse();
   let algunoNuevo = false;
+  // Lo que Meta ha devuelto, para poner al día respuestas/reacciones y ver qué se ha borrado.
+  const vistos: { mid: string; respondeA: string | null; rc: string | null; rn: string | null }[] = [];
   for (const msg of mensajes) {
     if (!msg?.id) continue;
+    {
+      let rc: string | null = null; let rn: string | null = null;
+      for (const r of msg.reactions?.data || []) {
+        const emoji = emojiReaccion(r?.emoji || r?.reaction);
+        if (!emoji) continue;
+        const usuarios = r?.users?.length ? r.users : [{ id: '' }];
+        for (const u of usuarios) {
+          if (!u?.id || String(u.id) === igsid) rc = rc || emoji; else rn = rn || emoji;
+        }
+      }
+      vistos.push({ mid: String(msg.id), respondeA: msg.reply_to?.mid ? String(msg.reply_to.mid) : null, rc, rn });
+    }
     const saliente = String(msg.from?.id || '') !== igsid;
     const texto = msg.message ? String(msg.message) : null;
     const lista = msg.attachments?.data || [];
@@ -476,9 +528,39 @@ async function guardarConversacion(org: string, cuenta: { igUserId: string; user
     const nuevo = await guardarMensajeRecibido(org, {
       igsid, mid: String(msg.id), saliente, texto, adjuntos, fecha,
       contarNoLeido: !saliente && Date.now() - fecha.getTime() < NO_LEIDO_SI_RECIENTE_MS,
+      respondeA: msg.reply_to?.mid ? String(msg.reply_to.mid) : null,
     });
     if (nuevo) algunoNuevo = true;
     if (nuevo && !saliente && Date.now() - fecha.getTime() < 10 * 60 * 1000) void avisarMensajeNuevo(org, igsid, texto, adjuntos);
+  }
+  if (vistos.length) {
+    // Una sola consulta por conversación (no una por mensaje), y solo toca las filas que cambian.
+    // Las reacciones solo se añaden aquí; quitarlas llega por el webhook (el formato de la API no es fiable para eso).
+    await pool.query(
+      `UPDATE instagram_mensajes m SET visto_en_sync=TRUE,
+              responde_a_mid=COALESCE(m.responde_a_mid, v.r),
+              reaccion_cliente=COALESCE(v.rc, m.reaccion_cliente),
+              reaccion_nuestra=COALESCE(v.rn, m.reaccion_nuestra)
+         FROM unnest($3::text[], $4::text[], $5::text[], $6::text[]) AS v(mid, r, rc, rn)
+        WHERE m.organizacion_id=$1 AND m.igsid=$2 AND m.mid=v.mid
+          AND (NOT m.visto_en_sync OR (m.responde_a_mid IS NULL AND v.r IS NOT NULL)
+               OR (v.rc IS NOT NULL AND m.reaccion_cliente IS DISTINCT FROM v.rc)
+               OR (v.rn IS NOT NULL AND m.reaccion_nuestra IS DISTINCT FROM v.rn))`,
+      [org, igsid, vistos.map((x) => x.mid), vistos.map((x) => x.respondeA), vistos.map((x) => (completos ? x.rc : null)), vistos.map((x) => (completos ? x.rn : null))],
+    );
+    // Borrados: un mensaje que la sincronización ya había visto y que, dentro del
+    // tramo que Meta ha devuelto, ya no aparece, se ha anulado en Instagram.
+    // (Solo los vistos por la sincronización: los enviados desde Vantia pueden tener otro id en esta API.)
+    const fechas = (conv.messages?.data || []).map((x) => (x.created_time ? new Date(x.created_time).getTime() : NaN)).filter((x) => !Number.isNaN(x));
+    if (fechas.length) {
+      const { rowCount } = await pool.query(
+        `UPDATE instagram_mensajes SET texto=NULL, adjuntos=NULL, estado='anulado'
+          WHERE organizacion_id=$1 AND igsid=$2 AND visto_en_sync AND estado<>'anulado' AND mid IS NOT NULL
+            AND created_at >= $3 AND NOT (mid = ANY($4::text[]))`,
+        [org, igsid, new Date(Math.min(...fechas)), vistos.map((x) => x.mid)],
+      );
+      if (rowCount) await recalcularUltimo(org, igsid);
+    }
   }
   if (otro.username) {
     await pool.query(`UPDATE instagram_contactos SET username=COALESCE(username, $3) WHERE organizacion_id=$1 AND igsid=$2`, [org, igsid, otro.username]);
@@ -547,9 +629,9 @@ export async function verConversacion(req: Request, res: Response) {
     const { rows: c } = await pool.query(`SELECT last_inbound_at, no_leidos, visto_at FROM instagram_contactos WHERE organizacion_id=$1 AND igsid=$2`, [org, igsid]);
     if (!c.length) return res.status(404).json({ success: false, error: 'Conversación no encontrada.' });
     const { rows } = await pool.query(
-      `SELECT * FROM (SELECT id, direccion, texto, adjuntos, enviado_por, estado, error, created_at, reaccion_cliente, reaccion_nuestra,
-              (mid IS NOT NULL) AS reaccionable
-         FROM instagram_mensajes WHERE organizacion_id=$1 AND igsid=$2 ORDER BY created_at DESC LIMIT 500) m ORDER BY created_at ASC`, [org, igsid],
+      `SELECT * FROM (SELECT ${COLUMNAS_MENSAJE}
+         FROM instagram_mensajes m WHERE m.organizacion_id=$1 AND m.igsid=$2 AND m.estado<>'anulado' ORDER BY m.created_at DESC LIMIT 500) x
+        ORDER BY created_at ASC`, [org, igsid],
     );
     await pool.query(`UPDATE instagram_contactos SET no_leidos=0 WHERE organizacion_id=$1 AND igsid=$2`, [org, igsid]);
     // Le llega el «visto» a la persona (como al abrir el chat en Instagram).
@@ -581,15 +663,39 @@ async function ventanaParaEnviar(res: Response, org: string, igsid: string): Pro
   return { agenteHumano: desde >= VENTANA_MS };
 }
 
-/** Guarda lo enviado desde Vantia y pone al día la conversación. */
-async function guardarEnviado(org: string, igsid: string, mid: string | null, texto: string | null, adjuntos: Adjunto[] | null, autor: string | null) {
+/**
+ * Columnas de un mensaje para el hilo; «responde_a» es la cita del mensaje al
+ * que contesta (null si no contesta a ninguno; id null si ya no está aquí).
+ */
+const COLUMNAS_MENSAJE = `m.id, m.direccion, m.texto, m.adjuntos, m.enviado_por, m.estado, m.error, m.created_at, m.reaccion_cliente, m.reaccion_nuestra,
+  (m.mid IS NOT NULL) AS reaccionable,
+  CASE WHEN m.responde_a_mid IS NULL THEN NULL ELSE COALESCE(
+    (SELECT json_build_object('id', o.id, 'direccion', o.direccion, 'texto', o.texto, 'tipo', o.adjuntos->0->>'tipo', 'anulado', o.estado='anulado')
+       FROM instagram_mensajes o WHERE o.organizacion_id=m.organizacion_id AND o.igsid=m.igsid AND o.mid=m.responde_a_mid LIMIT 1),
+    json_build_object('id', NULL)) END AS responde_a`;
+
+/** Mira que el mensaje al que se contesta es de esta conversación y devuelve su mid (false: ya ha respondido con el error). */
+async function midParaResponder(res: Response, org: string, igsid: string, id: unknown): Promise<string | null | false> {
+  if (id === undefined || id === null || id === '') return null;
   const { rows } = await pool.query(
-    `INSERT INTO instagram_mensajes (organizacion_id, igsid, mid, direccion, texto, adjuntos, enviado_por)
-     VALUES ($1,$2,$3,'saliente',$4,$5,$6)
-     ON CONFLICT (organizacion_id, mid) WHERE mid IS NOT NULL DO UPDATE SET enviado_por=EXCLUDED.enviado_por, adjuntos=COALESCE(instagram_mensajes.adjuntos, EXCLUDED.adjuntos)
-     RETURNING id, direccion, texto, adjuntos, enviado_por, estado, error, created_at, reaccion_cliente, reaccion_nuestra, (mid IS NOT NULL) AS reaccionable`,
-    [org, igsid, mid, texto, adjuntos ? JSON.stringify(adjuntos) : null, autor],
+    `SELECT mid FROM instagram_mensajes WHERE organizacion_id=$1 AND igsid=$2 AND id::text=$3 AND mid IS NOT NULL AND estado<>'anulado'`,
+    [org, igsid, String(id)],
   );
+  if (!rows.length) { res.status(400).json({ success: false, error: 'Ese mensaje ya no se puede responder.' }); return false; }
+  return rows[0].mid;
+}
+
+/** Guarda lo enviado desde Vantia y pone al día la conversación. */
+async function guardarEnviado(org: string, igsid: string, mid: string | null, texto: string | null, adjuntos: Adjunto[] | null, autor: string | null, respondeA: string | null = null) {
+  const { rows: ins } = await pool.query(
+    `INSERT INTO instagram_mensajes (organizacion_id, igsid, mid, direccion, texto, adjuntos, enviado_por, responde_a_mid)
+     VALUES ($1,$2,$3,'saliente',$4,$5,$6,$7)
+     ON CONFLICT (organizacion_id, mid) WHERE mid IS NOT NULL DO UPDATE SET enviado_por=EXCLUDED.enviado_por, adjuntos=COALESCE(instagram_mensajes.adjuntos, EXCLUDED.adjuntos),
+       responde_a_mid=COALESCE(instagram_mensajes.responde_a_mid, EXCLUDED.responde_a_mid)
+     RETURNING id`,
+    [org, igsid, mid, texto, adjuntos ? JSON.stringify(adjuntos) : null, autor, respondeA],
+  );
+  const { rows } = await pool.query(`SELECT ${COLUMNAS_MENSAJE} FROM instagram_mensajes m WHERE m.id=$1`, [ins[0].id]);
   await pool.query(
     `UPDATE instagram_contactos SET last_message_at=NOW(), last_message_text=$3 WHERE organizacion_id=$1 AND igsid=$2`,
     [org, igsid, (texto || resumenAdjunto(adjuntos?.[0]?.tipo)).slice(0, 300)],
@@ -608,9 +714,11 @@ export async function enviarMensaje(req: Request, res: Response) {
     // La ventana se mira primero (solo base de datos); luego cuenta y autor a la vez.
     const v = await ventanaParaEnviar(res, org, igsid);
     if (!v) return;
+    const respondeA = await midParaResponder(res, org, igsid, req.body?.respondeA);
+    if (respondeA === false) return;
     const [cuenta, autor] = await Promise.all([cuentaInstagram(org), resolveUserName(userId).catch(() => null)]);
-    const r = await enviarMensajeInstagram(cuenta, { igsid }, texto, v);
-    return ok(res, await guardarEnviado(org, igsid, r?.message_id || null, texto, null, autor));
+    const r = await enviarMensajeInstagram(cuenta, { igsid }, texto, { ...v, respondeA });
+    return ok(res, await guardarEnviado(org, igsid, r?.message_id || null, texto, null, autor, respondeA));
   } catch (e) { return err(res, e); }
 }
 
@@ -663,11 +771,13 @@ export async function enviarAdjunto(req: Request, res: Response) {
     }
     const v = await ventanaParaEnviar(res, org, igsid);
     if (!v) return;
+    const respondeA = adj.tipo === 'like_heart' ? null : await midParaResponder(res, org, igsid, req.body?.respondeA);
+    if (respondeA === false) return;
     // Primero se guarda (Meta lo descarga en cuanto se le pide enviarlo).
     const [cuenta, autor] = await Promise.all([cuentaInstagram(org), resolveUserName(userId).catch(() => null), guardar ? guardar() : null]);
-    const r = await enviarAdjuntoInstagram(cuenta, igsid, adj, v);
+    const r = await enviarAdjuntoInstagram(cuenta, igsid, adj, { ...v, respondeA });
     const adjunto: Adjunto = adj.tipo === 'like_heart' ? { tipo: 'like_heart', url: null } : { tipo: adj.tipo, url: adj.url, nombre };
-    return ok(res, await guardarEnviado(org, igsid, r?.message_id || null, null, [adjunto], autor));
+    return ok(res, await guardarEnviado(org, igsid, r?.message_id || null, null, [adjunto], autor, respondeA));
   } catch (e) { return err(res, e); }
 }
 

@@ -38,6 +38,14 @@ registrarEn({
   "Instagram no permite cambiar la foto, el nombre ni la biografía desde otras aplicaciones: se abre la edición del perfil en Instagram.":
     "Instagram doesn't allow other apps to change the photo, name or bio: this opens profile editing on Instagram.",
   "Mensaje recibido por Instagram": "Message received on Instagram", "Usuario de Instagram": "Instagram user",
+  // Responder, reacciones y borrados (02/12/2026)
+  "Mensaje eliminado": "Message deleted", "Mensaje no disponible": "Message unavailable",
+  "Ha reaccionado {emoji} a tu mensaje": "Reacted {emoji} to your message",
+  "Te has respondido a ti": "You replied to yourself", "Has respondido a {nombre}": "You replied to {nombre}",
+  "{nombre} ha respondido a su mensaje": "{nombre} replied to their own message", "{nombre} te ha respondido": "{nombre} replied to you",
+  "Respondiendo a ti mismo": "Replying to yourself", "Respondiendo a {nombre}": "Replying to {nombre}", "Cancelar respuesta": "Cancel reply",
+  "Ha respondido a tu historia": "Replied to your story", "[Ha respondido a tu historia]": "[Replied to your story]",
+  "Ese mensaje ya no se puede responder.": "That message can no longer be replied to.",
   // Servidor
   "Instagram no admite ese tipo de archivo. Fotos JPG, PNG o GIF; vídeo MP4 o MOV; audio M4A, AAC o WAV; o PDF.":
     "Instagram doesn't accept that file type. JPG, PNG or GIF photos; MP4 or MOV video; M4A, AAC or WAV audio; or PDF.",

@@ -22,7 +22,8 @@ const imagen = (tono: number, texto: string) =>
 
 interface Contacto { igsid: string; username: string; nombre: string; noLeidos: number; inboundMin: number }
 interface Msg { id: string; direccion: "entrante" | "saliente"; texto: string | null; adjuntos: { tipo: string; url: string | null; nombre?: string | null }[] | null; enviado_por: string | null; created_at: string;
-  reaccion_cliente?: string | null; reaccion_nuestra?: string | null; reaccionable?: boolean; estado?: string }
+  reaccion_cliente?: string | null; reaccion_nuestra?: string | null; reaccionable?: boolean; estado?: string;
+  responde_a?: { id: string | null; direccion?: "entrante" | "saliente"; texto?: string | null; tipo?: string | null } | null }
 interface Coment { id: string; text: string; username: string; timestamp: string; hidden: boolean; like_count: number; replies: { data: { id: string; text: string; username: string; timestamp: string }[] } }
 
 function estadoInicial() {
@@ -40,8 +41,10 @@ function estadoInicial() {
     d2: [
       { id: "m4", direccion: "entrante", texto: "¿Tenéis cita esta semana para un tema de despido?", adjuntos: null, enviado_por: null, created_at: hace(60) },
       { id: "m4b", direccion: "entrante", texto: null, adjuntos: [{ tipo: "image", url: imagen(30, "Carta de despido") }], enviado_por: null, created_at: hace(59), reaccionable: true },
-      { id: "m5", direccion: "saliente", texto: "Sí, Jorge. Te podemos ver el jueves a las 10:00. ¿Te va bien?", adjuntos: null, enviado_por: "Equipo del despacho", created_at: hace(50) },
-      { id: "m6", direccion: "entrante", texto: "Perfecto, allí estaré. ¡Gracias!", adjuntos: null, enviado_por: null, created_at: hace(45), reaccionable: true, reaccion_nuestra: "❤️" },
+      { id: "m5", direccion: "saliente", texto: "Sí, Jorge. Te podemos ver el jueves a las 10:00. ¿Te va bien?", adjuntos: null, enviado_por: "Equipo del despacho", created_at: hace(50), reaccionable: true,
+        responde_a: { id: "m4", direccion: "entrante", texto: "¿Tenéis cita esta semana para un tema de despido?" } },
+      { id: "m6", direccion: "entrante", texto: "Perfecto, allí estaré. ¡Gracias!", adjuntos: null, enviado_por: null, created_at: hace(45), reaccionable: true, reaccion_nuestra: "❤️",
+        responde_a: { id: "m5", direccion: "saliente", texto: "Sí, Jorge. Te podemos ver el jueves a las 10:00. ¿Te va bien?" } },
       { id: "m6b", direccion: "entrante", texto: "🙏😊", adjuntos: null, enviado_por: null, created_at: hace(44), reaccionable: true },
       { id: "m6c", direccion: "saliente", texto: null, adjuntos: [{ tipo: "file", url: "#", nombre: "Documentación a traer.pdf" }], enviado_por: "Equipo del despacho", created_at: hace(43), reaccionable: true, reaccion_cliente: "👍" },
     ],
@@ -112,7 +115,10 @@ async function responder(e: Estado, metodo: string, ruta: string, body: any): Pr
     if (!c) return respuesta("Conversación no encontrada", 404);
     if (seg[2] === "mensajes" && !seg[3] && metodo === "POST") {
       if (!ventana(c)) return respuesta("Han pasado más de 24 horas desde el último mensaje de esta persona: Instagram no deja contestar hasta que vuelva a escribir.", 400);
-      const m: Msg = { id: `s${Date.now()}`, direccion: "saliente", texto: String(body?.texto || ""), adjuntos: null, enviado_por: "Tú (demostración)", created_at: ahora() };
+      const ref = body instanceof FormData ? body.get("respondeA") : body?.respondeA;
+      const o = ref ? e.mensajes[c.igsid].find((x) => x.id === String(ref)) : null;
+      const responde_a = o ? { id: o.id, direccion: o.direccion, texto: o.texto, tipo: o.adjuntos?.[0]?.tipo || null } : null;
+      const m: Msg = { id: `s${Date.now()}`, direccion: "saliente", texto: String(body?.texto || ""), adjuntos: null, enviado_por: "Tú (demostración)", created_at: ahora(), reaccionable: true, responde_a };
       e.mensajes[c.igsid].push(m);
       return respuesta(m);
     }
@@ -123,7 +129,10 @@ async function responder(e: Estado, metodo: string, ruta: string, body: any): Pr
       const f = body instanceof FormData ? body.get("archivo") as File | null : null;
       const adj = f ? { tipo: f.type.startsWith("image/") ? "image" : f.type.startsWith("video/") ? "video" : f.type.startsWith("audio/") ? "audio" : "file", url: URL.createObjectURL(f), nombre: f.name }
         : body?.gifUrl ? { tipo: "image", url: String(body.gifUrl) } : { tipo: "like_heart", url: null };
-      const m: Msg = { id: `s${Date.now()}`, direccion: "saliente", texto: null, adjuntos: [adj], enviado_por: "Tú (demostración)", created_at: ahora(), reaccionable: true };
+      const ref = body instanceof FormData ? body.get("respondeA") : body?.respondeA;
+      const o = ref ? e.mensajes[c.igsid].find((x) => x.id === String(ref)) : null;
+      const responde_a = o ? { id: o.id, direccion: o.direccion, texto: o.texto, tipo: o.adjuntos?.[0]?.tipo || null } : null;
+      const m: Msg = { id: `s${Date.now()}`, direccion: "saliente", texto: null, adjuntos: [adj], enviado_por: "Tú (demostración)", created_at: ahora(), reaccionable: true, responde_a };
       e.mensajes[c.igsid].push(m);
       return respuesta(m);
     }

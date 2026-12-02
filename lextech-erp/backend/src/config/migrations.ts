@@ -3785,6 +3785,9 @@ export async function runMigrations(): Promise<void> {
         `ALTER TABLE instagram_mensajes ADD COLUMN IF NOT EXISTS reaccion_nuestra VARCHAR(40)`,
         `ALTER TABLE instagram_contactos ADD COLUMN IF NOT EXISTS visto_at TIMESTAMPTZ`,
         `ALTER TABLE instagram_cuentas ADD COLUMN IF NOT EXISTS webhook_campos VARCHAR(40)`,
+        // Respuestas a un mensaje concreto y borrados detectados al sincronizar (02/12/2026).
+        `ALTER TABLE instagram_mensajes ADD COLUMN IF NOT EXISTS responde_a_mid VARCHAR(400)`,
+        `ALTER TABLE instagram_mensajes ADD COLUMN IF NOT EXISTS visto_en_sync BOOLEAN NOT NULL DEFAULT FALSE`,
       ]) {
         await client.query(sql);
       }

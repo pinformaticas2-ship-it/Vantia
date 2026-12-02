@@ -380,9 +380,10 @@ test('instagram: adjuntos, corazón, GIF, reacciones, «visto» y avisos (02/12/
     hilo = (await call(ig.verConversacion, { params: { igsid: 'cliente_adj' } })).body.data;
     assert.ok(hilo.vistoHasta);
     assert.equal(hilo.mensajes.find((m: any) => m.adjuntos?.[0]?.tipo === 'file').reaccion_cliente, '❤️');
-    const anulado = hilo.mensajes.find((m: any) => m.direccion === 'entrante');
-    assert.equal(anulado.estado, 'anulado');
-    assert.equal(anulado.texto, null);
+    // El mensaje que borró ya no se ve (02/12/2026: antes salía «Mensaje anulado»).
+    assert.equal(hilo.mensajes.some((m: any) => m.direccion === 'entrante'), false);
+    const { rows: anul } = await pool.query(`SELECT estado, texto FROM instagram_mensajes WHERE organizacion_id=$1 AND mid='m-adj-entrante'`, [org]);
+    assert.deepEqual(anul[0], { estado: 'anulado', texto: null });
   } finally { (global as any).fetch = realFetch; }
 });
 
@@ -408,5 +409,92 @@ test('instagram: las cuentas ya conectadas se suscriben solas al «visto» y a l
     suscripciones.length = 0;
     await call(ig.getInstagramStatus); await espera(100);
     assert.equal(suscripciones.length, 0);
+  } finally { (global as any).fetch = realFetch; }
+});
+
+test('instagram: responder a un mensaje, reacciones del cliente y borrados (02/12/2026)', { skip }, async () => {
+  const realFetch = global.fetch;
+  const llamadas: { url: string; body: any }[] = [];
+  const ahora = Date.now();
+  const iso = (min: number) => new Date(ahora - min * 60000).toISOString();
+  let conversacion: any[] = [];
+  let n = 0;
+  (global as any).fetch = async (url: string, init?: any) => {
+    llamadas.push({ url: String(url), body: init?.body ? JSON.parse(init.body) : null });
+    if (String(url).includes('/conversations')) {
+      return new Response(JSON.stringify({ data: [{ id: 'convR', participants: { data: [{ id: '1784000', username: 'despacho' }, { id: 'cliente_r' }] },
+        messages: { data: conversacion } }] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ recipient_id: 'cliente_r', message_id: `m-r-${++n}` }), { status: 200 });
+  };
+  try {
+    // Llega un mensaje que responde a otro (webhook con reply_to).
+    await ig.procesarWebhook({ object: 'instagram', entry: [{ id: '1784000', messaging: [
+      { sender: { id: 'cliente_r' }, recipient: { id: '1784000' }, timestamp: ahora - 120000, message: { mid: 'r1', text: '¿Qué documentos llevo?' } },
+      { sender: { id: 'cliente_r' }, recipient: { id: '1784000' }, timestamp: ahora - 60000, message: { mid: 'r2', text: 'Y otra cosa', reply_to: { mid: 'r1' } } },
+    ] }] });
+    let hilo = (await call(ig.verConversacion, { params: { igsid: 'cliente_r' } })).body.data;
+    const r1 = hilo.mensajes.find((m: any) => m.texto === '¿Qué documentos llevo?');
+    const r2 = hilo.mensajes.find((m: any) => m.texto === 'Y otra cosa');
+    assert.equal(r1.responde_a, null);
+    assert.equal(r2.responde_a.id, r1.id);
+    assert.equal(r2.responde_a.texto, '¿Qué documentos llevo?');
+    assert.equal(r2.responde_a.direccion, 'entrante');
+
+    // Contestar a su primer mensaje: Meta recibe reply_to con su mid.
+    const env = await call(ig.enviarMensaje, { params: { igsid: 'cliente_r' }, body: { texto: 'El DNI y la carta', respondeA: r1.id } });
+    assert.equal(env.status, 200, JSON.stringify(env.body));
+    assert.deepEqual(llamadas.at(-1)!.body.reply_to, { mid: 'r1' });
+    assert.equal(env.body.data.responde_a.texto, '¿Qué documentos llevo?');
+    // También con un archivo (GIF).
+    await call(ig.enviarAdjunto, { params: { igsid: 'cliente_r' }, body: { gifUrl: 'https://media.giphy.com/x.gif', respondeA: r2.id } });
+    assert.deepEqual(llamadas.at(-1)!.body.reply_to, { mid: 'r2' });
+    // Un mensaje de otra conversación no se puede citar.
+    const otro = (await pool.query(`SELECT id FROM instagram_mensajes WHERE organizacion_id=$1 AND igsid<>'cliente_r' AND mid IS NOT NULL LIMIT 1`, [org])).rows[0];
+    const llamadasAntes = llamadas.length;
+    assert.equal((await call(ig.enviarMensaje, { params: { igsid: 'cliente_r' }, body: { texto: 'x', respondeA: otro.id } })).status, 400);
+    assert.equal(llamadas.length, llamadasAntes, 'no se manda nada a Meta');
+
+    // Su reacción a nuestro mensaje: se ve en el hilo y en la lista.
+    const midNuestro = (await pool.query(`SELECT mid FROM instagram_mensajes WHERE organizacion_id=$1 AND igsid='cliente_r' AND texto='El DNI y la carta'`, [org])).rows[0].mid;
+    await ig.procesarWebhook({ object: 'instagram', entry: [{ id: '1784000', messaging: [
+      { sender: { id: 'cliente_r' }, recipient: { id: '1784000' }, timestamp: Date.now(), reaction: { mid: midNuestro, action: 'react', reaction: 'other', emoji: '😂' } }] }] });
+    hilo = (await call(ig.verConversacion, { params: { igsid: 'cliente_r' } })).body.data;
+    assert.equal(hilo.mensajes.find((m: any) => m.texto === 'El DNI y la carta').reaccion_cliente, '😂');
+    let c = (await call(ig.listarConversaciones)).body.data.find((x: any) => x.igsid === 'cliente_r');
+    assert.equal(c.ultimoMensaje, 'Ha reaccionado 😂 a tu mensaje');
+
+    // Lo borra en Instagram (webhook): desaparece aquí y la cita lo dice.
+    await ig.procesarWebhook({ object: 'instagram', entry: [{ id: '1784000', messaging: [
+      { sender: { id: 'cliente_r' }, recipient: { id: '1784000' }, timestamp: Date.now(), message: { mid: 'r1', is_deleted: true } }] }] });
+    hilo = (await call(ig.verConversacion, { params: { igsid: 'cliente_r' } })).body.data;
+    assert.equal(hilo.mensajes.some((m: any) => m.id === r1.id), false);
+    assert.equal(hilo.mensajes.find((m: any) => m.texto === 'El DNI y la carta').responde_a.anulado, true);
+    assert.equal((await call(ig.enviarMensaje, { params: { igsid: 'cliente_r' }, body: { texto: 'x', respondeA: r1.id } })).status, 400);
+
+    // Sin webhook: la sincronización trae respuestas y reacciones, y detecta lo borrado.
+    conversacion = [
+      { id: 's3', message: 'Gracias', from: { id: 'cliente_r' }, created_time: iso(1), reply_to: { mid: 's1' }, reactions: { data: [{ reaction: 'love', users: [{ id: '1784000' }] }] } },
+      { id: 's2', message: 'Llevo también la nómina', from: { id: 'cliente_r' }, created_time: iso(2) },
+      { id: 's1', message: 'Perfecto', from: { id: 'cliente_r' }, created_time: iso(3), reactions: { data: [{ reaction: 'love', users: [{ id: 'cliente_r' }] }] } },
+    ];
+    await ig.sincronizarMensajesInstagram(org, { forzar: true });
+    assert.ok(llamadas.some((l) => l.url.includes('/conversations') && decodeURIComponent(l.url).includes('reply_to,reactions')));
+    hilo = (await call(ig.verConversacion, { params: { igsid: 'cliente_r' } })).body.data;
+    const s3 = hilo.mensajes.find((m: any) => m.texto === 'Gracias');
+    assert.equal(s3.responde_a.texto, 'Perfecto');
+    assert.equal(s3.reaccion_nuestra, '❤️');
+    assert.equal(hilo.mensajes.find((m: any) => m.texto === 'Perfecto').reaccion_cliente, '❤️');
+    // s2 desaparece de Meta (lo ha anulado): aquí también.
+    conversacion = conversacion.filter((m) => m.id !== 's2');
+    await ig.sincronizarMensajesInstagram(org, { forzar: true });
+    hilo = (await call(ig.verConversacion, { params: { igsid: 'cliente_r' } })).body.data;
+    assert.equal(hilo.mensajes.some((m: any) => m.texto === 'Llevo también la nómina'), false);
+    assert.ok(hilo.mensajes.some((m: any) => m.texto === 'Gracias'));
+    // Lo enviado desde Vantia (no visto por la sincronización) no se toca aunque no esté en la respuesta.
+    assert.ok(hilo.mensajes.some((m: any) => m.texto === 'El DNI y la carta'));
+
+    // Si Meta no acepta reply_to/reactions, se sigue con los campos básicos.
+    // (se prueba aparte: aquí basta con que la consulta completa se haya hecho)
   } finally { (global as any).fetch = realFetch; }
 });

@@ -292,10 +292,12 @@ export async function perfilRemitente(token: string, igsid: string) {
 }
 
 export async function enviarMensajeInstagram(c: CuentaInstagram, destino: { igsid?: string; commentId?: string }, texto: string,
-  o: { agenteHumano?: boolean } = {}) {
+  o: { agenteHumano?: boolean; respondeA?: string | null } = {}) {
   const recipient = destino.commentId ? { comment_id: destino.commentId } : { id: destino.igsid };
   const etiqueta = o.agenteHumano ? { messaging_type: 'MESSAGE_TAG', tag: 'HUMAN_AGENT' } : {};
-  return igFetch(g(`${c.pageId || c.igUserId}/messages`), { token: c.token, body: { recipient, message: { text: texto }, ...etiqueta } });
+  // reply_to: responde a un mensaje concreto del chat (Message Replies API).
+  const respuesta = o.respondeA ? { reply_to: { mid: o.respondeA } } : {};
+  return igFetch(g(`${c.pageId || c.igUserId}/messages`), { token: c.token, body: { recipient, message: { text: texto }, ...respuesta, ...etiqueta } });
 }
 
 export type TipoAdjuntoInstagram = 'image' | 'video' | 'audio' | 'file';
@@ -305,8 +307,11 @@ export type TipoAdjuntoInstagram = 'image' | 'video' | 'audio' | 'file';
  * PDF (Meta lo descarga de la URL pública) o el corazón «like_heart».
  */
 export async function enviarAdjuntoInstagram(c: CuentaInstagram, igsid: string,
-  adj: { tipo: TipoAdjuntoInstagram; url: string } | { tipo: 'like_heart' }, o: { agenteHumano?: boolean } = {}) {
-  const etiqueta = o.agenteHumano ? { messaging_type: 'MESSAGE_TAG', tag: 'HUMAN_AGENT' } : {};
+  adj: { tipo: TipoAdjuntoInstagram; url: string } | { tipo: 'like_heart' }, o: { agenteHumano?: boolean; respondeA?: string | null } = {}) {
+  const etiqueta = {
+    ...(o.agenteHumano ? { messaging_type: 'MESSAGE_TAG', tag: 'HUMAN_AGENT' } : {}),
+    ...(o.respondeA && adj.tipo !== 'like_heart' ? { reply_to: { mid: o.respondeA } } : {}),
+  };
   const message = adj.tipo === 'like_heart'
     ? { attachment: { type: 'like_heart' } }
     : { attachment: { type: adj.tipo, payload: { url: adj.url } } };
@@ -332,6 +337,9 @@ export interface MensajeApiInstagram {
   id: string; message?: string; created_time?: string;
   from?: { id?: string; username?: string };
   attachments?: { data?: { image_data?: { url?: string }; video_data?: { url?: string }; file_url?: string; mime_type?: string }[] };
+  reply_to?: { mid?: string; is_self_reply?: boolean };
+  /** Solo si Meta acepta el campo; el formato no está documentado del todo, se lee con cuidado. */
+  reactions?: { data?: { reaction?: string; emoji?: string; users?: { id?: string; username?: string }[] }[] };
 }
 export interface ConversacionApiInstagram {
   id: string; updated_time?: string;
@@ -346,11 +354,30 @@ export interface ConversacionApiInstagram {
  * mensajes se traen igualmente al abrir la bandeja. Por Facebook Login se
  * piden a la Página vinculada; sin Página, a la propia cuenta.
  */
-export async function conversacionesInstagram(c: CuentaInstagram, limite = 25): Promise<ConversacionApiInstagram[]> {
-  const campos = 'id,updated_time,participants,messages.limit(20){id,message,from,created_time,attachments{image_data,video_data,file_url,mime_type}}';
+export const MENSAJES_POR_CONVERSACION = 20;
+// Con respuestas y reacciones (02/12/2026). Si Meta rechaza alguno de esos
+// campos, se vuelve a los básicos y no se insiste durante un rato.
+const CAMPOS_MENSAJE_BASICOS = 'id,message,from,created_time,attachments{image_data,video_data,file_url,mime_type}';
+const CAMPOS_MENSAJE_COMPLETOS = `${CAMPOS_MENSAJE_BASICOS},reply_to,reactions`;
+let completosRechazadosHasta = 0;
+
+export async function conversacionesInstagram(c: CuentaInstagram, limite = 25): Promise<{ convs: ConversacionApiInstagram[]; completos: boolean }> {
   const base = c.pageId || c.igUserId;
-  const d = await igFetch(g(`${base}/conversations?platform=instagram&fields=${encodeURIComponent(campos)}&limit=${limite}`), { token: c.token });
-  return d?.data || [];
+  const pedir = async (camposMensaje: string) => {
+    const campos = `id,updated_time,participants,messages.limit(${MENSAJES_POR_CONVERSACION}){${camposMensaje}}`;
+    const d = await igFetch(g(`${base}/conversations?platform=instagram&fields=${encodeURIComponent(campos)}&limit=${limite}`), { token: c.token });
+    return (d?.data || []) as ConversacionApiInstagram[];
+  };
+  if (Date.now() >= completosRechazadosHasta) {
+    try { return { convs: await pedir(CAMPOS_MENSAJE_COMPLETOS), completos: true }; } catch (e: any) {
+      // Solo se dejan de pedir si con los básicos sí funciona (si no, el fallo era otro: permisos, red...).
+      const convs = await pedir(CAMPOS_MENSAJE_BASICOS);
+      console.warn('[instagram] conversaciones sin respuestas/reacciones:', e?.message || e);
+      completosRechazadosHasta = Date.now() + 6 * 3600 * 1000;
+      return { convs, completos: false };
+    }
+  }
+  return { convs: await pedir(CAMPOS_MENSAJE_BASICOS), completos: false };
 }
 
 // ── Publicaciones ──────────────────────────────────────────────────────────
