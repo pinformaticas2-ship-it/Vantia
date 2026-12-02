@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { Arana as Colgante } from "./HalloweenDecor";
 
 // Decoración de Navidad del dashboard (2 dic → 6 ene, cada año, en hora de Madrid):
 //  · 2–23 dic   Navidad: nieve, guirnalda de luces, gorro de Papá Noel en el
-//               asistente y cuenta atrás para Nochebuena.
+//               asistente y cuenta atrás para Nochebuena. Un elfo cargado de
+//               regalos cuelga de la guirnalda y, como la araña de Halloween,
+//               se puede estirar del hilo y vuelve rebotando.
 //  · 22 dic     Lotería de Navidad: además, un bombo girando y bolas rodando.
 //  · 24 dic     Nochebuena: además, el trineo de Papá Noel cruza la cabecera.
 //  · 25 dic     Navidad (día): como Nochebuena, con "¡Feliz Navidad!".
@@ -131,10 +134,23 @@ const ESTILOS = `
   .vn-girar    { animation: vn-girar 4s linear infinite; transform-origin: center; transform-box: fill-box; }
   .vn-rodar    { animation: vn-girar 1.4s linear infinite reverse; }
   .vn-despegar { animation: vn-despegar 1.1s ease-in forwards; }
+  /* Balanceo del elfo colgado (mismas clases que la araña de Halloween) */
+  @keyframes vantia-spider-drop {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(26px); }
+  }
+  @keyframes vantia-spider-sway {
+    0%, 100% { transform: rotate(-3deg); }
+    50%      { transform: rotate(3deg); }
+  }
+  .vantia-spider-sway { animation: vantia-spider-sway 5s ease-in-out infinite; }
+  .vantia-spider-drop { animation: vantia-spider-drop 4s ease-in-out infinite; }
+  .vantia-spider { cursor: grab; touch-action: none; }
+  .vantia-spider:active { cursor: grabbing; }
   .vn-brillo   { animation: vn-brillo 2.4s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
   @media (prefers-reduced-motion: reduce) {
     .vn-animado { display: none; }
-    .vn-bombilla, .vn-brillo, .vn-girar { animation: none; }
+    .vn-bombilla, .vn-brillo, .vn-girar, .vantia-spider-sway, .vantia-spider-drop { animation: none; }
   }
 `;
 
@@ -163,6 +179,7 @@ export function NavidadDecor() {
       {fuegos && <FuegosArtificiales intensos={fiesta === "nochevieja"} />}
       {trineo && <Trineo />}
       {fiesta === "reyes" && <ReyesMagos />}
+      {(fiesta === "navidad" || fiesta === "loteria") && <ElfoColgado />}
       {fiesta === "loteria" && <Loteria />}
       {fiesta === "inocentes" && <Monigote />}
     </>
@@ -203,6 +220,101 @@ function Guirnalda({ colores }: { colores: string[] }) {
     </div>
   );
   return panel ? createPortal(tira, panel) : tira;
+}
+
+// ── Elfo con regalos colgando de la guirnalda ────────────────────────────────
+// Se engancha al cable entre dos bombillas, cerca de la esquina derecha del
+// panel, y sigue al panel al hacer scroll o cambiar el tamaño.
+function ElfoColgado() {
+  const [geo, setGeo] = useState<{ x: number; y: number; recorte: string } | null>(null);
+
+  useLayoutEffect(() => {
+    const panel = document.getElementById("dashboard-content");
+    if (!panel) return;
+    let pendiente = 0;
+    const medir = () => {
+      pendiente = 0;
+      const r = panel.getBoundingClientRect();
+      const izquierda = r.left + panel.clientLeft;
+      const arriba = r.top + panel.clientTop - panel.scrollTop;
+      // Tramos de 120 px; a 42 px del inicio de un tramo el cable va a ~12 px
+      const tramo = Math.max(0, Math.floor((panel.clientWidth - 140) / 120));
+      const x = izquierda + tramo * 120 + 42;
+      const y = arriba + 12;
+      const recorte = `inset(${Math.max(0, r.top)}px ${Math.max(0, window.innerWidth - r.right)}px ${Math.max(0, window.innerHeight - r.bottom)}px ${Math.max(0, r.left)}px)`;
+      setGeo((g) => (g && Math.abs(g.x - x) < 0.5 && Math.abs(g.y - y) < 0.5 && g.recorte === recorte ? g : { x, y, recorte }));
+    };
+    const programar = () => { if (!pendiente) pendiente = requestAnimationFrame(medir); };
+    medir();
+    window.addEventListener("scroll", programar, true);
+    window.addEventListener("resize", programar);
+    const ro = new ResizeObserver(programar);
+    ro.observe(panel);
+    return () => {
+      window.removeEventListener("scroll", programar, true);
+      window.removeEventListener("resize", programar);
+      ro.disconnect();
+      if (pendiente) cancelAnimationFrame(pendiente);
+    };
+  }, []);
+
+  if (!geo) return null;
+  return (
+    <Colgante ancla={{ x: geo.x, y: geo.y }} largo={110} escala={1.3} retraso={-1.2} recorte={geo.recorte} zonaAgarre={{ cy: 18, r: 30 }}>
+      <DibujoElfo />
+    </Colgante>
+  );
+}
+
+// El hilo llega a la campanita del gorro (y = -10)
+function DibujoElfo() {
+  return (
+    <g stroke="none">
+      {/* Gorro con campanita */}
+      <circle cx="0" cy="-8" r="2.4" fill="#fbbf24" />
+      <path d="M-9 7 Q-5 -1 0 -6 Q5 -1 9 7 Z" fill="#16a34a" />
+      <rect x="-10.5" y="4.5" width="21" height="4.5" rx="2.2" fill="#dc2626" />
+      {/* Orejas puntiagudas y cara */}
+      <path d="M-6.5 11 L-12.5 8 L-6.5 15.5 Z" fill="#f5c09a" />
+      <path d="M6.5 11 L12.5 8 L6.5 15.5 Z" fill="#f5c09a" />
+      <circle cx="0" cy="14" r="7" fill="#fcd9b6" />
+      <circle cx="-2.6" cy="13" r=".95" fill="#1c1917" />
+      <circle cx="2.6" cy="13" r=".95" fill="#1c1917" />
+      <circle cx="-4.2" cy="16" r="1.4" fill="#fb7185" opacity=".55" />
+      <circle cx="4.2" cy="16" r="1.4" fill="#fb7185" opacity=".55" />
+      <path d="M-2.2 17 Q0 19 2.2 17" stroke="#9a3412" strokeWidth=".9" fill="none" strokeLinecap="round" />
+      {/* Brazos hacia los regalos */}
+      <path d="M-7 23 L-12 27" stroke="#16a34a" strokeWidth="3.2" strokeLinecap="round" />
+      <path d="M7 23 L12 28" stroke="#16a34a" strokeWidth="3.2" strokeLinecap="round" />
+      {/* Cuerpo, cuello en picos y cinturón */}
+      <path d="M-8 21 L8 21 L10.5 37 L-10.5 37 Z" fill="#16a34a" />
+      <path d="M-8.5 21 L-5.7 24.5 L-2.8 21 L0 24.5 L2.8 21 L5.7 24.5 L8.5 21 Z" fill="#dc2626" />
+      <rect x="-10" y="30" width="20" height="3" fill="#1c1917" />
+      <rect x="-2" y="29.5" width="4" height="4" rx=".6" fill="none" stroke="#fbbf24" strokeWidth="1" />
+      {/* Mallas a rayas y zapatos curvados */}
+      <rect x="-6.5" y="37" width="4.5" height="8" fill="#fff" />
+      <rect x="2" y="37" width="4.5" height="8" fill="#fff" />
+      <path d="M-6.5 39 h4.5 M-6.5 42 h4.5 M2 39 h4.5 M2 42 h4.5" stroke="#dc2626" strokeWidth="1.4" />
+      <path d="M-2 45 L-7 45 Q-11 45 -11.5 41.5 Q-9 43.5 -6.5 43.5 L-2 43.5 Z" fill="#15803d" />
+      <path d="M2 45 L7 45 Q11 45 11.5 41.5 Q9 43.5 6.5 43.5 L2 43.5 Z" fill="#15803d" />
+      {/* Regalos */}
+      <g transform="rotate(-8 -17 29)">
+        <rect x="-23" y="23" width="12" height="11" rx="1.2" fill="#dc2626" />
+        <path d="M-17 23 V34 M-23 28.5 H-11" stroke="#fbbf24" strokeWidth="1.6" />
+        <path d="M-17 23 Q-20.5 19 -21 22.5 Z M-17 23 Q-13.5 19 -13 22.5 Z" fill="#fbbf24" />
+      </g>
+      <g transform="rotate(7 17 31)">
+        <rect x="11.5" y="26" width="11" height="10" rx="1.2" fill="#2563eb" />
+        <path d="M17 26 V36 M11.5 31 H22.5" stroke="#fff" strokeWidth="1.5" />
+        <path d="M17 26 Q14 22.5 13.5 25.5 Z M17 26 Q20 22.5 20.5 25.5 Z" fill="#fff" />
+      </g>
+      {/* Un tercer regalito encima, que hace equilibrios */}
+      <g transform="rotate(-12 -17 20)">
+        <rect x="-21" y="16" width="8" height="7" rx="1" fill="#a855f7" />
+        <path d="M-17 16 V23" stroke="#fde68a" strokeWidth="1.2" />
+      </g>
+    </g>
+  );
 }
 
 // ── Nieve / confeti cayendo por la cabecera ──────────────────────────────────

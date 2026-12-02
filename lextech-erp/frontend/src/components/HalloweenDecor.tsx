@@ -186,8 +186,12 @@ export function HalloweenDecor() {
   );
 }
 
-function Arana({ ancla, largo, escala, retraso, recorte }: {
+// También se usa para colgar otros dibujos con el mismo muelle (el elfo de
+// Navidad): `children` sustituye al dibujo de la araña y `zonaAgarre` ajusta
+// la zona por la que se coge.
+export function Arana({ ancla, largo, escala, retraso, recorte, children, zonaAgarre }: {
   ancla: Punto; largo: number; escala: number; retraso: number; recorte: string;
+  children?: React.ReactNode; zonaAgarre?: { cy: number; r: number };
 }) {
   // Desplazamiento de la araña respecto al reposo
   const [desp, setDesp] = useState<Punto>({ x: 0, y: 0 });
@@ -294,7 +298,8 @@ function Arana({ ancla, largo, escala, retraso, recorte }: {
             onPointerCancel={onPointerUp}
           >
             {/* Zona para agarrarla más fácil que el propio dibujo */}
-            <circle cx="0" cy="2" r="24" fill="transparent" stroke="none" />
+            <circle cx="0" cy={zonaAgarre?.cy ?? 2} r={zonaAgarre?.r ?? 24} fill="transparent" stroke="none" />
+            {children ?? <>
             {/* Patas */}
             <g strokeWidth="1.6" fill="none">
               <path d="M-5 -2 Q-14 -12 -20 -6" />
@@ -312,6 +317,7 @@ function Arana({ ancla, largo, escala, retraso, recorte }: {
             {/* Ojos */}
             <circle cx="-1.7" cy="-6.5" r="1.1" fill="#ef4444" stroke="none" />
             <circle cx="1.7" cy="-6.5" r="1.1" fill="#ef4444" stroke="none" />
+            </>}
           </g>
         </g>
       </g>
