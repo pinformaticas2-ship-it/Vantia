@@ -195,7 +195,7 @@ export async function cuentasCompartidasInstagram(token: string) {
 }
 
 export async function perfilInstagram(token: string, igUserId: string) {
-  return igFetch(g(`${igUserId}?fields=id,username,name,profile_picture_url,followers_count,follows_count,media_count`), { token });
+  return igFetch(g(`${igUserId}?fields=id,username,name,biography,website,profile_picture_url,followers_count,follows_count,media_count`), { token });
 }
 
 /**
@@ -304,7 +304,7 @@ export async function conversacionesInstagram(c: CuentaInstagram, limite = 25): 
 
 // ── Publicaciones ──────────────────────────────────────────────────────────
 
-const MEDIA_FIELDS = 'id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count';
+const MEDIA_FIELDS = 'id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count,children{id,media_type,media_url,thumbnail_url}';
 
 export async function listarMediosInstagram(c: CuentaInstagram, after?: string) {
   const d = await igFetch(g(`${c.igUserId}/media?fields=${MEDIA_FIELDS}&limit=24${after ? `&after=${encodeURIComponent(after)}` : ''}`), { token: c.token });
@@ -392,4 +392,25 @@ export async function ocultarComentarioInstagram(c: CuentaInstagram, commentId: 
 }
 export async function borrarComentarioInstagram(c: CuentaInstagram, commentId: string) {
   return igFetch(g(commentId), { token: c.token, method: 'DELETE' });
+}
+
+/**
+ * Borra una publicación, reel o historia de la cuenta (IG Media Deleting API,
+ * dic. 2025; solo cuentas conectadas con Facebook Login, como las nuestras).
+ * No se puede deshacer.
+ */
+export async function borrarMedioInstagram(c: CuentaInstagram, mediaId: string) {
+  try {
+    return await igFetch(g(mediaId), { token: c.token, method: 'DELETE' });
+  } catch (e: any) {
+    // Si otra persona del despacho ya la borró, Meta dice que no existe: es lo que se quería.
+    if (/does not exist|Unsupported delete request|cannot be loaded/i.test(String(e?.message)) && e?.code === 100) return { success: true, yaNoExistia: true };
+    throw e;
+  }
+}
+
+/** Historias activas (últimas 24 h) de la cuenta, para el anillo del perfil. */
+export async function historiasInstagram(c: CuentaInstagram) {
+  const d = await igFetch(g(`${c.igUserId}/stories?fields=id,media_type,media_url,thumbnail_url,permalink,timestamp&limit=30`), { token: c.token });
+  return (d?.data || []) as any[];
 }

@@ -3,13 +3,14 @@ import { useAuth } from "@clerk/clerk-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle, ArrowLeft, CheckCircle2, Clock, Copy, ExternalLink, EyeOff, Flag, Heart, HeartHandshake, Image as ImageIcon, Instagram, Loader2,
-  Lock, MessageCircle, MessageSquare, Plus, RefreshCw, Search, Send, ShieldCheck, Trash2, Unplug, Upload, UserRound, XCircle,
+  Lock, MessageCircle, MessageSquare, Plus, RefreshCw, Search, Send, ShieldCheck, Trash2, Upload, UserRound, XCircle,
 } from "lucide-react";
 import { Spinner } from "./Spinner";
 import { Modal } from "./Modal";
 import { safeJson } from "../lib/api";
 import { useIsMobile } from "../lib/useIsMobile";
 import { t } from '../lib/i18n';
+import InstagramPerfil from "./InstagramPerfil";
 
 // Comunicación Externa → Instagram: mensajes directos (recibidos por webhook),
 // publicaciones con sus comentarios y publicar reels, fotos o historias.
@@ -23,7 +24,7 @@ interface Status {
   faltaConfig?: string[];
   webhookOk?: boolean;
   webhookError?: string | null;
-  account?: { username?: string; name?: string; picture?: string; followers?: number; media?: number };
+  account?: { username?: string; name?: string; picture?: string; bio?: string | null; website?: string | null; followers?: number; follows?: number; media?: number };
   accountError?: string | null;
   pagina?: { id: string; nombre: string; enlace: string | null } | null;
   scopes?: string[];
@@ -96,8 +97,10 @@ export default function InstagramPanel() {
   const [status, setStatus] = useState<Status | null>(null);
   const [cargando, setCargando] = useState(true);
   const [aviso, setAviso] = useState<{ tono: "ok" | "error"; texto: string } | null>(null);
-  const [vista, setVista] = useState<"mensajes" | "publicaciones" | "pagina">("mensajes");
+  const [vista, setVista] = useState<"mensajes" | "perfil" | "publicaciones" | "pagina">(() => (searchParams.get("ver") === "perfil" ? "perfil" : "mensajes"));
   const [conectando, setConectando] = useState(false);
+  const [publicarPerfil, setPublicarPerfil] = useState(false);
+  const [recargarPerfil, setRecargarPerfil] = useState(0);
 
   const api = useCallback(async (path: string, init: RequestInit = {}) => {
     const token = await getToken({ skipCache: true });
@@ -179,9 +182,9 @@ export default function InstagramPanel() {
           )}
           <PermisosMeta scopes={status.scopes || []} />
         </div>
-        <div className="ml-auto flex items-center gap-1 rounded-xl bg-slate-100 p-1">
-          {([["mensajes", "Mensajes", MessageCircle], ["publicaciones", "Publicaciones", ImageIcon], ["pagina", "Página de Facebook", Flag]] as const).map(([k, label, Icon]) => (
-            <button key={k} type="button" onClick={() => setVista(k)} className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${vista === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}>
+        <div className="ml-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-slate-100 p-1 [scrollbar-width:none]">
+          {([["mensajes", "Mensajes", MessageCircle], ["perfil", "Perfil", UserRound], ["publicaciones", "Publicaciones", ImageIcon], ["pagina", "Página de Facebook", Flag]] as const).map(([k, label, Icon]) => (
+            <button key={k} type="button" onClick={() => setVista(k)} className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition ${vista === k ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}>
               <Icon size={13} /> {t(label)}
             </button>
           ))}
@@ -194,7 +197,10 @@ export default function InstagramPanel() {
           {status.webhookOk === false && <AvisoWebhook status={status} api={api} onListo={cargarStatus} />}
         </div>
       )}
-      {vista === "mensajes" ? <Mensajes api={api} /> : vista === "pagina" ? <PaginaFacebook api={api} /> : <Publicaciones api={api} onDesconectado={cargarStatus} />}
+      {vista === "mensajes" ? <Mensajes api={api} />
+        : vista === "perfil" ? <InstagramPerfil api={api} cuenta={acc} pagina={status.pagina} recargar={recargarPerfil} onPublicar={() => setPublicarPerfil(true)} onDesconectado={() => { setVista("mensajes"); void cargarStatus(); }} />
+        : vista === "pagina" ? <PaginaFacebook api={api} /> : <Publicaciones api={api} />}
+      {publicarPerfil && <ModalPublicar api={api} onCerrar={() => setPublicarPerfil(false)} onPublicado={(texto, enlace) => { setPublicarPerfil(false); setAviso({ tono: "ok", texto: enlace ? `${texto} ${enlace}` : texto }); setRecargarPerfil((n) => n + 1); void cargarStatus(); }} />}
     </div>
   );
 }
@@ -613,7 +619,7 @@ function PaginaFacebook({ api }: { api: (p: string, i?: RequestInit) => Promise<
   );
 }
 
-function Publicaciones({ api, onDesconectado }: { api: (p: string, i?: RequestInit) => Promise<any>; onDesconectado: () => void }) {
+function Publicaciones({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }) {
   const isMobile = useIsMobile();
   const [medios, setMedios] = useState<Medio[]>([]);
   const [siguiente, setSiguiente] = useState<string | null>(null);
@@ -622,7 +628,6 @@ function Publicaciones({ api, onDesconectado }: { api: (p: string, i?: RequestIn
   const [selId, setSelId] = useState("");
   const [publicar, setPublicar] = useState(false);
   const [aviso, setAviso] = useState<{ texto: string; enlace?: string | null } | null>(null);
-  const [confirmarDesconectar, setConfirmarDesconectar] = useState(false);
 
   const cargar = useCallback(async (after?: string | null) => {
     setCargando(true); setError(null);
@@ -642,11 +647,6 @@ function Publicaciones({ api, onDesconectado }: { api: (p: string, i?: RequestIn
         <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-3">
           <button type="button" onClick={() => setPublicar(true)} className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl ${GRADIENTE} px-3 py-2 text-xs font-semibold text-white hover:opacity-90`}><Plus size={14} />{" "}{t("Publicar")}</button>
           <button type="button" onClick={() => cargar()} title={t("Actualizar")} className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-50"><RefreshCw size={13} /></button>
-          {confirmarDesconectar ? (
-            <button type="button" onClick={async () => { await api("/api/instagram", { method: "DELETE" }).catch(() => {}); onDesconectado(); }} className="rounded-xl bg-red-600 px-2.5 py-1.5 text-[11px] font-semibold text-white">{t("Sí, desconectar")}</button>
-          ) : (
-            <button type="button" onClick={() => setConfirmarDesconectar(true)} title={t("Desconectar la cuenta de Instagram")} className="peligro inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 text-slate-400 hover:text-red-600"><Unplug size={13} /></button>
-          )}
         </div>
         {aviso && <div className="border-b border-slate-100 p-3"><Aviso aviso={{ tono: "ok", ...aviso }} onCerrar={() => setAviso(null)} /></div>}
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -676,7 +676,7 @@ function Publicaciones({ api, onDesconectado }: { api: (p: string, i?: RequestIn
         </div>
       </aside>
       <section className={`${isMobile && !sel ? "hidden" : "flex"} min-w-0 flex-1 flex-col bg-[#f6f8fc] md:flex`}>
-        {sel ? <DetalleMedio key={sel.id} medio={sel} api={api} onVolver={() => setSelId("")} movil={isMobile} /> : (
+        {sel ? <DetalleMedio key={sel.id} medio={sel} api={api} onVolver={() => setSelId("")} movil={isMobile} onBorrado={() => { setMedios((p) => p.filter((m) => m.id !== sel.id)); setSelId(""); setAviso({ texto: t("Publicación eliminada de Instagram.") }); }} /> : (
           <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-slate-400">{t("Selecciona una publicación para ver sus comentarios.")}</div>
         )}
       </section>
@@ -685,8 +685,10 @@ function Publicaciones({ api, onDesconectado }: { api: (p: string, i?: RequestIn
   );
 }
 
-function DetalleMedio({ medio, api, onVolver, movil }: { medio: Medio; api: (p: string, i?: RequestInit) => Promise<any>; onVolver: () => void; movil: boolean }) {
+function DetalleMedio({ medio, api, onVolver, movil, onBorrado }: { medio: Medio; api: (p: string, i?: RequestInit) => Promise<any>; onVolver: () => void; movil: boolean; onBorrado: () => void }) {
   const [comentarios, setComentarios] = useState<Comentario[] | null>(null);
+  const [confirmarBorrar, setConfirmarBorrar] = useState(false);
+  const [borrando, setBorrando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [respondiendo, setRespondiendo] = useState<{ id: string; privado: boolean } | null>(null);
   const [texto, setTexto] = useState("");
@@ -713,6 +715,18 @@ function DetalleMedio({ medio, api, onVolver, movil }: { medio: Medio; api: (p: 
         {movil && <button type="button" onClick={onVolver} className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-500"><ArrowLeft size={16} /></button>}
         <p className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900">{medio.caption || t("Publicación")}</p>
         {medio.permalink && <a href={medio.permalink} target="_blank" rel="noreferrer" className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">{t("Abrir en Instagram")}</a>}
+        {confirmarBorrar ? (
+          <span className="inline-flex items-center gap-1">
+            <button type="button" disabled={borrando} onClick={async () => {
+              setBorrando(true); setError(null);
+              try { await api(`/api/instagram/medios/${encodeURIComponent(medio.id)}`, { method: "DELETE" }); onBorrado(); }
+              catch (e: any) { setError(e.message); setConfirmarBorrar(false); } finally { setBorrando(false); }
+            }} className="inline-flex items-center gap-1 rounded-xl bg-red-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60">{borrando && <Loader2 size={12} className="animate-spin" />}{t("Sí, eliminar de Instagram")}</button>
+            <button type="button" disabled={borrando} onClick={() => setConfirmarBorrar(false)} className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-500">{t("Cancelar")}</button>
+          </span>
+        ) : (
+          <button type="button" onClick={() => setConfirmarBorrar(true)} title={t("Eliminar la publicación de Instagram")} className="peligro inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-500 hover:text-red-600"><Trash2 size={12} />{t("Eliminar")}</button>
+        )}
       </div>
       <div className="mx-auto grid max-w-5xl gap-5 px-4 py-5 lg:grid-cols-[280px_1fr]">
         <div className="mx-auto w-full max-w-[280px] overflow-hidden rounded-2xl bg-black">

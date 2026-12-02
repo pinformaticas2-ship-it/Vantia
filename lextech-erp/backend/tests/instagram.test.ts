@@ -285,3 +285,36 @@ test('instagram: los mensajes se traen de Meta aunque no llegue el webhook (01/1
     assert.ok(Array.isArray((await call(ig.listarConversaciones)).body.data));
   } finally { (global as any).fetch = realFetch; }
 });
+
+test('instagram: borrar una publicación desde el perfil (02/12/2026)', { skip }, async () => {
+  const realFetch = global.fetch;
+  const llamadas: { url: string; metodo: string }[] = [];
+  (global as any).fetch = async (url: string, init?: any) => {
+    const metodo = init?.method || 'GET';
+    llamadas.push({ url: String(url), metodo });
+    // media_propio pertenece a la cuenta del despacho; media_ajeno, a otra cuenta.
+    if (metodo === 'GET' && String(url).includes('media_propio')) return new Response(JSON.stringify({ id: 'media_propio', owner: { id: '1784000' } }), { status: 200 });
+    if (metodo === 'GET' && String(url).includes('media_ajeno')) return new Response(JSON.stringify({ id: 'media_ajeno', owner: { id: '9999999' } }), { status: 200 });
+    if (metodo === 'DELETE') return new Response(JSON.stringify({ success: true }), { status: 200 });
+    return new Response(JSON.stringify({ error: { message: 'no' } }), { status: 400 });
+  };
+  try {
+    // Un usuario normal no puede borrar.
+    const r403 = await call(ig.borrarMedio, { params: { mediaId: 'media_propio' }, rol: 'usuario' });
+    assert.equal(r403.status, 403);
+    assert.equal(llamadas.filter((l) => l.metodo === 'DELETE').length, 0);
+
+    // De otra cuenta: no se borra nada en Meta.
+    const ajeno = await call(ig.borrarMedio, { params: { mediaId: 'media_ajeno' } });
+    assert.equal(ajeno.status, 200);
+    assert.equal(ajeno.body.data.yaNoExistia, true);
+    assert.equal(llamadas.filter((l) => l.metodo === 'DELETE').length, 0);
+
+    // La propia: DELETE a Meta con el token del despacho.
+    const propio = await call(ig.borrarMedio, { params: { mediaId: 'media_propio' } });
+    assert.equal(propio.status, 200, JSON.stringify(propio.body));
+    const del = llamadas.filter((l) => l.metodo === 'DELETE');
+    assert.equal(del.length, 1);
+    assert.match(del[0].url, /\/media_propio$/);
+  } finally { (global as any).fetch = realFetch; }
+});

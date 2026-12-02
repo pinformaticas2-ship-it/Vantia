@@ -21,3 +21,4 @@ import './variablesDocumentos';
 import './plantillasEditor';
 import './formulasVariables';
 import './expedienteFicha';
+import './instagramPerfil';

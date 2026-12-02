@@ -49,6 +49,14 @@ function estadoInicial() {
     { id: "p1", caption: "3 cosas que debes saber antes de aceptar una herencia 👇 #herencias #abogados", media_type: "VIDEO", media_product_type: "REELS", thumbnail_url: imagen(220, "Herencias"), timestamp: hace(60 * 26), like_count: 214, comments_count: 3, permalink: "#" },
     { id: "p2", caption: "¿Te han despedido? Estos son tus plazos para reclamar.", media_type: "VIDEO", media_product_type: "REELS", thumbnail_url: imagen(10, "Despidos"), timestamp: hace(60 * 24 * 4), like_count: 132, comments_count: 1, permalink: "#" },
     { id: "p3", caption: "Nuevo despacho en el centro. ¡Os esperamos!", media_type: "IMAGE", media_url: imagen(160, "Despacho"), timestamp: hace(60 * 24 * 9), like_count: 98, comments_count: 0, permalink: "#" },
+    { id: "p4", caption: "Guía rápida: custodia compartida en 4 pasos.", media_type: "CAROUSEL_ALBUM", media_url: imagen(300, "Custodia 1/3"), timestamp: hace(60 * 24 * 15), like_count: 176, comments_count: 0, permalink: "#",
+      children: { data: [{ id: "p4a", media_type: "IMAGE", media_url: imagen(300, "Custodia 1/3") }, { id: "p4b", media_type: "IMAGE", media_url: imagen(320, "Custodia 2/3") }, { id: "p4c", media_type: "IMAGE", media_url: imagen(340, "Custodia 3/3") }] } },
+    { id: "p5", caption: "Equipo al completo 💼", media_type: "IMAGE", media_url: imagen(40, "Equipo"), timestamp: hace(60 * 24 * 22), like_count: 240, comments_count: 0, permalink: "#" },
+    { id: "p6", caption: "Accidentes de tráfico: qué reclamar al seguro.", media_type: "VIDEO", media_product_type: "REELS", thumbnail_url: imagen(190, "Tráfico"), timestamp: hace(60 * 24 * 30), like_count: 311, comments_count: 0, permalink: "#" },
+  ] as any[];
+  const historias = [
+    { id: "h1", media_type: "IMAGE", media_url: imagen(260, "Hoy: charla gratuita"), timestamp: hace(120) },
+    { id: "h2", media_type: "IMAGE", media_url: imagen(200, "18:00 · Centro cívico"), timestamp: hace(60) },
   ];
   const comentarios: Record<string, Coment[]> = {
     p1: [
@@ -61,7 +69,7 @@ function estadoInicial() {
       { id: "c4", text: "A mí me despidieron ayer, ¿qué hago?", username: "lucia_pm", timestamp: hace(300), hidden: false, like_count: 2, replies: { data: [] } },
     ],
   };
-  return { contactos, mensajes, medios, comentarios, publicaciones: 0 };
+  return { contactos, mensajes, medios, comentarios, historias, publicaciones: 0 };
 }
 
 type Estado = ReturnType<typeof estadoInicial>;
@@ -81,7 +89,8 @@ async function responder(e: Estado, metodo: string, ruta: string, body: any): Pr
     return respuesta({
       configured: true, connected: true, webhookOk: true, webhookUrl: "", verifyTokenConfigurado: true,
       noLeidos: e.contactos.reduce((n, c) => n + c.noLeidos, 0),
-      account: { username: "despacho.demo", name: "Despacho Demo Abogados", followers: 1840, media: e.medios.length },
+      account: { username: "despacho.demo", name: "Despacho Demo Abogados", followers: 18400, follows: 212, media: e.medios.length,
+        bio: "Abogados de familia, herencias y laboral.\n📍 Centro · Primera consulta sin compromiso", website: "https://www.example.com" },
       pagina: { id: "100000000000001", nombre: "Despacho Demo Abogados", enlace: "https://www.facebook.com/" },
       scopes: ["instagram_basic", "instagram_manage_messages", "instagram_manage_comments", "instagram_content_publish",
         "pages_show_list", "pages_read_engagement", "business_management", "public_profile"],
@@ -110,7 +119,13 @@ async function responder(e: Estado, metodo: string, ruta: string, body: any): Pr
   if (seg[0] === "medios" && seg[2] === "comentarios") {
     return respuesta(e.comentarios[seg[1]] || []);
   }
+  if (seg[0] === "medios" && seg[1] && metodo === "DELETE") {
+    e.medios = e.medios.filter((m: any) => m.id !== seg[1]);
+    e.historias = e.historias.filter((h) => h.id !== seg[1]);
+    return respuesta({ borrado: true });
+  }
   if (seg[0] === "medios") return respuesta({ medios: e.medios, siguiente: null });
+  if (seg[0] === "historias") return respuesta(e.historias);
   if (seg[0] === "pagina") {
     return respuesta({
       pagina: { id: "demo", nombre: "Despacho Demo Abogados", categoria: "Bufete de abogados", enlace: null, seguidores: 920, foto: null },

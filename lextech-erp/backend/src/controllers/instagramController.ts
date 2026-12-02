@@ -8,7 +8,7 @@ import {
   instagramPublicBase, instagramVerifyToken, canjearCodigoInstagram, perfilInstagram, suscribirWebhooksInstagram,
   guardarCuentaInstagram, cuentaInstagram, paginaDeInstagram, tokenLargaDuracion, firmaValida, perfilRemitente, enviarMensajeInstagram, listarMediosInstagram,
   crearContenedorInstagram, estadoContenedorInstagram, publicarContenedorInstagram, comentariosInstagram,
-  responderComentarioInstagram, ocultarComentarioInstagram, borrarComentarioInstagram, paginaFacebookInstagram, nombrePaginaFacebook, enlaceMedioInstagram, permisosDelToken, type FormatoInstagram,
+  responderComentarioInstagram, ocultarComentarioInstagram, borrarComentarioInstagram, borrarMedioInstagram, historiasInstagram, paginaFacebookInstagram, nombrePaginaFacebook, enlaceMedioInstagram, permisosDelToken, type FormatoInstagram,
   conversacionesInstagram, type ConversacionApiInstagram,
 } from '../utils/instagram';
 
@@ -65,6 +65,7 @@ export async function getInstagramStatus(req: Request, res: Response) {
       pagina = pag;
       account = {
         username: p.username, name: p.name, picture: p.profile_picture_url,
+        bio: p.biography || null, website: p.website || null,
         followers: p.followers_count, follows: p.follows_count, media: p.media_count,
       };
       await pool.query(
@@ -502,6 +503,31 @@ export async function listarMedios(req: Request, res: Response) {
   try {
     const c = await cuentaInstagram(ctx(req).org);
     return ok(res, await listarMediosInstagram(c, req.query.after ? String(req.query.after) : undefined));
+  } catch (e) { return err(res, e); }
+}
+
+// DELETE /api/instagram/medios/:mediaId — borra la publicación en Instagram (no se puede deshacer).
+export async function borrarMedio(req: Request, res: Response) {
+  try {
+    const { org, rol } = ctx(req);
+    if (!esGestor(rol)) return res.status(403).json({ success: false, error: 'Solo el propietario o un administrador pueden borrar publicaciones de Instagram.' });
+    const mediaId = String(req.params.mediaId);
+    let c;
+    try { c = await medioPropio(org, mediaId); } catch (e: any) {
+      // Ya no existe (p. ej. la borró otra persona a la vez): no es un error para quien pulsa.
+      if (e?.status === 404) return ok(res, { borrado: true, yaNoExistia: true });
+      throw e;
+    }
+    await borrarMedioInstagram(c, mediaId);
+    return ok(res, { borrado: true });
+  } catch (e) { return err(res, e); }
+}
+
+// GET /api/instagram/historias → historias activas (24 h). Si falla, lista vacía.
+export async function listarHistorias(req: Request, res: Response) {
+  try {
+    const c = await cuentaInstagram(ctx(req).org);
+    return ok(res, await historiasInstagram(c).catch(() => []));
   } catch (e) { return err(res, e); }
 }
 

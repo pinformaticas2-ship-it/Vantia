@@ -8,7 +8,7 @@ import { TEMP_ROOT } from '../config/paths';
 import {
   getInstagramStatus, startInstagramConnect, conectarConToken, instagramCallback, disconnectInstagram, reintentarWebhook,
   listarConversaciones, verConversacion, enviarMensaje, listarMedios, publicar, estadoPublicacion,
-  listarComentarios, responderComentario, ocultarComentario, borrarComentario, servirArchivo, verPaginaFacebook,
+  listarComentarios, responderComentario, ocultarComentario, borrarComentario, servirArchivo, verPaginaFacebook, borrarMedio, listarHistorias,
 } from '../controllers/instagramController';
 
 // Comunicación Externa → Instagram. El webhook va aparte (routes/instagramWebhook.ts)
@@ -49,6 +49,8 @@ router.post('/conversaciones/:igsid/mensajes', enviarMensaje);
 
 router.get('/medios', listarMedios);
 router.get('/pagina', verPaginaFacebook);
+router.delete('/medios/:mediaId', borrarMedio);
+router.get('/historias', listarHistorias);
 router.get('/medios/:mediaId/comentarios', listarComentarios);
 router.post('/publicar', subida.single('archivo'), publicar);
 router.get('/publicar/:token', estadoPublicacion);
