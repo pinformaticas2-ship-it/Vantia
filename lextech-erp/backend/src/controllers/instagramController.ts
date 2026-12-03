@@ -13,7 +13,7 @@ import {
   enviarAdjuntoInstagram, reaccionarInstagram, marcarVistoInstagram, type TipoAdjuntoInstagram,
 } from '../utils/instagram';
 import { sendPushToOrgModule } from '../utils/webPush';
-import { configBot, programarRespuestaBot } from '../services/instagramBot';
+import { configBot, laLlevaUnaPersona, programarRespuestaBot } from '../services/instagramBot';
 
 // Comunicación Externa → Instagram. Conectar va por redirección completa
 // (Vantia → Instagram → GET /api/instagram/callback → /dashboard/whatsapp?canal=instagram).
@@ -631,7 +631,7 @@ export async function verConversacion(req: Request, res: Response) {
     const { org } = ctx(req);
     const igsid = String(req.params.igsid);
     await sincronizarAntesDeLeer(org);
-    const { rows: c } = await pool.query(`SELECT last_inbound_at, no_leidos, visto_at, bot_desactivado, abogado_turno FROM instagram_contactos WHERE organizacion_id=$1 AND igsid=$2`, [org, igsid]);
+    const { rows: c } = await pool.query(`SELECT last_inbound_at, no_leidos, visto_at, bot_desactivado, bot_reactivado_at, abogado_turno FROM instagram_contactos WHERE organizacion_id=$1 AND igsid=$2`, [org, igsid]);
     if (!c.length) return res.status(404).json({ success: false, error: 'Conversación no encontrada.' });
     const { rows } = await pool.query(
       `SELECT * FROM (SELECT ${COLUMNAS_MENSAJE}
@@ -650,7 +650,7 @@ export async function verConversacion(req: Request, res: Response) {
       agenteHumano,
       vistoHasta: c[0].visto_at || null,
       // Asistente con IA (03/12/2026): si está activo en el despacho y en esta conversación.
-      asistente: await estadoAsistente(org, c[0]),
+      asistente: await estadoAsistente(org, igsid, c[0]),
     });
   } catch (e) { return err(res, e); }
 }
@@ -692,27 +692,45 @@ async function midParaResponder(res: Response, org: string, igsid: string, id: u
   return rows[0].mid;
 }
 
-async function estadoAsistente(org: string, c: { bot_desactivado?: boolean; abogado_turno?: string | null }) {
+async function estadoAsistente(org: string, igsid: string, c: { bot_desactivado?: boolean; bot_reactivado_at?: Date | null; abogado_turno?: string | null }) {
   const cfg = await configBot(org).catch(() => null);
+  // «Lo lleváis vosotros»: ha contestado una persona del despacho y el asistente no se mete.
+  const equipo = Boolean(cfg?.activo) && !c.bot_desactivado
+    && await laLlevaUnaPersona(org, igsid, cfg!.pausaTrasHumanoHoras, c.bot_reactivado_at || null, new Date()).catch(() => false);
   return {
     disponible: Boolean(cfg?.activo),
-    activo: Boolean(cfg?.activo) && !c.bot_desactivado,
+    activo: Boolean(cfg?.activo) && !c.bot_desactivado && !equipo,
     pausadoAqui: Boolean(c.bot_desactivado),
+    loLlevaElEquipo: equipo,
     abogado: c.abogado_turno ? await resolveUserName(c.abogado_turno).catch(() => null) : null,
   };
 }
 
-// PUT /api/instagram/conversaciones/:igsid/asistente { activo } → pausa o reanuda el asistente en esta conversación.
+// PUT /api/instagram/conversaciones/:igsid/asistente { activo } → pausa o reactiva el asistente en esta conversación.
+// Reactivar también le devuelve la conversación aunque la llevara una persona
+// (cuenta desde ahora) y, si el último mensaje del cliente está sin contestar, lo contesta.
 export async function cambiarAsistenteConversacion(req: Request, res: Response) {
   try {
     const { org } = ctx(req);
     const igsid = String(req.params.igsid);
+    const activo = req.body?.activo !== false;
     const { rows } = await pool.query(
-      `UPDATE instagram_contactos SET bot_desactivado=$3 WHERE organizacion_id=$1 AND igsid=$2 RETURNING bot_desactivado, abogado_turno`,
-      [org, igsid, req.body?.activo === false],
+      `UPDATE instagram_contactos SET bot_desactivado=$3, bot_reactivado_at = CASE WHEN $3 THEN bot_reactivado_at ELSE NOW() END
+        WHERE organizacion_id=$1 AND igsid=$2 RETURNING bot_desactivado, bot_reactivado_at, abogado_turno`,
+      [org, igsid, !activo],
     );
     if (!rows.length) return res.status(404).json({ success: false, error: 'Conversación no encontrada.' });
-    return ok(res, await estadoAsistente(org, rows[0]));
+    if (activo) programarRespuestaBot(org, igsid);
+    return ok(res, await estadoAsistente(org, igsid, rows[0]));
+  } catch (e) { return err(res, e); }
+}
+
+// POST /api/instagram/conversaciones/:igsid/escribiendo → alguien del despacho está escribiendo (el asistente espera).
+export async function equipoEscribiendo(req: Request, res: Response) {
+  try {
+    const { org } = ctx(req);
+    await pool.query(`UPDATE instagram_contactos SET equipo_escribiendo_at=NOW() WHERE organizacion_id=$1 AND igsid=$2`, [org, String(req.params.igsid)]);
+    return ok(res, { ok: true });
   } catch (e) { return err(res, e); }
 }
 

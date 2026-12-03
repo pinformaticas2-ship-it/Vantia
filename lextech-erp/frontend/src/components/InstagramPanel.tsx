@@ -72,7 +72,7 @@ function textoLista(s: string | null) {
   return /^\[.*\]$/.test(s) ? t(s) : s;
 }
 /** Asistente con IA en la conversación abierta (Ajustes → Automatizaciones). */
-interface Asistente { disponible: boolean; activo: boolean; pausadoAqui: boolean; abogado: string | null }
+interface Asistente { disponible: boolean; activo: boolean; pausadoAqui: boolean; loLlevaElEquipo?: boolean; abogado: string | null }
 interface Medio {
   id: string;
   caption?: string;
@@ -731,6 +731,13 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
     catch (e: any) { cambiar(m.reaccion_nuestra || null); setError(e.message); }
   };
   const [cambiandoAsistente, setCambiandoAsistente] = useState(false);
+  // Mientras alguien del despacho escribe, el asistente no se adelanta (aviso cada 10 s como mucho).
+  const ultimoAvisoEscribiendo = useRef(0);
+  const avisarEscribiendo = () => {
+    if (!sel || !hilo?.asistente?.activo || Date.now() - ultimoAvisoEscribiendo.current < 10_000) return;
+    ultimoAvisoEscribiendo.current = Date.now();
+    void api(`/api/instagram/conversaciones/${encodeURIComponent(sel)}/escribiendo`, { method: "POST", body: "{}" }).catch(() => {});
+  };
   const cambiarAsistente = async (activo: boolean) => {
     if (!sel) return;
     const destino = sel;
@@ -802,10 +809,12 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
               </div>
               {hilo?.asistente?.disponible && (
                 <button type="button" onClick={() => void cambiarAsistente(!hilo.asistente!.activo)} disabled={cambiandoAsistente}
-                  title={hilo.asistente.activo ? t("El asistente con IA contesta lo básico en esta conversación. Pulsa para pausarlo aquí.") : t("El asistente está pausado en esta conversación. Pulsa para reactivarlo.")}
+                  title={hilo.asistente.activo ? t("El asistente con IA contesta lo básico en esta conversación. Pulsa para pausarlo aquí.")
+                    : hilo.asistente.loLlevaElEquipo ? t("Habéis contestado vosotros, así que el asistente no se mete en esta conversación. Pulsa para devolvérsela al asistente.")
+                      : t("El asistente está pausado en esta conversación. Pulsa para reactivarlo.")}
                   className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${hilo.asistente.activo ? "border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}>
                   {cambiandoAsistente ? <Loader2 size={12} className="animate-spin" /> : <Bot size={13} />}
-                  <span className="hidden sm:inline">{hilo.asistente.activo ? t("Asistente activo") : t("Asistente pausado")}</span>
+                  <span className="hidden sm:inline">{hilo.asistente.activo ? t("Asistente activo") : hilo.asistente.loLlevaElEquipo ? t("Lo lleváis vosotros") : t("Asistente pausado")}</span>
                 </button>
               )}
               {hilo?.asistente?.abogado && <span className="hidden shrink-0 text-[11px] text-slate-400 lg:inline">{t("De turno:")}{" "}<b className="text-slate-600" data-sin-traducir>{hilo.asistente.abogado}</b></span>}
@@ -896,7 +905,7 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
               <div className={`flex items-end gap-1 rounded-[22px] border border-slate-300 bg-white px-2 py-1.5 ${puedeEscribir ? "" : "opacity-60"}`}>
                 <button ref={botonEmoji} type="button" disabled={!puedeEscribir} onClick={() => setSelector((s) => (s === "emoji" ? null : "emoji"))} title={t("Emoji")} aria-label={t("Emoji")}
                   className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100"><Smile size={22} /></button>
-                <textarea ref={campoTexto} value={texto} onChange={(e) => setTexto(e.target.value)} rows={1} disabled={!puedeEscribir}
+                <textarea ref={campoTexto} value={texto} onChange={(e) => { setTexto(e.target.value); avisarEscribiendo(); }} rows={1} disabled={!puedeEscribir}
                   onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void enviar(); } else if (e.key === "Escape" && respondiendo) setRespondiendo(null); }}
                   onPaste={(e) => { const f = e.clipboardData?.files?.[0]; if (f) { e.preventDefault(); elegirArchivo(f); } }}
                   placeholder={puedeEscribir ? t("Mensaje...") : t("No se puede contestar ahora")}

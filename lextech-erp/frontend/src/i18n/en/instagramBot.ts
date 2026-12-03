@@ -68,6 +68,15 @@ registrarEn({
   'El asistente con IA contesta lo básico en esta conversación. Pulsa para pausarlo aquí.': 'The AI assistant answers the basics in this conversation. Click to pause it here.',
   'El asistente está pausado en esta conversación. Pulsa para reactivarlo.': 'The assistant is paused in this conversation. Click to turn it back on.',
   'Asistente activo': 'Assistant on', 'Asistente pausado': 'Assistant paused', 'De turno:': 'On duty:',
+  // Persona e IA sin pisarse (03/12/2026)
+  'En cuanto contestáis, la conversación es vuestra': 'Once you reply, the conversation is yours',
+  'Se calla {plazo} después de que contestéis': 'Stays quiet for {plazo} after you reply',
+  'En cuanto alguien del despacho contesta (desde Vantia o desde Instagram), la conversación pasa a ser suya y el asistente no se mete. Tampoco se adelanta si alguien está escribiendo, y antes de enviar vuelve a comprobarlo. Para devolvérsela al asistente, pulsa «Lo lleváis vosotros» en el chat. También se puede pausar en cada conversación.':
+    'As soon as someone at the firm replies (from Vantia or from Instagram), the conversation becomes theirs and the assistant stays out. It also won’t jump in while someone is typing, and it checks again right before sending. To hand it back to the assistant, click “You’re handling it” in the chat. It can also be paused in each conversation.',
+  'Hasta reactivarlo (30 días)': 'Until turned back on (30 days)', '{n} día': '{n} day', '{n} días': '{n} days',
+  'Habéis contestado vosotros, así que el asistente no se mete en esta conversación. Pulsa para devolvérsela al asistente.':
+    'You have replied yourselves, so the assistant stays out of this conversation. Click to hand it back to the assistant.',
+  'Lo lleváis vosotros': 'You’re handling it',
   // Servidor
   'Conecta primero la cuenta de Instagram en Comunicación Externa.': 'First connect the Instagram account in External Communication.',
   'Escribe una pregunta de ejemplo.': 'Write a sample question.',

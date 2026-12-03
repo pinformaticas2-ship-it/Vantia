@@ -78,7 +78,8 @@ export function normalizarBot(c: any): ConfigBotInstagram {
       modo: c.horario?.modo === 'fuera_horario' ? 'fuera_horario' : 'siempre',
       dias: dias.sort(), desde: hora(c.horario?.desde, '09:00'), hasta: hora(c.horario?.hasta, '19:00'),
     },
-    pausaTrasHumanoHoras: entero(c.pausaTrasHumanoHoras, 0, 168, 12),
+    // Por defecto, 30 días: en cuanto contesta una persona, la conversación es suya (hasta reactivarlo en el chat).
+    pausaTrasHumanoHoras: entero(c.pausaTrasHumanoHoras, 0, 720, 720),
     maxRespuestasDia: entero(c.maxRespuestasDia, 1, 20, 5),
     esperaSegundos: entero(c.esperaSegundos, 0, 120, 15),
     abogados: (Array.isArray(c.abogados) ? c.abogados : []).filter((x: any) => typeof x === 'string' && x).slice(0, 20),
@@ -176,7 +177,7 @@ export async function generarRespuestaBot(cfg: ConfigBotInstagram, despacho: str
 const temporizadores = new Map<string, NodeJS.Timeout>();
 
 /** Lo llama Instagram al guardar un mensaje nuevo del cliente. Nunca lanza ni hace esperar. */
-export function programarRespuestaBot(org: string, igsid: string): void {
+export function programarRespuestaBot(org: string, igsid: string, esperaMs?: number): void {
   if (process.env.INSTAGRAM_BOT_AUTO === '0') return;
   void (async () => {
     try {
@@ -188,7 +189,7 @@ export function programarRespuestaBot(org: string, igsid: string): void {
       temporizadores.set(clave, setTimeout(() => {
         temporizadores.delete(clave);
         void responderConBot(org, igsid).catch((e) => console.warn('[instagram-bot]', e?.message || e));
-      }, cfg.esperaSegundos * 1000));
+      }, esperaMs ?? cfg.esperaSegundos * 1000));
     } catch (e: any) { console.warn('[instagram-bot] programar:', e?.message || e); }
   })();
 }
@@ -204,7 +205,25 @@ async function siguienteAbogado(org: string, abogados: string[]): Promise<string
   return abogados[Number(rows[0]?.n || 0) % abogados.length];
 }
 
-export type ResultadoBot = 'respondido' | 'apagado' | 'sin_ia' | 'horario' | 'pausado' | 'humano' | 'ya_respondido' | 'limite' | 'ventana' | 'no_hace_falta';
+export type ResultadoBot = 'respondido' | 'apagado' | 'sin_ia' | 'horario' | 'pausado' | 'humano' | 'escribiendo' | 'ya_respondido' | 'limite' | 'ventana' | 'no_hace_falta' | 'adelantado';
+
+/** Alguien del despacho está escribiendo en la conversación (aviso del chat cada pocos segundos). */
+const ESCRIBIENDO_MS = 40_000;
+
+/**
+ * ¿La conversación la lleva una persona? Sí si alguien del despacho ha
+ * contestado (desde Vantia o desde Instagram) dentro del plazo configurado y
+ * después de la última vez que se reactivó el asistente en el chat.
+ */
+export async function laLlevaUnaPersona(org: string, igsid: string, horas: number, reactivadoAt: Date | null, ahora: Date): Promise<boolean> {
+  if (horas <= 0) return false;
+  const desde = new Date(Math.max(ahora.getTime() - horas * 3600 * 1000, reactivadoAt ? new Date(reactivadoAt).getTime() : 0));
+  const { rowCount } = await pool.query(
+    `SELECT 1 FROM instagram_mensajes WHERE organizacion_id=$1 AND igsid=$2 AND direccion='saliente' AND NOT automatico AND estado<>'anulado' AND created_at > $3 LIMIT 1`,
+    [org, igsid, desde],
+  );
+  return Boolean(rowCount);
+}
 
 /** Contesta (si toca) al último mensaje del cliente. Exportado para las pruebas. */
 export async function responderConBot(org: string, igsid: string, ahora = new Date()): Promise<ResultadoBot> {
@@ -214,7 +233,8 @@ export async function responderConBot(org: string, igsid: string, ahora = new Da
   if (!tocaPorHorario(cfg.horario, ahora)) return 'horario';
 
   const { rows: cs } = await pool.query(
-    `SELECT c.username, c.name, c.bot_desactivado, c.last_inbound_at, c.abogado_turno, o.nombre AS despacho, o.telefono, o.email_contacto, o.web
+    `SELECT c.username, c.name, c.bot_desactivado, c.bot_reactivado_at, c.equipo_escribiendo_at, c.last_inbound_at, c.abogado_turno,
+            o.nombre AS despacho, o.telefono, o.email_contacto, o.web
        FROM instagram_contactos c JOIN organizaciones o ON o.id = c.organizacion_id
       WHERE c.organizacion_id=$1 AND c.igsid=$2`, [org, igsid],
   );
@@ -230,9 +250,13 @@ export async function responderConBot(org: string, igsid: string, ahora = new Da
   );
   const ultimo = msgs[msgs.length - 1];
   if (!ultimo || ultimo.direccion !== 'entrante' || !ultimo.mid) return 'ya_respondido';
-  // Si una persona del despacho ha contestado hace poco, la conversación es suya.
-  const humano = [...msgs].reverse().find((m) => m.direccion === 'saliente' && !m.automatico);
-  if (humano && cfg.pausaTrasHumanoHoras > 0 && ahora.getTime() - new Date(humano.created_at).getTime() < cfg.pausaTrasHumanoHoras * 3600 * 1000) return 'humano';
+  // Si una persona del despacho la lleva, la conversación es suya.
+  if (await laLlevaUnaPersona(org, igsid, cfg.pausaTrasHumanoHoras, c.bot_reactivado_at, ahora)) return 'humano';
+  // Si alguien está escribiendo ahora mismo, no se le adelanta: se vuelve a mirar en un rato.
+  if (c.equipo_escribiendo_at && ahora.getTime() - new Date(c.equipo_escribiendo_at).getTime() < ESCRIBIENDO_MS) {
+    programarRespuestaBot(org, igsid, ESCRIBIENDO_MS + 5_000);
+    return 'escribiendo';
+  }
 
   // Reserva: un solo envío por mensaje y como mucho N al día por conversación.
   const { rows: reserva } = await pool.query(
@@ -251,6 +275,11 @@ export async function responderConBot(org: string, igsid: string, ahora = new Da
   }
 
   const quien = c.name || (c.username ? `@${c.username}` : 'Instagram');
+  // Devuelve la reserva (para que se pueda contestar más tarde a este mismo mensaje).
+  const liberar = () => pool.query(
+    `UPDATE instagram_contactos SET bot_ultimo_mid=NULL, bot_respuestas_dia=GREATEST(bot_respuestas_dia - 1, 0) WHERE organizacion_id=$1 AND igsid=$2 AND bot_ultimo_mid=$3`,
+    [org, igsid, ultimo.mid],
+  ).catch(() => {});
   try {
     const hilo: LineaHilo[] = msgs.map((m): LineaHilo => ({
       quien: m.direccion === 'entrante' ? 'cliente' : m.automatico ? 'asistente' : 'despacho',
@@ -259,6 +288,23 @@ export async function responderConBot(org: string, igsid: string, ahora = new Da
     const r = await generarRespuestaBot(cfg, c.despacho || 'el despacho', { telefono: c.telefono, email: c.email_contacto, web: c.web },
       hilo, msgs.some((m) => m.automatico));
     if (!r.responder) return 'no_hace_falta';
+
+    // Mientras la IA pensaba (unos segundos) ha podido pasar algo: se vuelve a
+    // mirar justo antes de enviar. Si ha contestado una persona, está
+    // escribiendo, lo ha pausado o el cliente ha escrito otra cosa, no se envía.
+    const { rows: [ya] } = await pool.query(
+      `SELECT c.bot_desactivado, c.equipo_escribiendo_at,
+              EXISTS (SELECT 1 FROM instagram_mensajes m WHERE m.organizacion_id=c.organizacion_id AND m.igsid=c.igsid AND m.estado<>'anulado'
+                       AND m.created_at > $3 AND m.mid IS DISTINCT FROM $4) AS hay_nuevos
+         FROM instagram_contactos c WHERE c.organizacion_id=$1 AND c.igsid=$2`,
+      [org, igsid, ultimo.created_at, ultimo.mid],
+    );
+    const escribiendo = ya?.equipo_escribiendo_at && Date.now() - new Date(ya.equipo_escribiendo_at).getTime() < ESCRIBIENDO_MS;
+    if (!ya || ya.bot_desactivado || ya.hay_nuevos || escribiendo) {
+      await liberar();
+      if (escribiendo) programarRespuestaBot(org, igsid, ESCRIBIENDO_MS + 5_000);
+      return ya?.bot_desactivado ? 'pausado' : escribiendo ? 'escribiendo' : 'adelantado';
+    }
 
     const cuenta = await cuentaInstagram(org);
     const enviado = await enviarMensajeInstagram(cuenta, { igsid }, r.texto); // sin HUMAN_AGENT: no es una persona
@@ -289,10 +335,7 @@ export async function responderConBot(org: string, igsid: string, ahora = new Da
     return 'respondido';
   } catch (e: any) {
     // Se libera la reserva para que el siguiente mensaje lo vuelva a intentar.
-    await pool.query(
-      `UPDATE instagram_contactos SET bot_ultimo_mid=NULL, bot_respuestas_dia=GREATEST(bot_respuestas_dia - 1, 0) WHERE organizacion_id=$1 AND igsid=$2 AND bot_ultimo_mid=$3`,
-      [org, igsid, ultimo.mid],
-    ).catch(() => {});
+    await liberar();
     await registrarAutomatizacion(org, 'instagramBot', false, `${quien}: ${e?.message || e}`);
     throw e;
   }

@@ -42,6 +42,8 @@ export function configDe(r: ResumenBot): ConfigBot {
 // Iniciales sin pasar por la traducción (una «M» suelta se traduciría en toda la app).
 const INICIALES = { es: ['L', 'M', 'X', 'J', 'V', 'S', 'D'], en: ['M', 'T', 'W', 'T', 'F', 'S', 'S'] };
 const DIAS = (): [number, string][] => INICIALES[idioma() === 'en' ? 'en' : 'es'].map((l, i) => [i + 1, l]);
+/** 2 horas, 1 día, 7 días… */
+const plazoTxt = (h: number) => (h >= 24 && h % 24 === 0 ? tn(h / 24, '{n} día', '{n} días') : tn(h, '{n} hora', '{n} horas'));
 const DIAS_LARGO: Record<number, string> = { 1: 'Lunes', 2: 'Martes', 3: 'Miércoles', 4: 'Jueves', 5: 'Viernes', 6: 'Sábado', 7: 'Domingo' };
 
 export default function FlujoInstagramBot({ datos, puedeEditar, onCerrar, onGuardado }: {
@@ -141,13 +143,15 @@ export default function FlujoInstagramBot({ datos, puedeEditar, onCerrar, onGuar
     },
     {
       id: 'humano', clase: 'condicion', icono: UserCheck, titulo: t('Nadie del despacho la está atendiendo'),
-      resumen: b.pausaTrasHumanoHoras ? tn(b.pausaTrasHumanoHoras, 'Se calla {n} hora después de que contestéis', 'Se calla {n} horas después de que contestéis') : t('Contesta aunque hayáis contestado'),
-      explicacion: t('Si alguien del despacho ha contestado hace poco (desde Vantia o desde Instagram), el asistente no se mete. También se puede pausar en cada conversación, desde el chat.'),
+      resumen: !b.pausaTrasHumanoHoras ? t('Contesta aunque hayáis contestado')
+        : b.pausaTrasHumanoHoras >= 720 ? t('En cuanto contestáis, la conversación es vuestra')
+          : t('Se calla {plazo} después de que contestéis', { plazo: plazoTxt(b.pausaTrasHumanoHoras) }),
+      explicacion: t('En cuanto alguien del despacho contesta (desde Vantia o desde Instagram), la conversación pasa a ser suya y el asistente no se mete. Tampoco se adelanta si alguien está escribiendo, y antes de enviar vuelve a comprobarlo. Para devolvérsela al asistente, pulsa «Lo lleváis vosotros» en el chat. También se puede pausar en cada conversación.'),
       ajustes: (
         <div className="grid grid-cols-2 gap-3">
           <Campo etiqueta={t('Callarse tras vuestra respuesta')}>
             <select className={campoCls} value={b.pausaTrasHumanoHoras} onChange={(e) => set('pausaTrasHumanoHoras', Number(e.target.value))}>
-              {[0, 2, 6, 12, 24, 48, 168].map((h) => <option key={h} value={h}>{h === 0 ? t('No') : tn(h, '{n} hora', '{n} horas')}</option>)}
+              {[720, 168, 48, 24, 12, 2, 0].map((h) => <option key={h} value={h}>{h === 0 ? t('No') : h >= 720 ? t('Hasta reactivarlo (30 días)') : plazoTxt(h)}</option>)}
             </select>
           </Campo>
           <Campo etiqueta={t('Máximo al día por conversación')}>

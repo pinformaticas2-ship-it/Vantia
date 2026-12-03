@@ -3795,6 +3795,8 @@ export async function runMigrations(): Promise<void> {
         `ALTER TABLE instagram_contactos ADD COLUMN IF NOT EXISTS bot_dia DATE`,
         `ALTER TABLE instagram_contactos ADD COLUMN IF NOT EXISTS bot_respuestas_dia INTEGER NOT NULL DEFAULT 0`,
         `ALTER TABLE instagram_contactos ADD COLUMN IF NOT EXISTS abogado_turno VARCHAR(150)`,
+        `ALTER TABLE instagram_contactos ADD COLUMN IF NOT EXISTS bot_reactivado_at TIMESTAMPTZ`,
+        `ALTER TABLE instagram_contactos ADD COLUMN IF NOT EXISTS equipo_escribiendo_at TIMESTAMPTZ`,
       ]) {
         await client.query(sql);
       }

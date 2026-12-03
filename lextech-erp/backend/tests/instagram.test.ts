@@ -504,12 +504,15 @@ test('instagram: asistente con IA — contesta lo básico, deriva siempre y no s
   const realFetch = global.fetch;
   const metas: any[] = [];
   const prompts: string[] = [];
+  // Lo que pasa «mientras la IA piensa» (para probar que no se pisa con una persona).
+  let mientrasPiensa: (() => Promise<void>) | null = null;
   let respuestaIA: any = { responder: true, respuesta: 'Hola, soy el asistente automático. Nuestro horario es de 9 a 14.', derivacion: 'Lo revisará un abogado.', motivo: 'horario' };
   let n = 0;
   (global as any).fetch = async (url: string, init?: any) => {
     const body = init?.body ? JSON.parse(init.body) : null;
     if (String(url).includes('generativelanguage')) {
       prompts.push(JSON.stringify(body));
+      if (mientrasPiensa) { const f = mientrasPiensa; mientrasPiensa = null; await f(); }
       await espera(30); // para que dos a la vez se solapen de verdad
       return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(respuestaIA) }] } }] }), { status: 200 });
     }
@@ -565,6 +568,30 @@ test('instagram: asistente con IA — contesta lo básico, deriva siempre y no s
     await call(ig.enviarMensaje, { params: { igsid: 'cli_bot' }, body: { texto: 'Te llamo yo ahora, Ana.' } });
     await llega('b3', 'Vale, gracias');
     assert.equal(await bot.responderConBot(org, 'cli_bot'), 'humano');
+    // Horas después (más que la antigua pausa de 12 h) sigue siendo suya: por defecto, hasta reactivarlo.
+    assert.equal(await bot.responderConBot(org, 'cli_bot', new Date(Date.now() + 20 * 3600 * 1000)), 'humano');
+    let estado = (await call(ig.verConversacion, { params: { igsid: 'cli_bot' } })).body.data.asistente;
+    assert.equal(estado.loLlevaElEquipo, true);
+    assert.equal(estado.activo, false);
+    // Se la devuelven al asistente desde el chat: contesta al mensaje pendiente.
+    estado = (await call(ig.cambiarAsistenteConversacion, { params: { igsid: 'cli_bot' }, body: { activo: true } })).body.data;
+    assert.equal(estado.activo, true);
+    assert.equal(estado.loLlevaElEquipo, false);
+    assert.equal(await bot.responderConBot(org, 'cli_bot'), 'respondido');
+
+    // Alguien del despacho está escribiendo: no se adelanta.
+    await llega('b4', '¿Me podéis llamar?');
+    await call(ig.equipoEscribiendo, { params: { igsid: 'cli_bot' } });
+    assert.equal(await bot.responderConBot(org, 'cli_bot'), 'escribiendo');
+    await pool.query(`UPDATE instagram_contactos SET equipo_escribiendo_at = NOW() - INTERVAL '5 minutes' WHERE organizacion_id=$1 AND igsid='cli_bot'`, [org]);
+
+    // Una persona contesta MIENTRAS la IA prepara la respuesta: la del asistente no sale.
+    const enviadosAntes = metas.length;
+    mientrasPiensa = async () => { await call(ig.enviarMensaje, { params: { igsid: 'cli_bot' }, body: { texto: 'Te llamo en 5 minutos.' } }); };
+    assert.equal(await bot.responderConBot(org, 'cli_bot'), 'adelantado');
+    assert.equal(metas.length, enviadosAntes + 1, 'solo sale el mensaje de la persona');
+    assert.equal(metas.at(-1).body.message.text, 'Te llamo en 5 minutos.');
+    assert.equal(await bot.responderConBot(org, 'cli_bot'), 'ya_respondido');
 
     // Otra conversación: el siguiente abogado de turno. Pausada a mano: no contesta.
     await ig.procesarWebhook({ object: 'instagram', entry: [{ id: '1784000', messaging: [
