@@ -3166,6 +3166,25 @@ export async function runMigrations(): Promise<void> {
       ]) await client.query(sql);
     } catch (e: any) { console.warn('⚠️  base de datos (directorio):', e?.message || e); }
 
+    // Plantillas añadidas por el despacho (03/12/2026) cuando no tiene carpeta
+    // en la nube: el Word se guarda aquí, solo para esa organización.
+    try {
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS plantillas_despacho (
+          id               BIGSERIAL    PRIMARY KEY,
+          organizacion_id  UUID         NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+          carpeta          VARCHAR(200) NOT NULL DEFAULT '',
+          nombre           VARCHAR(255) NOT NULL,
+          contenido        BYTEA        NOT NULL,
+          tamano           INTEGER      NOT NULL DEFAULT 0,
+          subida_por       VARCHAR(150),
+          created_at       TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+          updated_at       TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+        );
+      `);
+      await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_plantillas_despacho_unica ON plantillas_despacho (organizacion_id, carpeta, nombre)`);
+    } catch (e: any) { console.warn('⚠️  plantillas_despacho:', e?.message || e); }
+
     // ── Cargas de datos de una sola vez ──────────────────────────────
     // Para altas de datos concretos que deben hacerse UNA vez: si después
     // alguien borra el registro desde la app, no debe reaparecer en el

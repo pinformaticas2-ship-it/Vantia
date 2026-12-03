@@ -1,4 +1,5 @@
 ﻿import React, { useState, useRef, useCallback, useEffect } from "react";
+import { BotonAnadirPlantilla } from './AnadirPlantilla';
 import { createPortal } from "react-dom";
 import { useAuth } from "@clerk/clerk-react";
 import { Spinner } from "./Spinner";
@@ -1388,6 +1389,10 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
                     </div>
                   </div>
 
+                  {/* Añadir una plantilla que no está (03/12/2026) */}
+                  <div className="px-3 pb-2.5 border-b border-slate-100 shrink-0">
+                    <BotonAnadirPlantilla compacto onAnadidas={() => void openTemplatesModal(true)} />
+                  </div>
                   {/* File tree */}
                   <div className="flex-1 overflow-y-auto p-2 space-y-1">
                     {docPlantLoading ? (

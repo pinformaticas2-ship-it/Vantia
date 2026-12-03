@@ -1,4 +1,5 @@
 ﻿import React, { useEffect, useState, useCallback, useMemo, useRef, useContext } from "react";
+import { BotonAnadirPlantilla } from '../components/AnadirPlantilla';
 import ClaudeExpediente from "../components/ClaudeExpediente";
 import { SidebarContext } from "../layouts/DashboardLayout";
 import { createPortal } from "react-dom";
@@ -2487,6 +2488,7 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
                   <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input value={templateSearch} onChange={(e) => setTemplateSearch(e.target.value)} placeholder={t("Buscar plantilla...")} className="w-full rounded-xl border border-slate-200 pl-9 pr-3 py-2.5 text-sm focus:outline-none focus:border-red-400" />
                 </div>
+                <BotonAnadirPlantilla compacto onAnadidas={() => void loadTemplates()} />
                 <div className="max-h-[calc(min(78vh,720px)-100px)] overflow-y-auto rounded-2xl border border-slate-200">
                   {docPlantLoading ? (
                     <div className="p-6 text-sm text-slate-400">{t("Cargando plantillas...")}</div>

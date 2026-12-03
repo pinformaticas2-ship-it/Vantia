@@ -2,6 +2,7 @@ import { Response } from 'express';
 import path from 'path';
 import { rutaPlantillaOrg, nombrePlantillaOrg } from './filesController';
 import { camposDePlantilla, rellenarPlantilla, leerComoDocx, claveCanonica } from '../services/plantillasWord';
+import { tieneLlaves, estructuraLlaves } from '../services/plantillasLlaves';
 import { contextoPlantilla, valoresGuardados, guardarValores, grupoDe, etiquetaDe, esDeDespacho, esCampoLogo, logoDespacho, logoDespachoConAviso, configParaPlantilla, ajustesDePlantilla, refPlantilla, resolverValor } from '../services/plantillasDatos';
 import { logActivityForReq } from './activityController';
 
@@ -12,7 +13,7 @@ import { logActivityForReq } from './activityController';
 //      Devuelve el .docx relleno y recuerda lo escrito a mano.
 // Las plantillas .doc antiguas se convierten antes a .docx (LibreOffice).
 
-const ORDEN_GRUPOS = ['Variables del despacho', 'Expediente', 'Cliente', 'Contrario', 'Juzgado', 'Procurador', 'Procurador contrario', 'Abogado', 'Abogado contrario', 'Despacho', 'Otros'];
+const ORDEN_GRUPOS = ['Opciones del escrito', 'Variables del despacho', 'Expediente', 'Cliente', 'Contrario', 'Juzgado', 'Procurador', 'Procurador contrario', 'Abogado', 'Abogado contrario', 'Despacho', 'Otros'];
 
 function clienteDeLaPeticion(req: any): string | null {
   const id = String(req.query.clienteId || req.body?.clienteId || '').trim();
@@ -40,8 +41,24 @@ export const camposPlantilla = async (req: any, res: Response) => {
     const config = await configParaPlantilla(req.organizacionId, req.query.path as string);
     const ajustes = await ajustesDePlantilla(req.organizacionId, req.query.path as string);
     const { logo, aviso: avisoLogo } = nombres.some(esCampoLogo) ? await logoDespachoConAviso(req.organizacionId) : { logo: null, aviso: null };
+    // Plantillas con {{llaves}}: qué datos deciden qué trozos salen (con sus
+    // opciones), qué listas se repiten y cuándo hace falta cada dato.
+    const llaves = tieneLlaves(docx) ? estructuraLlaves(docx) : null;
+    const orden = new Map(nombres.map((n, i) => [claveCanonica(n), i]));
     const campos = nombres.map((nombre) => {
       const clave = claveCanonica(nombre);
+      const cond = llaves?.condiciones.get(clave);
+      const lista = llaves?.listas.get(clave);
+      const formatoLlaves = cond
+        ? (cond.opciones.every((o) => ['SI', 'NO'].includes(claveCanonica(o)))
+          ? { tipo: 'si_no' }
+          : { tipo: 'opciones', opciones: cond.opciones })
+        : lista ? { tipo: 'lista', columnas: lista.columnas } : null;
+      const extraLlaves = llaves ? {
+        visibleSi: llaves.visibleSi.get(clave) || null,
+        decide: !!cond,
+        ...(cond ? { grupo: 'Opciones del escrito' } : {}),
+      } : {};
       // El logo es una imagen: sale de Mi Despacho, no se escribe.
       if (esCampoLogo(nombre)) {
         return {
@@ -63,11 +80,14 @@ export const camposPlantilla = async (req: any, res: Response) => {
         conoceVantia: r.deVantia !== undefined,
         deDespacho: esDeDespacho(nombre) && !cfg?.propia,
         // Variables propias: cómo se escriben (fecha, opciones...).
-        formato: cfg?.propia && cfg.modo === 'expediente' ? (cfg.formato || null) : null,
+        formato: cfg?.propia && cfg.modo === 'expediente' ? (cfg.formato || null) : formatoLlaves,
         // Ajuste solo de esta plantilla (null = como en general).
         enPlantilla: ajustes.has(clave) ? { estado: ajustes.get(clave)!.estado, valor: ajustes.get(clave)!.valor ?? '' } : null,
+        ...extraLlaves,
       };
-    }).sort((a, b) => ORDEN_GRUPOS.indexOf(a.grupo) - ORDEN_GRUPOS.indexOf(b.grupo) || a.etiqueta.localeCompare(b.etiqueta, 'es'));
+    }).sort((a, b) => ORDEN_GRUPOS.indexOf(a.grupo) - ORDEN_GRUPOS.indexOf(b.grupo)
+      // Con llaves, en el orden en que salen en el escrito (se leen como un formulario).
+      || (llaves ? (orden.get(a.clave)! - orden.get(b.clave)!) : a.etiqueta.localeCompare(b.etiqueta, 'es')));
     res.json({ success: true, data: {
       campos, convertida: !ruta.toLowerCase().endsWith('.docx'),
       plantilla: refPlantilla(req.query.path as string),

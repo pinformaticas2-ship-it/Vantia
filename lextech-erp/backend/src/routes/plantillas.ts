@@ -24,6 +24,7 @@ import { analizarFormula, ErrorFormula, MAX_FORMULA } from '../services/plantill
 import { claveCanonica, esNombreMarcador, leerComoDocx, parrafosDePlantilla, camposDePlantilla, reemplazarTextoPlantilla } from '../services/plantillasWord';
 import { rutaPlantillaOrg, nombrePlantillaOrg } from '../controllers/filesController';
 import path from 'path';
+import { guardarPropia, borrarPropia, listarPropias, esRefPropia, actualizarPropia, carpetaSegura } from '../services/plantillasPropias';
 
 // Ajustes → Mi Despacho → Plantillas (ver services/plantillasNube).
 const router = Router();
@@ -127,6 +128,55 @@ router.post('/subir', requireAuth, soloGestor, subida.array('files', 50), async 
   olvidarListado(req.organizacionId);
   if (subidas.length) logActivityForReq(req, `Plantillas subidas: ${subidas.join(', ').slice(0, 300)}`, 'ORGANIZACION', req.organizacionId).catch(() => {});
   res.json({ success: true, data: { subidas, rechazadas } });
+});
+
+// ── Añadir plantillas (03/12/2026): desde Documentos («Usar plantilla») o
+// desde Ajustes, cualquiera con acceso a expedientes. Con carpeta en la nube
+// van a esa carpeta; si no, se guardan en Vantia solo para este despacho.
+router.post('/anadir', requireAuth, requireModulePermission('expedientes'), subida.array('files', 50), async (req: any, res: Response) => {
+  const files = (req.files || []) as Express.Multer.File[];
+  if (!files.length) return res.status(400).json({ success: false, error: 'Elige al menos un documento de Word.' });
+  const carpeta = carpetaSegura(req.body?.carpeta || '');
+  const cfg = await configPlantillas(req.organizacionId);
+  const nube = usaNube(cfg) && (await puedeEscribir(req.organizacionId, cfg).catch(() => false));
+  const subidas: { ref: string | null; nombre: string; carpeta: string }[] = [];
+  const rechazadas: { nombre: string; error: string }[] = [];
+  const cacheDrive = new Map<string, string>();
+  for (const f of files) {
+    const nombre = Buffer.from(f.originalname, 'latin1').toString('utf8').split(/[\\/]/).pop() || '';
+    try {
+      if (!/\.docx?$/i.test(nombre) || nombre.startsWith('~$')) throw new Error('Solo se pueden añadir documentos de Word (.docx o .doc).');
+      if (nube) {
+        await subirPlantilla(req.organizacionId, nombre, f.buffer, rutaCarpetaSegura(carpeta), cacheDrive);
+        subidas.push({ ref: null, nombre, carpeta });
+      } else {
+        const p = await guardarPropia(req.organizacionId, nombre, f.buffer, carpeta, req.auth?.userId || '');
+        subidas.push({ ref: p.ref, nombre: p.nombre, carpeta: p.carpeta });
+      }
+    } catch (e: any) { rechazadas.push({ nombre, error: e?.message || 'No se pudo añadir.' }); }
+  }
+  if (nube) olvidarListado(req.organizacionId);
+  if (subidas.length) logActivityForReq(req, `Plantillas añadidas: ${subidas.map((s) => s.nombre).join(', ').slice(0, 300)}`, 'ORGANIZACION', req.organizacionId).catch(() => {});
+  res.status(subidas.length ? 200 : 400).json({ success: subidas.length > 0, data: { subidas, rechazadas, destino: nube ? cfg.proveedor : 'vantia' },
+    error: subidas.length ? undefined : rechazadas[0]?.error });
+});
+
+router.get('/propias', requireAuth, async (req: any, res: Response) => {
+  res.json({ success: true, data: await listarPropias(req.organizacionId) });
+});
+
+// Quitar una plantilla añadida: quien gestiona el despacho o quien la subió.
+router.delete('/propias/:id', requireAuth, requireModulePermission('expedientes'), async (req: any, res: Response) => {
+  const ref = `propia:${String(req.params.id).replace(/\D/g, '')}`;
+  if (!esGestor(req)) {
+    const { rows } = await pool.query(`SELECT subida_por FROM plantillas_despacho WHERE id = $1 AND organizacion_id = $2`, [ref.slice(7) || '0', req.organizacionId]);
+    if (!rows[0]) return res.status(404).json({ success: false, error: 'Plantilla no encontrada.' });
+    if (rows[0].subida_por !== req.auth?.userId) return res.status(403).json({ success: false, error: 'Solo quien la añadió o un administrador puede quitarla.' });
+  }
+  const ok = await borrarPropia(req.organizacionId, ref);
+  if (!ok) return res.status(404).json({ success: false, error: 'Plantilla no encontrada.' });
+  logActivityForReq(req, `Plantilla del despacho quitada (${ref})`, 'ORGANIZACION', req.organizacionId).catch(() => {});
+  res.json({ success: true });
 });
 
 // Copiar las plantillas integradas a la carpeta del despacho (en segundo plano).
@@ -532,7 +582,8 @@ async function datosEditor(req: any, ref: string) {
   const config = await configVariables(req.organizacionId);
   const ajustes = await ajustesDePlantilla(req.organizacionId, ref);
   const nube = ref.startsWith('nube:');
-  const escribir = nube && (await puedeEscribir(req.organizacionId));
+  const propia = esRefPropia(ref);
+  const escribir = propia || (nube && (await puedeEscribir(req.organizacionId)));
   return {
     ref,
     nombre: await nombrePlantillaOrg(req.organizacionId, ref),
@@ -582,11 +633,12 @@ function enCola<T>(clave: string, fn: () => Promise<T>): Promise<T> {
 router.post('/editor/texto', requireAuth, soloGestor, async (req: any, res: Response) => {
   const b = req.body || {};
   const ref = String(b.path || '');
-  if (!ref.startsWith('nube:')) {
+  const propia = esRefPropia(ref);
+  if (!ref.startsWith('nube:') && !propia) {
     return res.status(400).json({ success: false, error: 'Las plantillas integradas de Vantia son comunes a todos los despachos. Copiadlas a vuestra carpeta para poder editarlas.' });
   }
   try {
-    if (!(await puedeEscribir(req.organizacionId))) return res.status(403).json({ success: false, error: 'Vantia no tiene permiso para escribir en esa carpeta de Google Drive.', code: 'SIN_ESCRITURA' });
+    if (!propia && !(await puedeEscribir(req.organizacionId))) return res.status(403).json({ success: false, error: 'Vantia no tiene permiso para escribir en esa carpeta de Google Drive.', code: 'SIN_ESCRITURA' });
     const esperado = String(b.esperado || '');
     let nuevo: string;
     if (b.accion === 'marcar') {
@@ -609,7 +661,7 @@ router.post('/editor/texto', requireAuth, soloGestor, async (req: any, res: Resp
         esperado, nuevo, todas: !!b.todas,
       });
       if (!r.cambios) throw Object.assign(new Error('No se ha cambiado nada.'), { status: 400 });
-      return guardarPlantillaEditada(req.organizacionId, ref, r.docx);
+      return propia ? actualizarPropia(req.organizacionId, ref, r.docx) : guardarPlantillaEditada(req.organizacionId, ref, r.docx);
     });
     const nombrePl = await nombrePlantillaOrg(req.organizacionId, nuevoRef);
     logActivityForReq(req, b.accion === 'marcar'

@@ -1,4 +1,5 @@
 ﻿import React, { useContext, useEffect, useState, useRef, useCallback, useMemo } from "react";
+import { BotonAnadirPlantilla } from '../components/AnadirPlantilla';
 import OportunidadesCliente from "../components/OportunidadesCliente";
 import { IDIOMAS, nombreIdioma } from "../lib/idiomas";
 import { createPortal } from "react-dom";
@@ -3146,6 +3147,10 @@ function _TabAdjuntosOld({ clientId, client }: { clientId: string; client: any }
                     </div>
                   </div>
 
+                  {/* Añadir una plantilla que no está (03/12/2026) */}
+                  <div className="px-3 pb-2.5 border-b border-slate-100 shrink-0">
+                    <BotonAnadirPlantilla compacto onAnadidas={() => void openTemplatesModal(true)} />
+                  </div>
                   {/* File tree */}
                   <div className="flex-1 overflow-y-auto p-2 space-y-1">
                     {docPlantLoading ? (

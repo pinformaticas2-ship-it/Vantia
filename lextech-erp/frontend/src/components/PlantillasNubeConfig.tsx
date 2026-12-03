@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { PlantillasAnadidas } from './AnadirPlantilla';
 import { useAuth } from '@clerk/clerk-react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Copy, ExternalLink, FileText, FolderOpen, Loader2, RefreshCw, AlertTriangle, KeyRound } from 'lucide-react';
@@ -225,12 +226,15 @@ export default function PlantillasNubeConfig() {
           )}
         </div>
       )}
+      <div className="mt-5">
+        <PlantillasAnadidas conNube={!!enNube} />
+      </div>
       {cfg.canManage && (enNube || cfg.hayIntegradas) && (
         <div className="mt-5 border-t border-slate-100 pt-4">
           <p className="text-xs font-bold uppercase tracking-wide text-slate-500">{t("Carpetas y plantillas")}</p>
           <p className="mt-0.5 text-xs text-slate-500">{enNube
             ? t("Sube archivos o carpetas enteras a vuestro {nube}. Con «Variables» marcas en el texto dónde va cada dato y eliges con qué se rellena.", { nube: nubeNombre })
-            : t("Con «Variables» eliges con qué se rellena cada dato de una plantilla. Para subir las vuestras o cambiar dónde van las variables, conecta una carpeta de vuestra nube.")}</p>
+            : t("Con «Variables» eliges con qué se rellena cada dato de una plantilla. Las vuestras se añaden arriba, en «Plantillas añadidas por el despacho».")}</p>
           <ExploradorPlantillas key={`${cfg.origen}-${version}`} puedeSubir={cfg.sePuedeSubir}
             onPedirPermiso={cfg.origen === 'drive' ? pedirEscritura : undefined} onCambio={() => void cargar()} />
         </div>

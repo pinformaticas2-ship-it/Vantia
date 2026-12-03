@@ -5,6 +5,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { execFile } from 'child_process';
 import { pathToFileURL } from 'url';
+import { tieneLlaves, estructuraLlaves, marcarLlaves, resolverLlaves } from './plantillasLlaves';
 
 // ── Plantillas Word con campos de MN Program (15/10/2026) ───────────────────
 // Las plantillas del despacho (DocPlant) vienen de MN Program y marcan los
@@ -20,7 +21,7 @@ import { pathToFileURL } from 'url';
 
 /** Un marcador es un nombre de campo de MN: sin espacios y con "_" (Grupo_Campo).
  *  «deudor cautivo», «BOE» y otras citas del propio texto legal se dejan. */
-const RE_MARCADOR = /«([^«»\s_]{1,60}_[^«»\s]{1,80})»/g;
+export const RE_MARCADOR = /«([^«»\s_]{1,60}_[^«»\s]{1,80})»/g;
 
 /** Clave canónica: sin tildes, en mayúsculas y con "_" como único separador
  *  ("Ref._Expediente" y "Ref__Expediente" son el mismo campo). */
@@ -30,17 +31,17 @@ export function claveCanonica(nombre: string): string {
     .toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 }
 
-const PARTES = /^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/;
+export const PARTES = /^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/;
 
-const desescapar = (s: string) => s
+export const desescapar = (s: string) => s
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
-const escapar = (s: string) => s
+export const escapar = (s: string) => s
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-interface NodoTexto { ini: number; fin: number; abre: string; texto: string }
+export interface NodoTexto { ini: number; fin: number; abre: string; texto: string }
 
 /** Nodos <w:t> de un fragmento de XML, agrupados por párrafo. */
-function nodosPorParrafo(xml: string): NodoTexto[][] {
+export function nodosPorParrafo(xml: string): NodoTexto[][] {
   const grupos: NodoTexto[][] = [[]];
   const re = /<w:t(\s[^>]*)?>([^<]*)<\/w:t>|<\/w:p>/g;
   let m: RegExpExecArray | null;
@@ -181,20 +182,29 @@ function sustituirEnXml(xml: string, valores: Map<string, string>): string {
 
 /** Campos que usa una plantilla .docx (nombres tal cual aparecen, sin repetir). */
 export function camposDePlantilla(docx: Buffer): string[] {
-  const zip = new AdmZip(docx);
+  // Plantillas con {{llaves}}: los datos, más los que deciden qué trozos salen
+  // y las listas; las columnas de una lista no se preguntan sueltas.
+  const llaves = tieneLlaves(docx) ? estructuraLlaves(docx) : null;
+  const zip = new AdmZip(llaves ? marcarLlaves(docx) : docx);
   const out = new Set<string>();
+  if (llaves) {
+    for (const c of llaves.condiciones.values()) out.add(c.nombre);
+    for (const l of llaves.listas.values()) out.add(l.nombre);
+  }
   for (const e of zip.getEntries()) if (PARTES.test(e.entryName)) marcadoresDeXml(e.getData().toString('utf-8'), out);
+  if (llaves) for (const n of [...out]) if (llaves.deLista.has(claveCanonica(n))) out.delete(n);
   // Mismo campo escrito de dos formas (Ref._Expediente / Ref__Expediente): uno solo.
   const vistos = new Map<string, string>();
   for (const n of out) if (!vistos.has(claveCanonica(n))) vistos.set(claveCanonica(n), n);
   return [...vistos.values()];
 }
 
-/** Rellena la plantilla. `valores` va por clave canónica; lo que no esté se deja como «Campo». */
 /** Rellena la plantilla. `valores` va por clave canónica; lo que no esté se
  *  deja como «Campo». `imagenes` (p. ej. el logo) se insertan como dibujo. */
 export function rellenarPlantilla(docx: Buffer, valores: Record<string, string>, imagenes: Record<string, ImagenPlantilla> = {}): Buffer {
   const mapa = new Map(Object.entries(valores).map(([k, v]) => [claveCanonica(k), String(v ?? '')]));
+  // {{#si}} / {{#cada}}: primero se decide qué trozos salen y se repiten las listas.
+  if (tieneLlaves(docx)) docx = resolverLlaves(docx, mapa);
   const zip = new AdmZip(docx);
   // Imágenes válidas, con su tamaño ajustado (sin deformar)
   const imgs = new Map<string, { img: ImagenPlantilla; ext: string; cx: number; cy: number; media: string }>();
@@ -320,7 +330,7 @@ export const esNombreMarcador = (nombre: string) => new RegExp(`^${RE_MARCADOR.s
 
 /** Cambia los trozos [desde, hasta) del texto de un párrafo por otro texto,
  *  tocando solo los nodos <w:t> afectados (el formato del primero se queda). */
-function reemplazarEnParrafo(xml: string, grupo: NodoTexto[], rangos: { desde: number; hasta: number; nuevo: string }[]): string {
+export function reemplazarEnParrafo(xml: string, grupo: NodoTexto[], rangos: { desde: number; hasta: number; nuevo: string }[]): string {
   const textos = grupo.map((n) => n.texto);
   const desdeN: number[] = []; let acc = 0;
   for (const t of textos) { desdeN.push(acc); acc += t.length; }

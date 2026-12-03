@@ -25,3 +25,4 @@ import './instagramPerfil';
 import './instagramBot';
 import './baseDatos';
 import './efectivo';
+import './plantillasAnadir';

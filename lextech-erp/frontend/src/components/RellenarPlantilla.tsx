@@ -31,6 +31,23 @@ interface Campo {
   avisoImagen?: string | null;
   /** Ajuste solo de esta plantilla (null = como en general). */
   enPlantilla?: { estado: EstadoAjuste; valor: string } | null;
+  /** Plantillas con {{llaves}}: el dato solo hace falta si se cumple alguna de
+   *  estas cadenas de condiciones (null = siempre). */
+  visibleSi?: { clave: string; opciones: string[] }[][] | null;
+  /** Decide qué trozos del escrito salen (tipo de solicitud, Sí/No…). */
+  decide?: boolean;
+}
+
+/** Igual que claveCanonica del servidor: sin tildes, mayúsculas, "_". */
+const canon = (s: string) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+
+/** ¿Sale este dato en el escrito con lo elegido ahora? */
+function seUsa(c: Campo, valores: Record<string, string>): boolean {
+  if (!c.visibleSi || !c.visibleSi.length) return true;
+  return c.visibleSi.some((cadena) => cadena.every((k) => {
+    const v = canon(valores[k.clave] || '');
+    return k.opciones.length ? k.opciones.includes(v) : (!!v && v !== 'NO');
+  }));
 }
 
 // "Ajustar esta plantilla" (25/11/2026): lo que se elige vale solo para esta
@@ -131,11 +148,17 @@ export default function RellenarPlantilla({ path, nombre, expedienteId, clienteI
     finally { setGuardandoAjuste(null); }
   };
 
-  const rellenos = useMemo(() => (campos || []).filter((c) => (valores[c.clave] || '').trim()).length, [campos, valores]);
+  // Solo cuentan los datos que salen en el escrito con las opciones elegidas.
+  const usados = useMemo(() => (campos || []).filter((c) => seUsa(c, valores)), [campos, valores]);
+  const ocultos = (campos?.length || 0) - usados.length;
+  const decisionesPendientes = usados.filter((c) => c.decide && !(valores[c.clave] || '').trim());
+  const rellenos = useMemo(() => usados.filter((c) => (valores[c.clave] || '').trim()).length, [usados, valores]);
   const grupos = useMemo(() => {
     const out: { grupo: string; campos: Campo[] }[] = [];
     for (const c of campos || []) {
-      if (soloFaltan && (faltaban ? !faltaban.has(c.clave) : (valores[c.clave] || '').trim())) continue;
+      if (!seUsa(c, valores)) continue;
+      if (soloFaltan && c.decide && !(valores[c.clave] || '').trim()) { /* lo que decide, siempre a la vista */ }
+      else if (soloFaltan && (faltaban ? !faltaban.has(c.clave) : (valores[c.clave] || '').trim())) continue;
       const g = out.find((x) => x.grupo === c.grupo) || (out.push({ grupo: c.grupo, campos: [] }), out[out.length - 1]);
       g.campos.push(c);
     }
@@ -186,7 +209,7 @@ export default function RellenarPlantilla({ path, nombre, expedienteId, clienteI
     </div>
   );
 
-  const faltan = campos.length - rellenos;
+  const faltan = usados.length - rellenos;
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="flex items-start gap-3 pb-3">
@@ -198,8 +221,9 @@ export default function RellenarPlantilla({ path, nombre, expedienteId, clienteI
           <p className="text-xs text-slate-500 mt-0.5">
             {campos.length === 0
               ? t("Esta plantilla no tiene campos para rellenar.")
-              : <>{campos.length}{" "}{t("campos ·")}{" "}<span className="text-emerald-700 font-semibold">{rellenos}{" "}{t("rellenos")}</span>{faltan > 0 && <> · <span className="text-amber-700 font-semibold">{faltan}{" "}{t("por completar")}</span></>}</>}
+              : <>{usados.length}{" "}{t("campos ·")}{" "}<span className="text-emerald-700 font-semibold">{rellenos}{" "}{t("rellenos")}</span>{faltan > 0 && <> · <span className="text-amber-700 font-semibold">{faltan}{" "}{t("por completar")}</span></>}</>}
             {convertida && t(" · plantilla .doc: se entregará como .docx")}
+            {ocultos > 0 && <span className="text-slate-400">{" · "}{t("{n} no salen con las opciones elegidas").replace('{n}', String(ocultos))}</span>}
           </p>
         </div>
         {puedeAjustar && campos.length > 0 && (
@@ -215,6 +239,11 @@ export default function RellenarPlantilla({ path, nombre, expedienteId, clienteI
         )}
       </div>
 
+      {decisionesPendientes.length > 0 && !ajustando && (
+        <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          {t("Elige primero las «Opciones del escrito»: según lo que elijas salen unas partes u otras y se piden unos datos u otros. Lo que no elijas cuenta como «No».")}
+        </p>
+      )}
       {ajustando && (
         <p className="mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
           {t("Lo que elijas aquí vale solo para esta plantilla, en todos los expedientes. Lo general está en Ajustes → Mi Despacho → Variables de documentos.")}

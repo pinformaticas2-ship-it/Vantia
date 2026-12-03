@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import { listarPropias, rutaPropia, nombrePropia, esRefPropia, CARPETA_PROPIAS } from '../services/plantillasPropias';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
@@ -2984,6 +2985,13 @@ export async function migrateLocalFoldersStructure(): Promise<void> {
 }
 
 // GET /api/files/templates
+/** Las plantillas que ha añadido el despacho, primero y en su propia carpeta. */
+async function carpetaPropias(organizacionId: string): Promise<(TemplateFolder & { propias: true })[]> {
+  const lista = await listarPropias(organizacionId).catch(() => []);
+  if (!lista.length) return [];
+  return [{ name: CARPETA_PROPIAS, propias: true, files: lista.map((p) => ({ name: p.nombre, path: p.ref, ext: p.ext, sub: p.carpeta ? p.carpeta.split('/').join(' / ') : undefined })) }];
+}
+
 export const listTemplates = async (req: any, res: Response) => {
   try {
     // Con carpeta propia en la nube, solo las suyas (ver services/plantillasNube).
@@ -2997,10 +3005,12 @@ export const listTemplates = async (req: any, res: Response) => {
         porCarpeta.get(key)!.push({ name: p.nombre, path: p.ref, ext: p.ext, sub: p.carpeta.split('/').slice(1).join(' / ') || undefined });
       }
       const folders = [...porCarpeta].map(([name, files]) => ({ name, files: files.sort((a, b) => (a.sub || '').localeCompare(b.sub || '', 'es') || a.name.localeCompare(b.name, 'es')) }));
-      return res.json({ success: true, data: folders.sort((a, b) => a.name.localeCompare(b.name, 'es')), origen: cfg.proveedor });
+      return res.json({ success: true, data: [...(await carpetaPropias(req.organizacionId)), ...folders.sort((a, b) => a.name.localeCompare(b.name, 'es'))], origen: cfg.proveedor });
     }
     const { root, candidates } = getDocPlantRoot();
+    const propias = await carpetaPropias(req.organizacionId);
     if (!fs.existsSync(root)) {
+      if (propias.length) return res.json({ success: true, data: propias });
       return res.json({ success: true, data: [], warning: `DocPlant no encontrado en: ${root}. Candidatos: ${candidates.join(' | ')}` });
     }
     const allFiles = scanDocPlant(root, '');
@@ -3014,7 +3024,7 @@ export const listTemplates = async (req: any, res: Response) => {
     for (const [name, files] of map) {
       folders.push({ name, files: files.sort((a, b) => (a.sub || '').localeCompare(b.sub || '', 'es') || a.name.localeCompare(b.name, 'es')) });
     }
-    res.json({ success: true, data: folders.sort((a, b) => a.name.localeCompare(b.name, 'es')) });
+    res.json({ success: true, data: [...propias, ...folders.sort((a, b) => a.name.localeCompare(b.name, 'es'))] });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -3183,12 +3193,15 @@ sys.exit(1)
 export async function rutaPlantillaOrg(organizacionId: string, ref: string | undefined): Promise<string | null> {
   if (!ref) return null;
   if (ref.startsWith('nube:')) return rutaLocalPlantillaNube(organizacionId, ref).catch(() => null);
+  // Las añadidas por el despacho valen tenga o no carpeta en la nube.
+  if (esRefPropia(ref)) return rutaPropia(organizacionId, ref).catch(() => null);
   if (usaNube(await configPlantillas(organizacionId))) return null;
   return resolverPlantilla(ref);
 }
 
 /** Nombre del archivo de una plantilla, tal como lo ve el despacho. */
 export async function nombrePlantillaOrg(organizacionId: string, ref: string): Promise<string> {
+  if (esRefPropia(ref)) return (await nombrePropia(organizacionId, ref).catch(() => null)) || 'Plantilla.docx';
   if (!ref.startsWith('nube:')) return path.basename(ref);
   const p = (await listarPlantillasNube(organizacionId).catch(() => [])).find((x) => x.ref === ref);
   return p?.nombre || 'Plantilla.docx';
@@ -3217,7 +3230,9 @@ export const downloadTemplate = async (req: any, res: Response) => {
     ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
     : 'application/msword';
   res.setHeader('Content-Type', mime);
-  res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(path.basename(resolved))}"`);
+  // (las de la nube y las propias están en caché con otro nombre)
+  const nombreDescarga = await nombrePlantillaOrg(req.organizacionId, filePath).catch(() => path.basename(resolved));
+  res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(nombreDescarga)}"`);
   res.sendFile(resolved);
 };
 
@@ -3295,7 +3310,7 @@ export const downloadMergedTemplate = async (req: any, res: Response) => {
     const tokens = await buildMergeTokens(req.organizacionId, expedienteId);
     const merged = mergeDocxTemplate(resolved, tokens);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
-    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(path.basename(resolved))}"`);
+    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(await nombrePlantillaOrg(req.organizacionId, filePath).catch(() => path.basename(resolved)))}"`);
     res.send(merged);
   } catch (e: any) {
     res.status(500).json({ success: false, error: e.message || 'No se pudo generar el documento.' });

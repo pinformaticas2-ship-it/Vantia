@@ -1,3 +1,4 @@
+import { Plus, X } from 'lucide-react';
 import { t } from '../lib/i18n';
 
 // ── Tipo de campo de las variables propias "de cada expediente" (26/11/2026) ──
@@ -7,8 +8,10 @@ import { t } from '../lib/i18n';
 // (EditorFormato) y donde se rellena: Datos para documentos y la revisión
 // antes de generar (InputSegunFormato). Backend: normalizarFormato.
 
-export type TipoCampo = 'texto' | 'texto_largo' | 'fecha' | 'numero' | 'importe' | 'opciones' | 'si_no';
-export interface FormatoVariable { tipo: TipoCampo; opciones?: string[]; defecto?: string; ayuda?: string }
+export type TipoCampo = 'texto' | 'texto_largo' | 'fecha' | 'numero' | 'importe' | 'opciones' | 'si_no' | 'lista';
+/** 'lista' (03/12/2026): filas que se repiten en el escrito ({{#cada}} de las
+ *  plantillas con llaves). El valor es una línea por fila, columnas con " | ". */
+export interface FormatoVariable { tipo: TipoCampo; opciones?: string[]; defecto?: string; ayuda?: string; columnas?: string[] }
 
 export const TIPOS: [TipoCampo, string][] = [
   ['texto', 'Texto corto'],
@@ -84,6 +87,7 @@ export function InputSegunFormato({ formato, valor, onChange, disabled, placehol
       </select>
     );
   }
+  if (tipo === 'lista') return <EditorLista columnas={formato?.columnas || []} valor={valor} onChange={onChange} disabled={disabled} />;
   if (tipo === 'texto_largo') {
     return <textarea value={valor} disabled={disabled} placeholder={placeholder} rows={Math.min(6, Math.max(2, valor.split('\n').length))}
       onChange={(e) => onChange(e.target.value)} className={`${base} py-1.5`} />;
@@ -98,4 +102,61 @@ export function InputSegunFormato({ formato, valor, onChange, disabled, placehol
     );
   }
   return <input value={valor} disabled={disabled} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className={`${base} h-9`} />;
+}
+
+/** «Acto_Tipo_Apoyo» → «Tipo apoyo» (sin la primera palabra, que es la de la lista). */
+function nombreColumna(c: string, todas: string[]) {
+  const partes = c.split('_').filter(Boolean);
+  const comun = todas.length > 1 && todas.every((x) => x.split('_')[0] === partes[0]);
+  const txt = (comun ? partes.slice(1) : partes).join(' ') || c;
+  return txt.charAt(0).toUpperCase() + txt.slice(1).toLowerCase();
+}
+
+const SALTO = new RegExp('\\r?\\n');
+const SEPARADORES = new RegExp('[|\\r\\n]+', 'g');
+const VACIO = new RegExp('[\\s|]', 'g');
+
+const celdasDe = (linea: string, n: number) => {
+  // " | " separa columnas; sin recortar, para poder escribir espacios al final.
+  const c = n > 1 ? (linea.includes(' | ') ? linea.split(' | ') : linea.split('|').map((x) => x.trim())) : [linea];
+  while (c.length < n) c.push('');
+  return c.slice(0, n);
+};
+
+/** Filas de una lista: cada fila, una línea; cada columna separada por " | ". */
+function EditorLista({ columnas, valor, onChange, disabled }: { columnas: string[]; valor: string; onChange: (v: string) => void; disabled?: boolean }) {
+  const n = Math.max(1, columnas.length);
+  const filas = valor.split(SALTO).filter((l) => l.trim()).map((l) => celdasDe(l, n));
+  const guardar = (fs: string[][]) => onChange(fs
+    .map((f) => f.map((c) => c.replace(SEPARADORES, ' ')).join(n > 1 ? ' | ' : ''))
+    .filter((l) => l.replace(VACIO, '')).join(String.fromCharCode(10)));
+  // Una fila en blanco al final para seguir escribiendo.
+  const vista = [...filas, Array(n).fill('')];
+  const celda = 'w-full min-w-0 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-sm text-slate-800 outline-none focus:bg-white focus:border-red-300 disabled:opacity-60';
+  return (
+    <div className="space-y-1.5">
+      {n > 1 && (
+        <div className="hidden sm:grid gap-1.5 pr-7" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+          {columnas.map((c) => <span key={c} className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{t(nombreColumna(c, columnas))}</span>)}
+        </div>
+      )}
+      {vista.map((f, i) => (
+        <div key={i} className="flex items-start gap-1.5">
+          <span className="w-5 shrink-0 pt-1.5 text-right text-[11px] text-slate-400">{i + 1}.</span>
+          <div className="grid flex-1 gap-1.5 grid-cols-1 sm:grid-cols-none" style={n > 1 ? { gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` } : undefined}>
+            {f.map((c, k) => (
+              <textarea key={k} value={c} rows={1} disabled={disabled}
+                placeholder={i === filas.length ? (k === 0 ? t('Añadir fila…') : '') : t(nombreColumna(columnas[k] || '', columnas))}
+                onChange={(e) => { const fs = vista.map((x) => [...x]); fs[i][k] = e.target.value; guardar(fs); }}
+                className={`${celda} resize-y`} />
+            ))}
+          </div>
+          {i < filas.length ? (
+            <button type="button" disabled={disabled} title={t('Quitar fila')} onClick={() => guardar(filas.filter((_, j) => j !== i))}
+              className="mt-1 h-6 w-6 shrink-0 rounded text-slate-400 hover:bg-red-50 hover:text-red-600 flex items-center justify-center"><X size={13} /></button>
+          ) : <span className="mt-1 h-6 w-6 shrink-0 flex items-center justify-center text-slate-300"><Plus size={13} /></span>}
+        </div>
+      ))}
+    </div>
+  );
 }
