@@ -123,7 +123,10 @@ export const generarPlantilla = async (req: any, res: Response) => {
       if (esCampoLogo(nombre)) { if (logo) imagenes[clave] = logo; continue; }
       const enviado = enviadosPorClave.get(clave);
       const { valor, deVantia } = resolverValor(nombre, ctx, guardados, config, enviado);
-      if (valor !== undefined) valores[clave] = valor;
+      // Lo que sale vacío (Vantia no lo tiene, sin elegir...) no se rellena: la
+      // variable se queda tal cual en el documento, sin dejar un hueco. Solo se
+      // deja en blanco si se ha enviado vacío a propósito (sin «Dejar marcados»).
+      if (valor !== undefined && (valor.trim() !== '' || enviado !== undefined)) valores[clave] = valor;
       // Se recuerda lo que difiere de lo que Vantia ya sabe (o lo que Vantia no sabe).
       // Las de valor fijo no: ese valor se cambia en Variables de documentos.
       const cfg = config.get(clave);

@@ -241,7 +241,7 @@ export default function RellenarPlantilla({ path, nombre, expedienteId, clienteI
 
       {decisionesPendientes.length > 0 && !ajustando && (
         <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-          {t("Elige primero las «Opciones del escrito»: según lo que elijas salen unas partes u otras y se piden unos datos u otros. Lo que no elijas cuenta como «No».")}
+          {t("Elige primero las «Opciones del escrito»: según lo que elijas salen unas partes u otras y se piden unos datos u otros. Lo que no elijas se queda en el documento tal cual, con sus {{marcas}}, para decidirlo en Word.")}
         </p>
       )}
       {ajustando && (

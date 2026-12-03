@@ -5,7 +5,7 @@ import path from 'path';
 import crypto from 'crypto';
 import { execFile } from 'child_process';
 import { pathToFileURL } from 'url';
-import { tieneLlaves, estructuraLlaves, marcarLlaves, resolverLlaves } from './plantillasLlaves';
+import { tieneLlaves, estructuraLlaves, marcarLlaves, resolverLlaves, nombresDeLlaves, devolverLlaves } from './plantillasLlaves';
 
 // ── Plantillas Word con campos de MN Program (15/10/2026) ───────────────────
 // Las plantillas del despacho (DocPlant) vienen de MN Program y marcan los
@@ -61,12 +61,54 @@ function marcadoresDeXml(xml: string, out: Set<string>) {
   for (const m of xml.matchAll(/MERGEFIELD\s+(?:&quot;)?([^\s\\<&"]+)/g)) out.add(m[1]);
 }
 
-/** Valor en XML de un run: los saltos de línea pasan a <w:br/>. */
+/** Valor en XML de un run. Cada salto de línea deja una marca (SALTO) que
+ *  luego pasa a ser un párrafo nuevo con el mismo formato (ver partirParrafos). */
 function textoRun(valor: string) {
   // Imagen: "\u0001rId\u0001" → se cierra el texto, va el dibujo y se reabre.
   const img = valor.match(/^\u0001([^\u0001]+)\u0001$/);
   if (img) return `</w:t></w:r><w:r>${DIBUJOS.get(img[1]) || ''}</w:r><w:r><w:t xml:space="preserve">`;
-  return valor.split(/\r?\n/).map(escapar).join('</w:t><w:br/><w:t xml:space="preserve">');
+  return valor.split(/\r?\n/).map(escapar).join(`</w:t>${SALTO}<w:t xml:space="preserve">`);
+}
+
+const SALTO = '\u0002';
+// Lo que puede envolver un run dentro de un párrafo: si alguno queda abierto
+// antes del salto, partir el párrafo lo rompería (entonces va un <w:br/>).
+const CONTENEDORES = /<(\/?)w:(hyperlink|smartTag|sdt|sdtContent|fldSimple|ins|del|moveFrom|moveTo|customXml)\b[^>]*?(\/?)>/g;
+
+/**
+ * Un valor de varias líneas va en varios párrafos, con el formato del párrafo y
+ * del texto donde estaba la variable (con <w:br/> Word estira las líneas de un
+ * párrafo justificado). En listas numeradas, con salto de sección o dentro de
+ * un enlace o un campo se deja el salto de línea.
+ */
+function partirParrafos(xml: string): string {
+  let i: number;
+  while ((i = xml.indexOf(SALTO)) >= 0) {
+    const pIni = Math.max(xml.lastIndexOf('<w:p>', i), xml.lastIndexOf('<w:p ', i));
+    const rIni = Math.max(xml.lastIndexOf('<w:r>', i), xml.lastIndexOf('<w:r ', i));
+    let seguro = pIni >= 0 && rIni > pIni;
+    let abreP = '', pPr = '', abreR = '', rPr = '';
+    if (seguro) {
+      const finAbreP = xml.indexOf('>', pIni) + 1;
+      abreP = xml.slice(pIni, finAbreP).replace(/\s+w14:(paraId|textId)="[^"]*"/g, '');
+      const tras = xml.slice(finAbreP, rIni);
+      if (tras.startsWith('<w:pPr/>')) pPr = '<w:pPr/>';
+      else if (/^<w:pPr[\s>]/.test(tras)) pPr = tras.slice(0, tras.indexOf('</w:pPr>') + 8);
+      if (/<w:sectPr|<w:numPr/.test(pPr)) seguro = false;
+      // Nada abierto entre el principio del párrafo y el run (enlaces, campos...).
+      let abiertos = 0;
+      for (const m of tras.slice(pPr.length).matchAll(CONTENEDORES)) if (!m[3]) abiertos += m[1] ? -1 : 1;
+      const antes = xml.slice(pIni, i);
+      const n = (re: RegExp) => (antes.match(re) || []).length;
+      if (abiertos !== 0 || n(/w:fldCharType="begin"/g) !== n(/w:fldCharType="end"/g)) seguro = false;
+      const finAbreR = xml.indexOf('>', rIni) + 1;
+      abreR = xml.slice(rIni, finAbreR);
+      rPr = xml.slice(finAbreR, i).match(/^<w:rPr>[\s\S]*?<\/w:rPr>/)?.[0] || '';
+    }
+    const nuevo = seguro ? `</w:r></w:p>${abreP}${pPr}${abreR}${rPr}` : '<w:br/>';
+    xml = xml.slice(0, i) + nuevo + xml.slice(i + 1);
+  }
+  return xml;
 }
 
 // ── Imágenes (logo del despacho) ─────────────────────────────────────────────
@@ -177,7 +219,7 @@ function sustituirEnXml(xml: string, valores: Map<string, string>): string {
     });
   }
   for (const c of cambios.sort((a, b) => b.ini - a.ini)) xml = xml.slice(0, c.ini) + c.nuevo + xml.slice(c.fin);
-  return xml;
+  return xml.includes(SALTO) ? partirParrafos(xml) : xml;
 }
 
 /** Campos que usa una plantilla .docx (nombres tal cual aparecen, sin repetir). */
@@ -200,11 +242,15 @@ export function camposDePlantilla(docx: Buffer): string[] {
 }
 
 /** Rellena la plantilla. `valores` va por clave canónica; lo que no esté se
- *  deja como «Campo». `imagenes` (p. ej. el logo) se insertan como dibujo. */
+ *  deja tal cual estaba («Campo» o {{Campo}}). `imagenes` (p. ej. el logo) se
+ *  insertan como dibujo. Solo cambia el texto de las variables: el valor lleva
+ *  el formato (letra, negrita, párrafo) que tenía la variable en la plantilla. */
 export function rellenarPlantilla(docx: Buffer, valores: Record<string, string>, imagenes: Record<string, ImagenPlantilla> = {}): Buffer {
   const mapa = new Map(Object.entries(valores).map(([k, v]) => [claveCanonica(k), String(v ?? '')]));
   // {{#si}} / {{#cada}}: primero se decide qué trozos salen y se repiten las listas.
-  if (tieneLlaves(docx)) docx = resolverLlaves(docx, mapa);
+  const conLlaves = tieneLlaves(docx);
+  const llaves = conLlaves ? nombresDeLlaves(docx) : new Set<string>();
+  if (conLlaves) docx = resolverLlaves(docx, mapa);
   const zip = new AdmZip(docx);
   // Imágenes válidas, con su tamaño ajustado (sin deformar)
   const imgs = new Map<string, { img: ImagenPlantilla; ext: string; cx: number; cy: number; media: string }>();
@@ -228,7 +274,8 @@ export function rellenarPlantilla(docx: Buffer, valores: Record<string, string>,
       mapaParte.set(clave, `\u0001${rId}\u0001`);
       rels.push({ rId, media: d.media });
     }
-    const nuevo = sustituirEnXml(xml, mapaParte);
+    // Lo que no se ha rellenado vuelve a salir como estaba ({{Campo}}).
+    const nuevo = devolverLlaves(sustituirEnXml(xml, mapaParte), llaves);
     DIBUJOS.clear();
     if (nuevo === xml) continue;
     zip.updateFile(e.entryName, Buffer.from(nuevo, 'utf-8'));

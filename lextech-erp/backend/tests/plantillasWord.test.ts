@@ -43,7 +43,11 @@ test('citas del texto legal, campos sin valor y saltos de línea', () => {
   assert.deepEqual(camposDePlantilla(plantilla), ['WIZINK_TAE_DEL_CONTRATO', 'Empresa_Dirección']);
   // Sin valor para WIZINK: se queda el marcador visible (mejor que un hueco).
   const out = rellenarPlantilla(plantilla, { Empresa_Dirección: 'C/ Mayor 1\n07001 Palma' });
-  assert.equal(texto(out), 'El llamado «deudor cautivo» y el «BOE»; dato: «WIZINK_TAE_DEL_CONTRATO»; firma: C/ Mayor 1\n07001 Palma');
+  assert.equal(texto(out), 'El llamado «deudor cautivo» y el «BOE»; dato: «WIZINK_TAE_DEL_CONTRATO»; firma: C/ Mayor 107001 Palma');
+  // Cada línea, su propio párrafo (con <w:br/> Word estira las líneas justificadas).
+  const xml = new AdmZip(out).readAsText('word/document.xml');
+  assert.equal((xml.match(/<w:p>/g) || []).length, 2);
+  assert.ok(xml.includes('C/ Mayor 1</w:t></w:r></w:p><w:p><w:r><w:t xml:space="preserve">07001 Palma'));
 });
 
 test('el mismo campo escrito de dos formas cuenta una vez y se rellena en ambas', () => {

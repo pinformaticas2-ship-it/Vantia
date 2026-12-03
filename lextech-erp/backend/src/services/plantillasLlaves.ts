@@ -47,7 +47,8 @@ function prepararXml(xml: string): string {
     for (const m of texto.matchAll(/\{\{([^{}]*)\}\}/g)) {
       const dentro = m[1].trim();
       let nuevo: string;
-      if (/^(#si|#cada|\/si|\/cada)\b/.test(dentro)) nuevo = `{{${dentro.replace(/[“”]/g, '"')}}}`;
+      // (con sus comillas “” tal cual: si no se decide, se ve como se escribió)
+      if (/^(#si|#cada|\/si|\/cada)\b/.test(dentro)) nuevo = `{{${dentro}}}`;
       else if (RE_DATO.test(dentro)) nuevo = `«${dentro}»`;
       else nuevo = `«${dentro}»`; // cita del texto legal
       rangos.push({ desde: m.index!, hasta: m.index! + m[0].length, nuevo });
@@ -57,12 +58,14 @@ function prepararXml(xml: string): string {
   return xml;
 }
 
+const comillasRectas = (s: string) => s.replace(/[“”„″]/g, '"').replace(/[‘’]/g, "'");
+
 interface Control { tipo: 'si' | 'cada' | 'fin'; ini: number; fin: number; variable: string; opciones: string[] }
 
 function controles(xml: string): Control[] {
   const out: Control[] = [];
   for (const m of xml.matchAll(RE_CONTROL)) {
-    const arg = desescapar(m[2]).trim();
+    const arg = comillasRectas(desescapar(m[2])).trim();
     if (m[1] === '/si' || m[1] === '/cada') { out.push({ tipo: 'fin', ini: m.index!, fin: m.index! + m[0].length, variable: '', opciones: [] }); continue; }
     if (m[1] === '#cada') { out.push({ tipo: 'cada', ini: m.index!, fin: m.index! + m[0].length, variable: arg, opciones: [] }); continue; }
     const c = arg.match(/^([^\s=]+)\s*(?:=\s*["']?([^"']*)["']?)?$/);
@@ -120,12 +123,21 @@ function modoDe(xml: string, a: Control, b: Control): Modo {
   return { modo: 'linea', ini: a.ini, fin: b.fin };
 }
 
-/** ¿Se cumple {{#si Variable="A|B"}}? Sin opciones: que tenga algo (y no sea "no"). */
-function cumple(c: Control, valores: Map<string, string>): boolean {
-  const v = claveCanonica(valores.get(claveCanonica(c.variable)) ?? '');
+/** ¿Se cumple {{#si Variable="A|B"}}? Sin opciones: que tenga algo (y no sea "no").
+ *  null: no se ha elegido nada (el trozo se deja tal cual, con sus marcas). */
+function cumple(c: Control, valores: Map<string, string>): boolean | null {
+  const bruto = valores.get(claveCanonica(c.variable));
+  if (bruto === undefined) return null;
+  const v = claveCanonica(bruto);
   if (!c.opciones.length) return !!v && v !== 'NO';
   return c.opciones.includes(v);
 }
+
+// Marcas de un {{#si}} sin decidir: se protegen para no volver a resolverlas
+// y al final vuelven a ser {{ }} (el documento las enseña tal cual).
+const PROT_A = '', PROT_B = '';
+const proteger = (s: string) => s.replace(/\{\{/g, PROT_A).replace(/\}\}/g, PROT_B);
+const desproteger = (s: string) => s.split(PROT_A).join('{{').split(PROT_B).join('}}');
 
 /** Líneas de una lista → celdas por columna (las autonuméricas, solas). */
 function filasDeLista(valor: string, columnas: string[]): Record<string, string>[] {
@@ -154,6 +166,11 @@ function resolverXml(xml: string, valores: Map<string, string>, columnasDe: Map<
     let nuevo: string;
     if (a.tipo === 'si') {
       const ok = cumple(a, valores);
+      if (ok === null) {
+        // Sin elegir: todo se queda como estaba en la plantilla.
+        xml = xml.slice(0, a.ini) + proteger(xml.slice(a.ini, a.fin)) + xml.slice(a.fin, b.ini) + proteger(xml.slice(b.ini, b.fin)) + xml.slice(b.fin);
+        continue;
+      }
       if (m.modo === 'linea') nuevo = ok ? xml.slice(a.fin, b.ini) : '';
       else if (m.modo === 'bloque') nuevo = ok ? xml.slice(finParrafo(xml, a.ini), iniParrafo(xml, b.ini)) : '';
       else nuevo = ok ? quitarMarcas(xml.slice(m.ini, m.fin), m.ini) : '';
@@ -172,14 +189,15 @@ function resolverXml(xml: string, valores: Map<string, string>, columnasDe: Map<
       } else {
         nuevo = filasDeLista(valor, columnas).map((f) => molde.replace(RE_MARCA, (todo, n) => {
           const k = claveCanonica(desescapar(n));
-          return k in f ? escapar(f[k]) : todo;
+          // Celda sin escribir: la variable se queda a la vista.
+          return f[k] ? escapar(f[k]) : todo;
         })).join(m.modo === 'linea' ? ', ' : '');
       }
     }
     xml = xml.slice(0, m.ini) + nuevo + xml.slice(m.fin);
   }
-  // Cierres sueltos que hayan quedado: fuera.
-  xml = xml.replace(RE_CONTROL, '');
+  // Cierres sueltos que hayan quedado: fuera. Los {{#si}} sin decidir, de vuelta.
+  xml = desproteger(xml.replace(RE_CONTROL, ''));
   // Una celda de tabla necesita al menos un párrafo.
   xml = xml.replace(/(<w:tc(?:\s[^>]*)?>)((?:(?!<\/w:tc>)[\s\S])*?)(<\/w:tc>)/g, (t, ab, cuerpo, ci) => (/<w:p[\s>/]/.test(cuerpo) ? t : `${ab}${cuerpo}<w:p/>${ci}`));
   return xml;
@@ -249,7 +267,7 @@ export function estructuraLlaves(docx: Buffer): EstructuraLlaves {
         if (c.tipo === 'si') {
           const actual = condiciones.get(clave) || { nombre: c.variable, opciones: [] };
           // Las opciones tal cual están escritas en la plantilla.
-          const escritas = (desescapar(m[2]).match(/=\s*["']?([^"']*)/)?.[1] || '').split('|').map((s) => s.trim()).filter(Boolean);
+          const escritas = (comillasRectas(desescapar(m[2])).match(/=\s*["']?([^"']*)/)?.[1] || '').split('|').map((s) => s.trim()).filter(Boolean);
           for (const o of escritas) if (!actual.opciones.some((x) => claveCanonica(x) === claveCanonica(o))) actual.opciones.push(o);
           condiciones.set(clave, actual);
         } else {
@@ -293,6 +311,27 @@ export function resolverLlaves(docx: Buffer, valores: Map<string, string>): Buff
     if (nuevo !== original) zip.updateFile(e.entryName, Buffer.from(nuevo, 'utf-8'));
   });
   return zip.toBuffer();
+}
+
+/** Los datos escritos con llaves ({{Clientes_Nombre}}), tal cual: lo que no se
+ *  rellene vuelve a salir así en el documento, no como «Clientes_Nombre». */
+export function nombresDeLlaves(docx: Buffer | AdmZip): Set<string> {
+  const zip = docx instanceof AdmZip ? docx : new AdmZip(docx);
+  const out = new Set<string>();
+  for (const e of zip.getEntries()) {
+    if (!PARTES.test(e.entryName)) continue;
+    for (const m of textoPlano(e.getData().toString('utf-8')).matchAll(/\{\{([^{}]*)\}\}/g)) {
+      const n = m[1].trim();
+      if (RE_DATO.test(n)) out.add(n);
+    }
+  }
+  return out;
+}
+
+/** «Dato» que se ha quedado sin rellenar → {{Dato}}, como estaba en la plantilla. */
+export function devolverLlaves(xml: string, nombres: Set<string>): string {
+  if (!nombres.size) return xml;
+  return xml.replace(/«([^«»<]{1,160})»/g, (todo, n) => (nombres.has(desescapar(n)) ? `{{${n}}}` : todo));
 }
 
 /** Valor de una lista a partir de filas (para el frontend y las pruebas). */

@@ -6,8 +6,8 @@ registrarEn({
   // Rellenar
   'Opciones del escrito': 'Document options',
   '{n} no salen con las opciones elegidas': '{n} not used with the chosen options',
-  'Elige primero las «Opciones del escrito»: según lo que elijas salen unas partes u otras y se piden unos datos u otros. Lo que no elijas cuenta como «No».':
-    'Choose the “Document options” first: depending on what you pick, different parts of the document appear and different details are asked for. Anything not chosen counts as “No”.',
+  'Elige primero las «Opciones del escrito»: según lo que elijas salen unas partes u otras y se piden unos datos u otros. Lo que no elijas se queda en el documento tal cual, con sus {{marcas}}, para decidirlo en Word.':
+    'Choose the “Document options” first: depending on what you pick, different parts of the document appear and different details are asked for. Anything not chosen stays in the document as it is, with its {{marks}}, so you can decide it in Word.',
   'Añadir fila…': 'Add row…', 'Quitar fila': 'Remove row',
   // Añadir plantillas
   'No se pudo añadir la plantilla.': 'The template could not be added.',

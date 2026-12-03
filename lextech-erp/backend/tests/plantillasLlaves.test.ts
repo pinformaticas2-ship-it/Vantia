@@ -72,15 +72,60 @@ test('llaves: se resuelven los bloques, las listas y los datos', async () => {
   const revision = texto(rellenarPlantilla(PLANTILLA, { Tipo: 'REVISION', Plural: 'No', General_Expedientes_NIG: '123', Procurador: 'NO', Actos_Apoyo: '', Documentos: '' }));
   assert.ok(revision.includes('N.I.G.: 123'));
   assert.ok(!revision.some((x) => /Curatela plural|TURNO|procurador|DOCUMENTO/.test(x)), revision.join(' / '));
-  assert.ok(!revision.some((x) => /\{\{/.test(x)), 'no quedan llaves');
-  // Sin lista: queda una fila con los «Campo» para completarla en Word.
+  assert.ok(!revision.some((x) => /\{\{[#/]/.test(x)), 'no quedan {{#si}} decididos');
+  // Lo que no se ha rellenado sale tal cual estaba en la plantilla, no un hueco.
+  assert.ok(revision.includes('A LA {{Organo_Judicial}}'), revision.join(' / '));
+  assert.ok(revision.includes('Cliente: {{Clientes_Nombre}}, con cita «traje a medida».'));
+  // Sin lista: queda una fila con sus {{Campo}} para completarla en Word.
   const sinLista = texto(rellenarPlantilla(PLANTILLA, { Tipo: 'ADOPCION' }));
-  assert.ok(sinLista.includes('«Acto_Descripcion»') && sinLista.some((x) => x.includes('«Doc_Descripcion»')));
+  assert.ok(sinLista.includes('{{Acto_Descripcion}}') && sinLista.some((x) => x.includes('{{Doc_Descripcion}}')), sinLista.join(' / '));
+  // Una opción sin elegir no cuenta como «No»: su trozo se queda con sus marcas, como se escribió.
+  assert.ok(sinLista.includes('Fdo. abogado{{#si Procurador=“SI”}} y procurador{{/si}}'), sinLista.join(' / '));
+  // Una fila con una celda sin escribir: esa variable se queda a la vista.
+  const celdaVacia = texto(rellenarPlantilla(PLANTILLA, { Tipo: 'ADOPCION', Actos_Apoyo: 'Banco | ' }));
+  assert.ok(celdaVacia.includes('Banco') && celdaVacia.includes('{{Acto_Tipo}}'), celdaVacia.join(' / '));
+  // Sin nada elegido, todo el escrito se queda como la plantilla (no desaparece).
+  const nada = texto(rellenarPlantilla(PLANTILLA, {}));
+  assert.ok(nada.includes('{{#si Tipo="REVISION|ADAPTACION"}}') && nada.includes('Curatela plural: {{Funcionamiento_Plural}}'), nada.join(' / '));
   // El resultado sigue siendo un XML bien formado (mismas etiquetas abiertas que cerradas).
   const xml = new AdmZip(rellenarPlantilla(PLANTILLA, { Tipo: 'ADAPTACION', Plural: 'SI' })).getEntry('word/document.xml')!.getData().toString('utf-8');
   for (const tag of ['w:p', 'w:r', 'w:t', 'w:tr', 'w:tc', 'w:tbl']) {
     const abre = (xml.match(new RegExp(`<${tag}[ >]`, 'g')) || []).length, cierra = (xml.match(new RegExp(`</${tag}>`, 'g')) || []).length;
     assert.equal(abre, cierra, tag);
+  }
+});
+
+test('relleno: no cambia el formato y lo que falta se queda como estaba', async () => {
+  const { rellenarPlantilla } = await import('../src/services/plantillasWord');
+  const PPR = '<w:pPr><w:jc w:val="both"/><w:ind w:firstLine="709"/></w:pPr>';
+  const RPR = '<w:rPr><w:b/><w:sz w:val="26"/></w:rPr>';
+  const intacto = `<w:p>${PPR}<w:r>${RPR}<w:t>Párrafo sin variables.</w:t></w:r></w:p>`;
+  const MN = docx([
+    intacto,
+    `<w:p w14:paraId="1A2B3C4D">${PPR}<w:r><w:t xml:space="preserve">HECHOS: </w:t></w:r><w:r>${RPR}<w:t>«Hechos_Texto»</w:t></w:r><w:r><w:t xml:space="preserve"> fin.</w:t></w:r></w:p>`,
+    `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>«Lista_Texto»</w:t></w:r></w:p>`,
+    p('NIF: «Clientes_NIF» y nombre «Clientes_Nombre».'),
+  ].join(''));
+  const salida = rellenarPlantilla(MN, { Hechos_Texto: 'Uno.\nDos.\n\nTres.', Lista_Texto: 'a\nb', Clientes_Nombre: 'Ana' });
+  const xml = new AdmZip(salida).getEntry('word/document.xml')!.getData().toString('utf-8');
+  // Lo que no tenía variables no se toca ni un carácter.
+  assert.ok(xml.includes(intacto));
+  // Varias líneas → varios párrafos, cada uno con el mismo párrafo (justificado,
+  // sangría) y la misma letra (negrita, tamaño); sin <w:br/> que estire las líneas.
+  const parrafos = xml.split('</w:p>');
+  for (const linea of ['Uno.', 'Dos.', 'Tres.']) {
+    const par = parrafos.find((x) => x.includes(`>${linea}<`))!;
+    assert.ok(par.includes(PPR) && par.includes(`${RPR}<w:t xml:space="preserve">${linea}`), linea);
+  }
+  assert.equal((xml.match(/w14:paraId=/g) || []).length, 1, 'los párrafos nuevos no repiten el id');
+  assert.ok(texto(salida).includes('HECHOS: Uno.') && texto(salida).includes('Tres. fin.'));
+  // En una lista numerada no se crean puntos nuevos: salto de línea.
+  assert.ok(/>a<\/w:t><w:br\/><w:t xml:space="preserve">b</.test(xml));
+  // Sin valor: la variable tal cual, no un hueco.
+  assert.ok(texto(salida).includes('NIF: «Clientes_NIF» y nombre Ana.'));
+  // Mismas etiquetas abiertas que cerradas.
+  for (const tag of ['w:p', 'w:r', 'w:t']) {
+    assert.equal((xml.match(new RegExp(`<${tag}[ >]`, 'g')) || []).length, (xml.match(new RegExp(`</${tag}>`, 'g')) || []).length, tag);
   }
 });
 
