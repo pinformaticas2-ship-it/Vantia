@@ -54,8 +54,8 @@ registrarEn({
   '(No contestaría: no hace falta)': '(It wouldn’t reply: no need)', 'Con lo que tienes sin guardar. No se envía nada a Instagram.': 'Using your unsaved changes. Nothing is sent to Instagram.',
   'No se pudo probar': 'Could not test',
   'Siempre lo deja para el abogado': 'Always leaves it for the lawyer',
-  'Para darte una respuesta concreta sobre tu caso, tiene que revisarlo uno de nuestros abogados. Si nos dejas tu nombre y un teléfono, te contactamos lo antes posible.':
-    'To give you a specific answer about your case, one of our lawyers needs to review it. If you leave us your name and a phone number, we’ll contact you as soon as possible.',
+  'Un abogado del despacho te responderá en breve para darte una respuesta más segura y concreta sobre tu caso.':
+    'A lawyer from the firm will reply shortly to give you a more reliable and specific answer about your case.',
   'Toda respuesta termina con este texto (traducido si el cliente escribe en otro idioma): la consulta siempre queda incompleta para que la revise el abogado de turno.':
     'Every reply ends with this text (translated if the client writes in another language): the enquiry is always left incomplete so the on-duty lawyer reviews it.',
   'Texto de cierre': 'Closing text',

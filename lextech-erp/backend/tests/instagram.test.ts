@@ -566,6 +566,7 @@ test('instagram: asistente con IA — contesta lo básico, deriva siempre y no s
 
     // Si contesta una persona del despacho, el asistente se calla.
     await call(ig.enviarMensaje, { params: { igsid: 'cli_bot' }, body: { texto: 'Te llamo yo ahora, Ana.' } });
+    await espera(30); // el cliente escribe después (que no caiga en el mismo milisegundo)
     await llega('b3', 'Vale, gracias');
     assert.equal(await bot.responderConBot(org, 'cli_bot'), 'humano');
     // Horas después (más que la antigua pausa de 12 h) sigue siendo suya: por defecto, hasta reactivarlo.

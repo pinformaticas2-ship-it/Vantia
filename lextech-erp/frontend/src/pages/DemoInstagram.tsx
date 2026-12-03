@@ -35,7 +35,7 @@ function estadoInicial() {
   const mensajes: Record<string, Msg[]> = {
     d1: [
       { id: "m1", direccion: "entrante", texto: "Buenas tardes", adjuntos: null, enviado_por: null, created_at: hace(12) },
-      { id: "m2", direccion: "saliente", texto: "¡Hola, Marta! Soy el asistente automático del despacho. Atendemos de lunes a viernes de 9:00 a 14:00 y de 16:00 a 19:00, y puedes llamarnos al 968 00 00 00.\n\nPara darte una respuesta concreta sobre tu caso, tiene que revisarlo uno de nuestros abogados. Si nos dejas tu nombre y un teléfono, te contactamos lo antes posible.", adjuntos: null, enviado_por: "Asistente virtual", created_at: hace(10), automatico: true, reaccionable: true },
+      { id: "m2", direccion: "saliente", texto: "¡Hola, Marta! Soy el asistente del despacho. Atendemos de lunes a viernes de 9:00 a 14:00 y de 16:00 a 19:00, y puedes llamarnos al 968 00 00 00.\n\nUn abogado del despacho te responderá en breve para darte una respuesta más segura y concreta sobre tu caso.", adjuntos: null, enviado_por: "Asistente virtual", created_at: hace(10), automatico: true, reaccionable: true },
       { id: "m3", direccion: "entrante", texto: "Mi padre falleció hace un mes y no sabemos cómo empezar con la herencia. ¿Lleváis estos temas?", adjuntos: null, enviado_por: null, created_at: hace(2) },
     ],
     d2: [
