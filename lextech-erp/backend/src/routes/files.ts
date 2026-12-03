@@ -10,7 +10,7 @@ import { listFiles, uploadFiles, downloadFile, deleteFile, UPLOADS_ROOT, listTem
 import { getFileAsPdf, runPdfTool } from '../controllers/pdfToolController';
 import { traducirArchivo } from '../controllers/traduccionesController';
 import { costlyActionLimiter } from '../middleware/rateLimits';
-import { camposPlantilla, generarPlantilla } from '../controllers/plantillasController';
+import { camposPlantilla, generarPlantilla, rellenarConIA } from '../controllers/plantillasController';
 import { onlyofficeStatus, getEditorConfig, editorCallback } from '../controllers/onlyofficeController';
 const router = Router();
 const rawBinary = express.raw({ type: 'application/octet-stream', limit: '100mb' });
@@ -53,6 +53,7 @@ router.get('/templates/download',     requireAuth, downloadTemplate);
 router.get('/templates/merge',        requireAuth, downloadMergedTemplate);
 router.get('/templates/campos',       requireAuth, camposPlantilla);
 router.post('/templates/generar',     requireAuth, express.json({ limit: '1mb' }), generarPlantilla);
+router.post('/templates/ia',          requireAuth, costlyActionLimiter, express.json({ limit: '1mb' }), rellenarConIA);
 router.get('/templates/blank.docx',   requireAuth, downloadBlank);
 router.get('/test-preview',           requireAuth, testPreviewImages);
 

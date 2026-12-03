@@ -27,6 +27,7 @@ type Persona = Partial<{
   iban: string;     // despacho: cuenta de Facturación / Quipu; cliente: su ficha
   bic: string; mandato: string; fechaMandato: string; referencia: string;
   cuenta: string;   // procurador: cuenta de consignaciones (Directorio)
+  colegio: string;  // abogado/procurador: su Colegio (Directorio)
 }>;
 
 export interface Contexto {
@@ -53,7 +54,7 @@ const PREFIJOS: [string, GrupoCampo][] = ([
   ['TIPOS_DE_PROCEDIMIENTO', 'Expediente'],
   ['DATOS_CLIENTES', 'Cliente'], ['DATOS_CLIENTE', 'Cliente'], ['CLIENTE_PRINCIPAL', 'Cliente'], ['CLIENTE_LINEA', 'Cliente'], ['LISTADO_DE_CLIENTES', 'Cliente'], ['CLIENTES', 'Cliente'], ['CLIENTE', 'Cliente'],
   ['CONTRARIO_PRINCIPAL', 'Contrario'], ['CONTRARIOS_LINEA', 'Contrario'], ['TODOS_LOS_CONTRARIOS', 'Contrario'], ['CONTRARIOS', 'Contrario'], ['CONTRARIO', 'Contrario'],
-  ['JUZGADO_PRINCIPAL', 'Juzgado'], ['JUZGADOS_POR_LINEAS', 'Juzgado'], ['JUZGADOS', 'Juzgado'], ['JUZGADO', 'Juzgado'],
+  ['ORGANO_JUDICIAL', 'Juzgado'], ['JUZGADO_PRINCIPAL', 'Juzgado'], ['JUZGADOS_POR_LINEAS', 'Juzgado'], ['JUZGADOS', 'Juzgado'], ['JUZGADO', 'Juzgado'],
   ['PROCURADOR_PROPIO_PRINCIPAL', 'Procurador'], ['LISTADO_DE_PROCURADORES_PROPIOS', 'Procurador'], ['PROCURADORES_PROPIOS_POR_LINEA', 'Procurador'], ['PROCURADORES_PROPIOS', 'Procurador'],
   ['PROCURADOR_CONTRARIO_PRINCIPAL', 'Procurador contrario'], ['LISTADO_DE_PROCURADORES_CONTRARIOS', 'Procurador contrario'], ['PROCURADORES_CONTRARIOS_POR_LINEA', 'Procurador contrario'], ['PROCURADORES_CONTRARIOS', 'Procurador contrario'],
   ['ABOGADO_PROPIO_PRINCIPAL', 'Abogado'], ['LISTADO_DE_ABOGADOS_PROPIOS', 'Abogado'], ['ABOGADOS_PROPIOS_POR_LINEA', 'Abogado'], ['ABOGADOS_PROPIOS', 'Abogado'],
@@ -128,6 +129,7 @@ function campoPersona(p: Persona, resto: string): string | undefined {
   if (es(r, 'CORREO_ELECTRONICO', 'CORREO', 'EMAIL', 'E_MAIL')) return p.email;
   if (es(r, 'PAGINA_WEB', 'WEB')) return p.web;
   if (es(r, 'NUM_COLEGIADO', 'COLEGIADO', 'N_COLEGIADO')) return p.colegiado;
+  if (r === 'COLEGIO' || r.startsWith('COLEGIO_DE') || r === 'ICA') return p.colegio;
   if (es(r, 'NACIONALIDAD')) return p.nacionalidad;
   if (es(r, 'SEXO')) return p.sexo;
   if (es(r, 'FECHA_DE_ALTA', 'FECHA_ALTA')) return p.alta ? fechaCorta(p.alta) : p.alta;
@@ -200,6 +202,10 @@ export function valorVantia(nombre: string, ctx: Contexto): string | undefined {
   if (clave.startsWith('TIPO_DE_EXPEDIENTE')) return ctx.exp ? (TIPOS_EXPEDIENTE[ctx.exp.tipo] || ctx.exp.tipo || '') : undefined;
   if (clave.startsWith('TIPOS_DE_ASUNTO')) return ctx.exp ? (ctx.exp.tipos_asunto || '') : undefined;
   if (clave.endsWith('FECHA_IMPRESION_LARGA')) return fechaLarga(new Date());
+  // Sin prefijo de MN pero con dato en Vantia (plantillas con {{llaves}} hechas a mano).
+  if (/^(ORGANO_JUDICIAL|ORGANO|TRIBUNAL|JUZGADO_NOMBRE)$/.test(clave)) return ctx.exp ? (ctx.juzgado.nombre || '') : undefined;
+  if (/^(COLEGIO_(DE_)?ABOGADOS|ICA)$/.test(clave)) return ctx.exp ? (ctx.abogado.colegio || '') : undefined;
+  if (/^COLEGIO_(DE_)?PROCURADORES$/.test(clave)) return ctx.exp ? (ctx.procurador.colegio || '') : undefined;
   if (clave.endsWith('FECHA_IMPRESION')) return fechaCorta(new Date());
   const { grupo, resto } = grupoDe(clave);
   switch (grupo) {
@@ -281,7 +287,7 @@ function personaDe(r: any, nombreTexto?: string | null): Persona {
     alta: r.date_alta || '', baja: r.date_baja || '', estado: r.client_status || r.estado || '',
     numero: r.internal_number != null ? String(r.internal_number) : '',
     notas: r.observaciones || r.notes || '',
-    cuenta: r.cuenta_consignaciones || '',
+    cuenta: r.cuenta_consignaciones || '', colegio: r.colegio || '',
     iban: r.iban || '', bic: r.bic || '', mandato: r.mandato_numero || '',
     fechaMandato: r.mandato_fecha || '', referencia: r.referencia_cliente || '',
   };

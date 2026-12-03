@@ -9,6 +9,20 @@ registrarEn({
   'Elige primero las «Opciones del escrito»: según lo que elijas salen unas partes u otras y se piden unos datos u otros. Lo que no elijas se queda en el documento tal cual, con sus {{marcas}}, para decidirlo en Word.':
     'Choose the “Document options” first: depending on what you pick, different parts of the document appear and different details are asked for. Anything not chosen stays in the document as it is, with its {{marks}}, so you can decide it in Word.',
   'Añadir fila…': 'Add row…', 'Quitar fila': 'Remove row',
+  // Rellenar con IA
+  'Rellenar con IA': 'Fill in with AI', 'Leyendo el expediente…': 'Reading the case…',
+  'Busca en el expediente (datos, actuaciones, notas y documentos) lo que falta y lo rellena para que lo revises':
+    'Looks in the case (details, proceedings, notes and documents) for what is missing and fills it in for you to review',
+  'La IA ha rellenado {n} datos con lo que consta en el expediente. Revísalos antes de generar.':
+    'The AI filled in {n} details from what is in the case. Review them before generating.',
+  'La IA no ha encontrado más datos en el expediente (notas, actuaciones y documentos).':
+    'The AI found no more details in the case (notes, proceedings and documents).',
+  'No se pudo rellenar con la IA.': 'Could not fill in with the AI.',
+  'Sacado del expediente por la IA: revísalo': 'Taken from the case by the AI: review it',
+  'IA · revisar': 'AI · review',
+  // Servidor (IA)
+  'La IA rellena a partir de un expediente: abre la plantilla desde el expediente.': 'The AI fills in from a case: open the template from the case.',
+  'La IA no ha devuelto una respuesta válida. Vuelve a intentarlo.': 'The AI did not return a valid answer. Try again.',
   // Añadir plantillas
   'No se pudo añadir la plantilla.': 'The template could not be added.',
   'Plantilla «{nombre}» añadida.': 'Template “{nombre}” added.',

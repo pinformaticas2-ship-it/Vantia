@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@clerk/clerk-react';
-import { ArrowLeft, CheckCircle2, FileText, Loader2, Sparkles, AlertCircle, Building2, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, FileText, Loader2, Sparkles, AlertCircle, Building2, SlidersHorizontal, Wand2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { safeJson, resolveUploadUrl, apiFetch } from '../lib/api';
 import { aviso } from '../lib/avisos';
@@ -105,6 +105,32 @@ export default function RellenarPlantilla({ path, nombre, expedienteId, clienteI
   const [puedeAjustar, setPuedeAjustar] = useState(false);
   const [ajustando, setAjustando] = useState(false);
   const [guardandoAjuste, setGuardandoAjuste] = useState<string | null>(null);
+  // «Rellenar con IA»: lo que propone la IA (sacado del expediente) se marca para revisarlo.
+  const [rellenandoIA, setRellenandoIA] = useState(false);
+  const [deIA, setDeIA] = useState<Record<string, string>>({});
+
+  const rellenarConIA = async () => {
+    if (!expedienteId || !campos) return;
+    setRellenandoIA(true);
+    try {
+      const r = await apiFetch('/api/files/templates/ia', {
+        method: 'POST', getToken, body: JSON.stringify({ path, expedienteId, valores: Object.fromEntries(campos.map((c) => [c.nombre, valores[c.clave] || ''])) }),
+      });
+      if (r?.success === false) throw new Error(r.error);
+      const propuestos: Record<string, string> = r?.data?.valores || {};
+      // Solo en lo que sigue vacío: lo que se haya escrito mientras tanto no se toca.
+      setValores((p) => {
+        const n = { ...p };
+        for (const [k, v] of Object.entries(propuestos)) if (!(n[k] || '').trim() && v) n[k] = v;
+        return n;
+      });
+      setDeIA((d) => ({ ...d, ...propuestos }));
+      const cuantos = Object.keys(propuestos).length;
+      if (cuantos) aviso.ok(t("La IA ha rellenado {n} datos con lo que consta en el expediente. Revísalos antes de generar.").replace('{n}', String(cuantos)));
+      else aviso.info(t("La IA no ha encontrado más datos en el expediente (notas, actuaciones y documentos)."));
+    } catch (e: any) { aviso.error(e?.message ? t(e.message) : t("No se pudo rellenar con la IA.")); }
+    finally { setRellenandoIA(false); }
+  };
 
   const leerCampos = useCallback(async () => {
     const token = await getToken({ skipCache: true });
@@ -233,6 +259,13 @@ export default function RellenarPlantilla({ path, nombre, expedienteId, clienteI
             <SlidersHorizontal size={13} />{ajustando ? t("Listo") : t("Ajustar esta plantilla")}
           </button>
         )}
+        {expedienteId && faltan > 0 && !ajustando && (
+          <button type="button" onClick={() => void rellenarConIA()} disabled={rellenandoIA}
+            title={t("Busca en el expediente (datos, actuaciones, notas y documentos) lo que falta y lo rellena para que lo revises")}
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1.5 text-xs font-semibold text-violet-700 hover:bg-violet-100 disabled:opacity-60">
+            {rellenandoIA ? <Loader2 size={13} className="animate-spin" /> : <Wand2 size={13} />}{rellenandoIA ? t("Leyendo el expediente…") : t("Rellenar con IA")}
+          </button>
+        )}
         {faltan > 0 && !ajustando && (
           <label className="shrink-0 inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
             <input type="checkbox" checked={soloFaltan} onChange={(e) => setSoloFaltan(e.target.checked)} className="accent-red-600" />{t("Solo los que faltan")}</label>
@@ -264,9 +297,15 @@ export default function RellenarPlantilla({ path, nombre, expedienteId, clienteI
                   <div key={c.clave} className="grid grid-cols-1 sm:grid-cols-[minmax(0,200px)_1fr] gap-1.5 sm:gap-3 px-3 py-2 items-start">
                     <div className="min-w-0 pt-1.5">
                       <p className="text-xs font-medium text-slate-700 break-words" title={`«${c.nombre}»`}>{c.etiqueta}</p>
+                      {v.trim() && deIA[c.clave] === v ? (
+                        <span className="mt-1 inline-flex items-center gap-1 rounded border px-1.5 py-px text-[10px] font-semibold bg-violet-50 text-violet-700 border-violet-200" title={t("Sacado del expediente por la IA: revísalo")}>
+                          <Wand2 size={9} />{t("IA · revisar")}
+                        </span>
+                      ) : (
                       <span className={`mt-1 inline-flex items-center gap-1 rounded border px-1.5 py-px text-[10px] font-semibold ${o.cls}`}>
                         {origen === 'vantia' || origen === 'dato' || origen === 'formula' ? <Sparkles size={9} /> : origen === 'guardado' ? <CheckCircle2 size={9} /> : null}{t(o.label)}
                       </span>
+                      )}
                       {c.enPlantilla && <span className="ml-1 inline-flex items-center gap-0.5 text-[10px] font-semibold text-violet-600" title={t("Ajustada solo en esta plantilla")}><SlidersHorizontal size={9} />{" "}{t("esta plantilla")}</span>}
                       {c.deDespacho && <span className="ml-1 inline-flex items-center gap-0.5 text-[10px] text-slate-400" title={t("Lo que escribas aquí se recuerda para todo el despacho")}><Building2 size={9} />{" "}{t("despacho")}</span>}
                     </div>

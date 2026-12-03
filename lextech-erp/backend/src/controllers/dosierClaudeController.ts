@@ -87,7 +87,7 @@ async function enParalelo<T, R>(items: T[], n: number, fn: (x: T) => Promise<R>)
 const legiblePorClaude = (d: Documento) => LEGIBLES_POR_CLAUDE.includes(path.extname(d.original_name).toLowerCase()) || d.mimetype === 'application/pdf' || /^image\/(png|jpe?g|gif|webp)$/.test(d.mimetype || '');
 
 /** Todo el dosier. Devuelve null si el expediente no es de este despacho. */
-async function prepararDosier(id: string, organizacionId: string) {
+export async function prepararDosier(id: string, organizacionId: string) {
   const { rows } = await pool.query(`SELECT * FROM expedientes WHERE id = $1 AND organizacion_id = $2`, [id, organizacionId]);
   const e = rows[0];
   if (!e) return null;
