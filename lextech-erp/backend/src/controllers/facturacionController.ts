@@ -165,7 +165,7 @@ export const getBillingBootstrap = async (req: any, res: Response) => {
       pool.query(`
         SELECT id, first_name, last_name, email, despacho
         FROM directorio_profesionales
-        WHERE organizacion_id = $1 AND tipo = 'PROCURADOR'
+        WHERE organizacion_id = $1 AND tipo = 'PROCURADOR' AND deleted_at IS NULL
         ORDER BY first_name ASC, last_name ASC
       `, [organizacionId]).catch(() => ({ rows: [] as any[] })),
     ]);

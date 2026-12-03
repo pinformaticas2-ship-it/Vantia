@@ -23,3 +23,4 @@ import './formulasVariables';
 import './expedienteFicha';
 import './instagramPerfil';
 import './instagramBot';
+import './baseDatos';

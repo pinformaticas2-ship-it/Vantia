@@ -45,7 +45,7 @@ registrarEn({
   'Lunes a viernes de 9:00 a 14:00 y de 16:00 a 19:00': 'Monday to Friday 9:00–14:00 and 16:00–19:00',
   'Cómo pedir cita': 'How to book an appointment', 'Llamando al teléfono, o dejando aquí tu nombre y un teléfono': 'By phone, or by leaving your name and a phone number here',
   'Lo que dejes vacío se toma de Mi Despacho (teléfono, correo y web).': 'Anything left empty is taken from My Firm (phone, email and website).',
-  'Preguntas frecuentes': 'FAQs', 'Añadir pregunta': 'Add question',
+  'Añadir pregunta': 'Add question',
   'Por ejemplo: «¿Cuánto cuesta la primera consulta?», «¿Qué áreas lleváis?», «¿Atendéis por videollamada?».': 'For example: “How much is the first consultation?”, “Which areas do you cover?”, “Do you offer video calls?”.',
   'Quitar pregunta': 'Remove question', 'Respuesta aprobada por el despacho': 'Answer approved by the firm',
   'Otras indicaciones (opcional)': 'Other instructions (optional)', 'Tono, temas que no debe tocar… Nunca puede saltarse lo de no asesorar.': 'Tone, topics to avoid… It can never skip the no-advice rule.',

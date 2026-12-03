@@ -138,7 +138,7 @@ export const inpRO = "w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 r
 // oficial completo (CGPJ, via demarcacion.cgpe.es). Los datos se cargan de
 // forma diferida solo cuando se monta este campo. Siempre se puede escribir
 // manualmente por si el juzgado buscado no aparece en el listado.
-function JuzgadoField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function JuzgadoField({ value, onChange, sugerencias = [] }: { value: string; onChange: (v: string) => void; sugerencias?: string[] }) {
   const [data, setData] = useState<JuzgadoProvinciaData[] | null>(null);
   const [provincia, setProvincia] = useState("");
   const [partido, setPartido] = useState("");
@@ -201,8 +201,12 @@ function JuzgadoField({ value, onChange }: { value: string; onChange: (v: string
         </AppSelect>
       </div>
       {modoManual && (
-        <input value={value} onChange={e => onChange(e.target.value)}
-          placeholder={t("Juzgado de 1ª Inst. nº 3 de Madrid")} className={inp} />
+        <>
+          {/* Juzgados guardados en la Base de datos del despacho (03/12/2026). */}
+          <input value={value} onChange={e => onChange(e.target.value)} list={sugerencias.length ? "dl-juzgados-bd" : undefined}
+            placeholder={t("Juzgado de 1ª Inst. nº 3 de Madrid")} className={inp} />
+          {sugerencias.length > 0 && <datalist id="dl-juzgados-bd">{sugerencias.map(j => <option key={j} value={j} />)}</datalist>}
+        </>
       )}
       <p className="text-[10px] text-slate-400 leading-snug">{t("Listado oficial de partidos judiciales y juzgados de España (CGPJ) — si no encuentras el que buscas, escríbelo manualmente.")}</p>
     </div>
@@ -544,6 +548,17 @@ export function ExpedienteModal({ initial, editId, clientes, onSave, onClose, sa
   const [contrarioSuggestions, setContrarioSuggestions] = useState<string[]>([]);
   const [procuradorSuggestions, setProcuradorSuggestions] = useState<string[]>([]);
   const [abogadoSuggestions, setAbogadoSuggestions] = useState<string[]>([]);
+  const [juzgadoSuggestions, setJuzgadoSuggestions] = useState<string[]>([]);
+  useEffect(() => {
+    (async () => {
+      try {
+        const token = await getToken({ skipCache: true });
+        const r = await fetch("/api/directorio?tipo=JUZGADO", { headers: { Authorization: `Bearer ${token}` } });
+        const d = await safeJson(r);
+        if (r.ok) setJuzgadoSuggestions((d.data || []).map((p: any) => `${p.first_name || ""} ${p.last_name || ""}`.trim()).filter(Boolean));
+      } catch { /* opcional */ }
+    })();
+  }, [getToken]);
   useEffect(() => {
     (async () => {
       try {
@@ -811,7 +826,7 @@ export function ExpedienteModal({ initial, editId, clientes, onSave, onClose, sa
                 </div>
                 <div className="flex flex-col gap-2 md:col-span-2">
                   <label className={lbl}>{t("Juzgado / Tribunal")}</label>
-                  <JuzgadoField value={form.juzgado} onChange={v => set("juzgado", v)} />
+                  <JuzgadoField value={form.juzgado} onChange={v => set("juzgado", v)} sugerencias={juzgadoSuggestions} />
                 </div>
                 <div className="flex flex-col gap-2">
                   <label className={lbl}>N.I.G.</label>

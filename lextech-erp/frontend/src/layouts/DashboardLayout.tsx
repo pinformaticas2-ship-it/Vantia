@@ -13,7 +13,7 @@ import { Clock,
   MessageSquare, LogOut, Mail, Library, Receipt, Sparkles, ChevronsUpDown,
   MoreVertical, RotateCcw, Copy, Check, Crown, ShieldCheck, UserRound, ArrowRight,
   Pen, AlertTriangle, RefreshCw, Link2, Plus, Trash2, Scale, Gavel, ChevronDown,
-  Wallet, CreditCard, Building2, BarChart3, FileText, Calculator, Square, BellRing, LifeBuoy, CalendarCheck, UserX, HeartHandshake,
+  Wallet, CreditCard, Building2, BarChart3, FileText, Calculator, Square, BellRing, LifeBuoy, CalendarCheck, UserX, HeartHandshake, Database,
 } from "lucide-react";
 import { UserButton, useUser, useAuth, useClerk } from "@clerk/clerk-react";
 import { getDeviceId, safeJson, waitForClientIp, resolveUploadUrl } from "../lib/api";
@@ -60,6 +60,7 @@ import { haceTiempo } from "../lib/haceTiempo";
 const NAV_MODULE_MAP: Record<string, Modulo> = {
   Clientes: "clientes",
   CRM: "clientes",
+  "Base de datos": "directorio",
   Procuradores: "directorio",
   Abogados: "directorio",
   "Partes contrarias": "directorio",
@@ -85,6 +86,7 @@ const NAV_MODULE_MAP: Record<string, Modulo> = {
 };
 function moduloForPath(path: string): Modulo | null {
   if (path.startsWith("/dashboard/clientes") || path.startsWith("/dashboard/crm")) return "clientes";
+  if (path.startsWith("/dashboard/base-datos")) return "directorio";
   if (path.startsWith("/dashboard/procuradores") || path.startsWith("/dashboard/abogados") || path.startsWith("/dashboard/contrarios")) return "directorio";
   if (path.startsWith("/dashboard/expedientes")) return "expedientes";
   if (path.startsWith("/dashboard/agenda")) return "agenda";
@@ -105,6 +107,7 @@ const MODULES = [
   { name: "Clientes",       path: "/dashboard/clientes",     icon: Users,           desc: t("Base de datos de clientes") },
   { name: "Nuevo Cliente",  path: "/dashboard/clientes/new", icon: Users,           desc: t("Alta de nuevo cliente") },
   { name: "CRM",            path: "/dashboard/crm",          icon: HeartHandshake,       desc: t("Clientes potenciales: oportunidades y seguimiento") },
+  { name: "Base de datos",  path: "/dashboard/base-datos",   icon: Database,        desc: t("Fichas del despacho en árbol: trabajadores, contrarios, abogados, juzgados, notarías…") },
   { name: "Procuradores",   path: "/dashboard/procuradores", icon: Scale,           desc: t("Directorio de procuradores") },
   { name: "Abogados",       path: "/dashboard/abogados",     icon: Gavel,           desc: t("Directorio de abogados") },
   { name: "Partes contrarias", path: "/dashboard/contrarios", icon: UserX,         desc: t("Partes contrarias habituales: correo y datos básicos") },
@@ -143,6 +146,7 @@ const NAV_ITEMS: NavItem[] = [
     name: "Directorio",
     icon: Users,
     children: [
+      { name: "Base de datos", href: "/dashboard/base-datos",   icon: Database },
       { name: "Clientes",     href: "/dashboard/clientes",     icon: Users },
       { name: "Procuradores", href: "/dashboard/procuradores", icon: Scale },
       { name: "Abogados",     href: "/dashboard/abogados",     icon: Gavel },
@@ -2959,6 +2963,7 @@ export default function DashboardLayout() {
       '/dashboard/clientes',
       '/dashboard/expedientes',
       '/dashboard/procuradores',
+      '/dashboard/base-datos',
       '/dashboard/abogados',
       '/dashboard/contrarios',
       '/dashboard/trazabilidad',

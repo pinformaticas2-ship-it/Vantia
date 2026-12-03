@@ -293,7 +293,7 @@ async function delDirectorio(organizacionId: string, tipos: string[], nombre?: s
   if (!n) return null;
   const { rows } = await pool.query(
     `SELECT * FROM directorio_profesionales
-      WHERE organizacion_id = $1 AND UPPER(tipo) = ANY($2::text[])
+      WHERE organizacion_id = $1 AND UPPER(tipo) = ANY($2::text[]) AND deleted_at IS NULL
         AND LOWER(TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,''))) = LOWER($3)
       LIMIT 1`,
     [organizacionId, tipos, n],

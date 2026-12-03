@@ -23,6 +23,7 @@ import ClientList from './pages/ClientList';
 import ClientForm from './pages/ClientForm';
 import ClientDetail from './pages/ClientDetail';
 import ClientCsvImport from './pages/ClientCsvImport';
+import BaseDatos from './pages/BaseDatos';
 import ExpedienteList from './pages/ExpedienteList';
 import ExpedienteDetail from './pages/ExpedienteDetail';
 import Agenda from './pages/Agenda';
@@ -83,6 +84,7 @@ export default function App() {
             <Route path="clientes/new" element={<RequireModuleAccess modulo="clientes"><ClientForm /></RequireModuleAccess>} />
             <Route path="clientes/:id/edit" element={<RequireModuleAccess modulo="clientes"><ClientForm /></RequireModuleAccess>} />
             <Route path="clientes/:id" element={<RequireModuleAccess modulo="clientes"><ClientDetail /></RequireModuleAccess>} />
+            <Route path="base-datos" element={<RequireModuleAccess modulo="directorio"><BaseDatos /></RequireModuleAccess>} />
             <Route path="procuradores" element={<RequireModuleAccess modulo="directorio"><DirectorioProfesionales tipo="PROCURADOR" title={t("Procuradores")} singular={t("Procurador")} desc={t("procuradores")} /></RequireModuleAccess>} />
             <Route path="procuradores/new" element={<RequireModuleAccess modulo="directorio"><DirectorioProfesionalForm tipo="PROCURADOR" singular={t("Procurador")} /></RequireModuleAccess>} />
             <Route path="procuradores/:id/edit" element={<RequireModuleAccess modulo="directorio"><DirectorioProfesionalForm tipo="PROCURADOR" singular={t("Procurador")} /></RequireModuleAccess>} />

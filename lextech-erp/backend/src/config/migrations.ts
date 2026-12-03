@@ -3144,6 +3144,28 @@ export async function runMigrations(): Promise<void> {
       `);
     } catch (_e: any) {}
 
+    // ── Base de datos del despacho (03/12/2026) ─────────────────────
+    // Como «Bases de Datos» de MN Program: fichas que no dependen de ningún
+    // expediente (trabajadores, contactos, proveedores, juzgados, notarías…)
+    // y que luego se eligen al crear un expediente. Misma tabla que el
+    // Directorio; los datos propios de cada tipo van en «extra». Borrar manda
+    // a la papelera (deleted_at) y desde ahí se recupera o se borra del todo.
+    try {
+      await client.query(`ALTER TABLE directorio_profesionales DROP CONSTRAINT IF EXISTS directorio_profesionales_tipo_check;`);
+      await client.query(`
+        ALTER TABLE directorio_profesionales ADD CONSTRAINT directorio_profesionales_tipo_check
+          CHECK (tipo IN ('PROCURADOR','ABOGADO','CONTRARIO','TRABAJADOR','CONTACTO','PROVEEDOR','FINANCIADOR',
+                          'PERSONA_CONTACTO','JUZGADO','PODER','COLIGANTE','COLABORADOR','ORGANISMO','NOTARIA'));
+      `);
+      for (const sql of [
+        `ALTER TABLE directorio_profesionales ADD COLUMN IF NOT EXISTS extra JSONB NOT NULL DEFAULT '{}'::jsonb`,
+        `ALTER TABLE directorio_profesionales ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`,
+        `ALTER TABLE directorio_profesionales ADD COLUMN IF NOT EXISTS deleted_by VARCHAR(150)`,
+        `ALTER TABLE directorio_profesionales ADD COLUMN IF NOT EXISTS origen VARCHAR(30)`,
+        `CREATE INDEX IF NOT EXISTS idx_directorio_org_tipo ON directorio_profesionales (organizacion_id, tipo) WHERE deleted_at IS NULL`,
+      ]) await client.query(sql);
+    } catch (e: any) { console.warn('⚠️  base de datos (directorio):', e?.message || e); }
+
     // ── Cargas de datos de una sola vez ──────────────────────────────
     // Para altas de datos concretos que deben hacerse UNA vez: si después
     // alguien borra el registro desde la app, no debe reaparecer en el

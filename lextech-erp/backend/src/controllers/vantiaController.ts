@@ -1308,7 +1308,7 @@ async function callToolInner(name: string, args: Record<string, any>, userId: st
 
       case 'listar_profesionales': {
         const limit = Math.min(Number(args.limit) || 15, 40);
-        const conds = ['organizacion_id=$1'], params: any[] = [organizacionId];
+        const conds = ['organizacion_id=$1', 'deleted_at IS NULL'], params: any[] = [organizacionId];
         let pi = 2;
         if (args.tipo) { conds.push(`tipo=$${pi++}`); params.push(String(args.tipo).toUpperCase()); }
         if (args.busqueda) {
@@ -1317,7 +1317,7 @@ async function callToolInner(name: string, args: Record<string, any>, userId: st
         }
         params.push(limit);
         const r = await pool.query(`
-          SELECT tipo, first_name, last_name, despacho, colegio, num_colegiado, email, phone
+          SELECT tipo, first_name, last_name, despacho, colegio, num_colegiado, email, phone_1 AS phone
           FROM directorio_profesionales WHERE ${conds.join(' AND ')}
           ORDER BY first_name ASC LIMIT $${pi}
         `, params);
