@@ -13,6 +13,7 @@ import {
   enviarAdjuntoInstagram, reaccionarInstagram, marcarVistoInstagram, type TipoAdjuntoInstagram,
 } from '../utils/instagram';
 import { sendPushToOrgModule } from '../utils/webPush';
+import { configBot, programarRespuestaBot } from '../services/instagramBot';
 
 // Comunicación Externa → Instagram. Conectar va por redirección completa
 // (Vantia → Instagram → GET /api/instagram/callback → /dashboard/whatsapp?canal=instagram).
@@ -339,6 +340,7 @@ export async function procesarWebhook(datos: any): Promise<void> {
       if (!echo) {
         await completarPerfil(org, igsid).catch(() => {});
         void avisarMensajeNuevo(org, igsid, texto, adjuntos);
+        programarRespuestaBot(org, igsid);
       }
     }
   }
@@ -531,7 +533,10 @@ async function guardarConversacion(org: string, cuenta: { igUserId: string; user
       respondeA: msg.reply_to?.mid ? String(msg.reply_to.mid) : null,
     });
     if (nuevo) algunoNuevo = true;
-    if (nuevo && !saliente && Date.now() - fecha.getTime() < 10 * 60 * 1000) void avisarMensajeNuevo(org, igsid, texto, adjuntos);
+    if (nuevo && !saliente && Date.now() - fecha.getTime() < 10 * 60 * 1000) {
+      void avisarMensajeNuevo(org, igsid, texto, adjuntos);
+      programarRespuestaBot(org, igsid);
+    }
   }
   if (vistos.length) {
     // Una sola consulta por conversación (no una por mensaje), y solo toca las filas que cambian.
@@ -626,7 +631,7 @@ export async function verConversacion(req: Request, res: Response) {
     const { org } = ctx(req);
     const igsid = String(req.params.igsid);
     await sincronizarAntesDeLeer(org);
-    const { rows: c } = await pool.query(`SELECT last_inbound_at, no_leidos, visto_at FROM instagram_contactos WHERE organizacion_id=$1 AND igsid=$2`, [org, igsid]);
+    const { rows: c } = await pool.query(`SELECT last_inbound_at, no_leidos, visto_at, bot_desactivado, abogado_turno FROM instagram_contactos WHERE organizacion_id=$1 AND igsid=$2`, [org, igsid]);
     if (!c.length) return res.status(404).json({ success: false, error: 'Conversación no encontrada.' });
     const { rows } = await pool.query(
       `SELECT * FROM (SELECT ${COLUMNAS_MENSAJE}
@@ -644,6 +649,8 @@ export async function verConversacion(req: Request, res: Response) {
       ventanaCierra: ultimo ? new Date(ultimo + (agenteHumano ? VENTANA_AGENTE_MS : VENTANA_MS)).toISOString() : null,
       agenteHumano,
       vistoHasta: c[0].visto_at || null,
+      // Asistente con IA (03/12/2026): si está activo en el despacho y en esta conversación.
+      asistente: await estadoAsistente(org, c[0]),
     });
   } catch (e) { return err(res, e); }
 }
@@ -667,7 +674,7 @@ async function ventanaParaEnviar(res: Response, org: string, igsid: string): Pro
  * Columnas de un mensaje para el hilo; «responde_a» es la cita del mensaje al
  * que contesta (null si no contesta a ninguno; id null si ya no está aquí).
  */
-const COLUMNAS_MENSAJE = `m.id, m.direccion, m.texto, m.adjuntos, m.enviado_por, m.estado, m.error, m.created_at, m.reaccion_cliente, m.reaccion_nuestra,
+const COLUMNAS_MENSAJE = `m.id, m.direccion, m.texto, m.adjuntos, m.enviado_por, m.estado, m.error, m.created_at, m.reaccion_cliente, m.reaccion_nuestra, m.automatico,
   (m.mid IS NOT NULL) AS reaccionable,
   CASE WHEN m.responde_a_mid IS NULL THEN NULL ELSE COALESCE(
     (SELECT json_build_object('id', o.id, 'direccion', o.direccion, 'texto', o.texto, 'tipo', o.adjuntos->0->>'tipo', 'anulado', o.estado='anulado')
@@ -685,15 +692,48 @@ async function midParaResponder(res: Response, org: string, igsid: string, id: u
   return rows[0].mid;
 }
 
+async function estadoAsistente(org: string, c: { bot_desactivado?: boolean; abogado_turno?: string | null }) {
+  const cfg = await configBot(org).catch(() => null);
+  return {
+    disponible: Boolean(cfg?.activo),
+    activo: Boolean(cfg?.activo) && !c.bot_desactivado,
+    pausadoAqui: Boolean(c.bot_desactivado),
+    abogado: c.abogado_turno ? await resolveUserName(c.abogado_turno).catch(() => null) : null,
+  };
+}
+
+// PUT /api/instagram/conversaciones/:igsid/asistente { activo } → pausa o reanuda el asistente en esta conversación.
+export async function cambiarAsistenteConversacion(req: Request, res: Response) {
+  try {
+    const { org } = ctx(req);
+    const igsid = String(req.params.igsid);
+    const { rows } = await pool.query(
+      `UPDATE instagram_contactos SET bot_desactivado=$3 WHERE organizacion_id=$1 AND igsid=$2 RETURNING bot_desactivado, abogado_turno`,
+      [org, igsid, req.body?.activo === false],
+    );
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Conversación no encontrada.' });
+    return ok(res, await estadoAsistente(org, rows[0]));
+  } catch (e) { return err(res, e); }
+}
+
+/** Para el asistente (services/instagramBot.ts): guarda su respuesta marcada como automática. */
+export function guardarEnviadoInstagram(org: string, igsid: string, mid: string | null, texto: string | null, adjuntos: Adjunto[] | null,
+  autor: string | null, respondeA: string | null, automatico: boolean) {
+  return guardarEnviado(org, igsid, mid, texto, adjuntos, autor, respondeA, automatico);
+}
+
 /** Guarda lo enviado desde Vantia y pone al día la conversación. */
-async function guardarEnviado(org: string, igsid: string, mid: string | null, texto: string | null, adjuntos: Adjunto[] | null, autor: string | null, respondeA: string | null = null) {
+async function guardarEnviado(org: string, igsid: string, mid: string | null, texto: string | null, adjuntos: Adjunto[] | null, autor: string | null,
+  respondeA: string | null = null, automatico = false) {
+  // Si el eco del webhook llegó antes, la fila ya existe: se completa (y se marca automática si lo es).
   const { rows: ins } = await pool.query(
-    `INSERT INTO instagram_mensajes (organizacion_id, igsid, mid, direccion, texto, adjuntos, enviado_por, responde_a_mid)
-     VALUES ($1,$2,$3,'saliente',$4,$5,$6,$7)
+    `INSERT INTO instagram_mensajes (organizacion_id, igsid, mid, direccion, texto, adjuntos, enviado_por, responde_a_mid, automatico)
+     VALUES ($1,$2,$3,'saliente',$4,$5,$6,$7,$8)
      ON CONFLICT (organizacion_id, mid) WHERE mid IS NOT NULL DO UPDATE SET enviado_por=EXCLUDED.enviado_por, adjuntos=COALESCE(instagram_mensajes.adjuntos, EXCLUDED.adjuntos),
-       responde_a_mid=COALESCE(instagram_mensajes.responde_a_mid, EXCLUDED.responde_a_mid)
+       responde_a_mid=COALESCE(instagram_mensajes.responde_a_mid, EXCLUDED.responde_a_mid),
+       automatico=instagram_mensajes.automatico OR EXCLUDED.automatico
      RETURNING id`,
-    [org, igsid, mid, texto, adjuntos ? JSON.stringify(adjuntos) : null, autor, respondeA],
+    [org, igsid, mid, texto, adjuntos ? JSON.stringify(adjuntos) : null, autor, respondeA, automatico],
   );
   const { rows } = await pool.query(`SELECT ${COLUMNAS_MENSAJE} FROM instagram_mensajes m WHERE m.id=$1`, [ins[0].id]);
   await pool.query(

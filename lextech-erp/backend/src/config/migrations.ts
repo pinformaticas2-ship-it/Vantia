@@ -3788,6 +3788,13 @@ export async function runMigrations(): Promise<void> {
         // Respuestas a un mensaje concreto y borrados detectados al sincronizar (02/12/2026).
         `ALTER TABLE instagram_mensajes ADD COLUMN IF NOT EXISTS responde_a_mid VARCHAR(400)`,
         `ALTER TABLE instagram_mensajes ADD COLUMN IF NOT EXISTS visto_en_sync BOOLEAN NOT NULL DEFAULT FALSE`,
+        // Asistente con IA de Instagram (03/12/2026): services/instagramBot.ts.
+        `ALTER TABLE instagram_mensajes ADD COLUMN IF NOT EXISTS automatico BOOLEAN NOT NULL DEFAULT FALSE`,
+        `ALTER TABLE instagram_contactos ADD COLUMN IF NOT EXISTS bot_desactivado BOOLEAN NOT NULL DEFAULT FALSE`,
+        `ALTER TABLE instagram_contactos ADD COLUMN IF NOT EXISTS bot_ultimo_mid VARCHAR(400)`,
+        `ALTER TABLE instagram_contactos ADD COLUMN IF NOT EXISTS bot_dia DATE`,
+        `ALTER TABLE instagram_contactos ADD COLUMN IF NOT EXISTS bot_respuestas_dia INTEGER NOT NULL DEFAULT 0`,
+        `ALTER TABLE instagram_contactos ADD COLUMN IF NOT EXISTS abogado_turno VARCHAR(150)`,
       ]) {
         await client.query(sql);
       }

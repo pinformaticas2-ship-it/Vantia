@@ -4,7 +4,7 @@ import pool from '../config/database';
 // Ajustes → Automatizaciones («Últimas ejecuciones»). Nunca lanza: registrar
 // no puede romper lo que se está haciendo.
 
-export type ClaveAutomatizacion = 'vistas' | 'docsBase' | 'bienvenida' | 'recordatorios';
+export type ClaveAutomatizacion = 'vistas' | 'docsBase' | 'bienvenida' | 'recordatorios' | 'instagramBot';
 
 export async function registrarAutomatizacion(organizacionId: string, clave: ClaveAutomatizacion, ok: boolean, detalle: string): Promise<void> {
   try {

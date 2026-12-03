@@ -22,6 +22,7 @@ const FIN: Record<string, string> = {
   docsBase: 'Al crearse un expediente',
   bienvenida: 'Al dar de alta un cliente',
   recordatorios: 'Al enviar un recordatorio',
+  instagramBot: 'Al contestar el asistente',
 };
 
 export default function FlujoEditor({

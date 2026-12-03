@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useAuth } from "@clerk/clerk-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
-  AlertTriangle, ArrowLeft, CheckCircle2, Clock, Copy, ExternalLink, EyeOff, Flag, Heart, HeartHandshake, Image as ImageIcon, Instagram, Loader2,
+  AlertTriangle, ArrowLeft, Bot, CheckCircle2, Clock, Copy, ExternalLink, EyeOff, Flag, Heart, HeartHandshake, Image as ImageIcon, Instagram, Loader2,
   FileText, Lock, MessageCircle, MessageSquare, Plus, RefreshCw, Reply, Search, Send, ShieldCheck, Smile, Trash2, Upload, UserRound, X, XCircle,
 } from "lucide-react";
 import { Spinner } from "./Spinner";
@@ -52,6 +52,8 @@ interface Mensaje {
   reaccion_cliente?: string | null;
   reaccion_nuestra?: string | null;
   reaccionable?: boolean;
+  /** La escribió el asistente con IA (03/12/2026). */
+  automatico?: boolean;
   /** A qué mensaje contesta (02/12/2026). id null: ese mensaje ya no está en Vantia. */
   responde_a?: { id: string | null; direccion?: "entrante" | "saliente"; texto?: string | null; tipo?: string | null; anulado?: boolean } | null;
 }
@@ -69,6 +71,8 @@ function textoLista(s: string | null) {
   if (r) return t("Ha reaccionado {emoji} a tu mensaje", { emoji: r[1] });
   return /^\[.*\]$/.test(s) ? t(s) : s;
 }
+/** Asistente con IA en la conversación abierta (Ajustes → Automatizaciones). */
+interface Asistente { disponible: boolean; activo: boolean; pausadoAqui: boolean; abogado: string | null }
 interface Medio {
   id: string;
   caption?: string;
@@ -447,6 +451,9 @@ function BurbujaInstagram({ m, actual, juntoAnterior, visto, onReaccionar, onRes
         </div>
         {!sale && botones}
       </div>
+      {m.automatico && (
+        <p className="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-violet-500"><Bot size={11} />{t("Respuesta automática del asistente")}</p>
+      )}
       <p className={`mt-0.5 text-[11px] text-slate-400 ${sale ? "text-right" : "pl-9"} ${visto || enviandose || m.estado === "error" ? "" : "hidden group-hover:block"}`}>
         {m.estado === "error" ? (
           <span className="text-red-600">
@@ -511,7 +518,7 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
   const [sel, setSel] = useState<string>(() => searchParams.get("ig") || "");
   const igParam = searchParams.get("ig");
   useEffect(() => { if (igParam) setSel(igParam); }, [igParam]);
-  const [hilo, setHilo] = useState<{ mensajes: Mensaje[]; ventanaAbierta: boolean; ventanaCierra: string | null; agenteHumano?: boolean; vistoHasta?: string | null } | null>(null);
+  const [hilo, setHilo] = useState<{ mensajes: Mensaje[]; ventanaAbierta: boolean; ventanaCierra: string | null; agenteHumano?: boolean; vistoHasta?: string | null; asistente?: Asistente } | null>(null);
   const [texto, setTexto] = useState("");
   // Responder a un mensaje concreto (02/12/2026)
   const [respondiendo, setRespondiendo] = useState<Mensaje | null>(null);
@@ -542,7 +549,7 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
   // Cambio de conversación fluido (01/12/2026): caché por conversación, la
   // respuesta tardía de otra conversación se descarta, y se baja al final
   // antes de pintar (antes se vaciaba, salía la rueda y luego saltaba).
-  type Hilo = { mensajes: Mensaje[]; ventanaAbierta: boolean; ventanaCierra: string | null; agenteHumano?: boolean; vistoHasta?: string | null };
+  type Hilo = { mensajes: Mensaje[]; ventanaAbierta: boolean; ventanaCierra: string | null; agenteHumano?: boolean; vistoHasta?: string | null; asistente?: Asistente };
   const cacheHilos = useRef(new Map<string, Hilo>());
   const caja = useRef<HTMLDivElement>(null);
   const bajar = useRef(false);
@@ -723,6 +730,16 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
     try { await api(`/api/instagram/conversaciones/${encodeURIComponent(destino)}/mensajes/${m.id}/reaccion`, { method: "POST", body: JSON.stringify({ reaccionar: poner }) }); }
     catch (e: any) { cambiar(m.reaccion_nuestra || null); setError(e.message); }
   };
+  const [cambiandoAsistente, setCambiandoAsistente] = useState(false);
+  const cambiarAsistente = async (activo: boolean) => {
+    if (!sel) return;
+    const destino = sel;
+    setCambiandoAsistente(true);
+    try {
+      const a: Asistente = await api(`/api/instagram/conversaciones/${encodeURIComponent(destino)}/asistente`, { method: "PUT", body: JSON.stringify({ activo }) });
+      if (selRef.current === destino) setHilo((h) => (h ? { ...h, asistente: a } : h));
+    } catch (e: any) { setError(e.message); } finally { setCambiandoAsistente(false); }
+  };
   const ultimoSalienteId = hilo ? [...hilo.mensajes].reverse().find((m) => m.direccion === "saliente" && m.estado !== "error" && !m.id.startsWith("tmp-"))?.id : undefined;
   const puedeEscribir = Boolean(hilo?.ventanaAbierta);
 
@@ -783,6 +800,15 @@ function Mensajes({ api }: { api: (p: string, i?: RequestInit) => Promise<any> }
                 <p className="truncate text-sm font-bold text-slate-900">{nombreDe(actual)}</p>
                 {actual.username && <a href={`https://instagram.com/${actual.username}`} target="_blank" rel="noreferrer" className="text-xs text-slate-500 hover:underline">@{actual.username}</a>}
               </div>
+              {hilo?.asistente?.disponible && (
+                <button type="button" onClick={() => void cambiarAsistente(!hilo.asistente!.activo)} disabled={cambiandoAsistente}
+                  title={hilo.asistente.activo ? t("El asistente con IA contesta lo básico en esta conversación. Pulsa para pausarlo aquí.") : t("El asistente está pausado en esta conversación. Pulsa para reactivarlo.")}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold ${hilo.asistente.activo ? "border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100" : "border-slate-200 text-slate-500 hover:bg-slate-50"}`}>
+                  {cambiandoAsistente ? <Loader2 size={12} className="animate-spin" /> : <Bot size={13} />}
+                  <span className="hidden sm:inline">{hilo.asistente.activo ? t("Asistente activo") : t("Asistente pausado")}</span>
+                </button>
+              )}
+              {hilo?.asistente?.abogado && <span className="hidden shrink-0 text-[11px] text-slate-400 lg:inline">{t("De turno:")}{" "}<b className="text-slate-600" data-sin-traducir>{hilo.asistente.abogado}</b></span>}
               <BotonCrm api={api} c={actual} />
             </div>
             <div ref={caja} className="relative min-h-0 flex-1 overflow-y-auto bg-white px-3 py-4 sm:px-5"

@@ -111,6 +111,11 @@ export const DISPARADORES: Record<string, { etiqueta: string; descripcion: strin
     variables: [V('cita.titulo', 'Título de la cita'), V('cita.fecha', 'Fecha'), V('cita.hora', 'Hora'), ...CLIENTE, ...COMUNES],
     ejemplo: { cita: { titulo: 'Reunión', fecha: 'jueves, 19 de noviembre', hora: '10:00' }, cliente: { nombre: 'María López', email: 'maria@example.com' } },
   },
+  'instagram.respondido': {
+    etiqueta: 'El asistente de Instagram contesta', descripcion: 'Después de cada respuesta automática del asistente con IA a un mensaje de Instagram.',
+    variables: [V('instagram.usuario', 'Usuario de Instagram'), V('instagram.nombre', 'Nombre'), V('instagram.mensaje', 'Lo que preguntó'), V('instagram.respuesta', 'Lo que contestó el asistente'), V('abogado.nombre', 'Abogado de turno'), ...COMUNES],
+    ejemplo: { instagram: { usuario: '@jorge_ruiz', nombre: 'Jorge Ruiz', mensaje: '¿Lleváis despidos?', respuesta: 'Sí, llevamos derecho laboral…' }, abogado: { nombre: 'Ana Pérez' } },
+  },
   'webhook.entrante': {
     etiqueta: 'Llega una petición de otra herramienta', descripcion: 'Un formulario web, Zapier, Make… envía datos a una dirección propia de esta automatización.',
     variables: [V('entrada.nombre', 'Dato «nombre» recibido'), V('entrada.email', 'Dato «email» recibido'), V('entrada.telefono', 'Dato «telefono» recibido'), V('entrada.mensaje', 'Dato «mensaje» recibido'), ...COMUNES],
@@ -124,6 +129,7 @@ for (const d of Object.values(DISPARADORES)) d.variables.push(...SALIDAS);
 /** Evento con el que termina cada automatización de serie. */
 export const EVENTO_DE_SERIE: Record<string, string> = {
   vistas: 'vista.aceptada', docsBase: 'expediente.creado', bienvenida: 'cliente.creado', recordatorios: 'recordatorio.enviado',
+  instagramBot: 'instagram.respondido',
 };
 export const ESTADOS_EXPEDIENTE = ['abierto', 'suspendido', 'cerrado', 'archivado'];
 export const TIPOS_CITA = ['cita', 'reunion', 'llamada', 'video', 'vista', 'otro'];
@@ -561,6 +567,7 @@ async function serieActiva(org: string, clave: string): Promise<boolean> {
   if (clave === 'docsBase') return Boolean(o.docs_base_config?.activo);
   if (clave === 'bienvenida') return o.automatizaciones?.bienvenida?.activo !== false;
   if (clave === 'recordatorios') return o.automatizaciones?.recordatorios?.activo === true;
+  if (clave === 'instagramBot') return o.automatizaciones?.instagramBot?.activo === true;
   return false;
 }
 

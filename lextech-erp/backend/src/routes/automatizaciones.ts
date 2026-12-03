@@ -7,6 +7,8 @@ import { normalizarRecordatorios, rellenarRecordatorio, TIPOS_RECORDABLES, varsD
 import { ultimasEjecuciones } from '../utils/automatizacionesRegistro';
 import { DISPARADORES, ESTADOS_EXPEDIENTE, EVENTO_DE_SERIE, MODELOS_IA, TIPOS_CITA, ejecutarFlujo, generarFlujoConIA, muestrasDe, probarFlujo, proximaEjecucion, recibirWebhook, validarFlujo } from '../services/motorAutomatizaciones';
 import { iaDisponible } from '../utils/iaVantia';
+import { configBot, normalizarBot, generarRespuestaBot, DERIVACION_POR_DEFECTO, NOMBRE_POR_DEFECTO } from '../services/instagramBot';
+import { resolveUserName } from '../controllers/activityController';
 
 // Ajustes → Automatizaciones (12/11/2026): resumen de todas (estado, cifras
 // y últimas ejecuciones) y los ajustes de las que no tienen ruta propia
@@ -38,7 +40,7 @@ router.get('/', requireAuth, async (req: any, res: Response) => {
     const a = o.automatizaciones || {};
     const recordatorios = normalizarRecordatorios(a.recordatorios);
     const [cuenta, docs, vistasRecibidas, vistasAceptadas, vistasPendientes, docsGenerados, bienvenidas, recordados, proximos,
-      ultVistas, ultBienvenida, ultRecordatorios] = await Promise.all([
+      ultVistas, ultBienvenida, ultRecordatorios, bot] = await Promise.all([
       pool.query(`SELECT email FROM email_accounts WHERE organizacion_id = $1 AND active = true ORDER BY created_at LIMIT 1`, [org]).catch(() => ({ rows: [] as any[] })),
       docsBaseConfig(org),
       contar(`SELECT COUNT(*) AS n FROM vistas_solicitudes WHERE organizacion_id = $1 AND created_at > NOW() - INTERVAL '30 days'`, [org]),
@@ -63,6 +65,7 @@ router.get('/', requireAuth, async (req: any, res: Response) => {
       ).catch(() => ({ rows: [] as any[] })),
       ultimasEjecuciones(org, 'bienvenida'),
       ultimasEjecuciones(org, 'recordatorios'),
+      resumenBot(org),
     ]);
     res.json({
       success: true,
@@ -89,11 +92,75 @@ router.get('/', requireAuth, async (req: any, res: Response) => {
           ultimas: ultBienvenida,
         },
         recordatorios: { ...recordatorios, tiposPosibles: TIPOS_RECORDABLES, enviados30: recordados, proximos7: proximos, ultimas: ultRecordatorios },
+        instagramBot: bot,
       },
     });
   } catch (e: any) {
     fallo(res, e?.message || 'No se pudieron cargar las automatizaciones', 500);
   }
+});
+
+// ── Asistente con IA de Instagram (03/12/2026) ──────────────────────────────
+async function resumenBot(org: string) {
+  const [cfg, cuenta, o, respondidas, ultimas, miembros] = await Promise.all([
+    configBot(org),
+    pool.query(`SELECT username FROM instagram_cuentas WHERE organizacion_id=$1`, [org]).catch(() => ({ rows: [] as any[] })),
+    pool.query(`SELECT telefono, email_contacto, web FROM organizaciones WHERE id=$1`, [org]).catch(() => ({ rows: [] as any[] })),
+    contar(`SELECT COUNT(*) AS n FROM automatizaciones_registro WHERE organizacion_id = $1 AND clave = 'instagramBot' AND ok AND created_at > NOW() - INTERVAL '30 days'`, [org]),
+    ultimasEjecuciones(org, 'instagramBot'),
+    pool.query(`SELECT user_id, rol FROM organizacion_miembros WHERE organizacion_id = $1 ORDER BY created_at ASC`, [org]).catch(() => ({ rows: [] as any[] })),
+  ]);
+  const conversaciones30 = await contar(
+    `SELECT COUNT(DISTINCT igsid) AS n FROM instagram_mensajes WHERE organizacion_id = $1 AND automatico AND created_at > NOW() - INTERVAL '30 days'`, [org]);
+  return {
+    ...cfg,
+    conectada: Boolean(cuenta.rows[0]), usuario: cuenta.rows[0]?.username || null,
+    iaDisponible: iaDisponible(),
+    // Lo que se usa si no se rellena (Mi Despacho).
+    contactoDespacho: { telefono: o.rows[0]?.telefono || '', email: o.rows[0]?.email_contacto || '', web: o.rows[0]?.web || '' },
+    derivacionPorDefecto: DERIVACION_POR_DEFECTO, nombrePorDefecto: NOMBRE_POR_DEFECTO,
+    respondidas30: respondidas, conversaciones30,
+    ultimas,
+    miembros: await Promise.all(miembros.rows.map(async (m: any) => ({ userId: m.user_id, rol: m.rol, nombre: await resolveUserName(m.user_id).catch(() => m.user_id) }))),
+  };
+}
+
+router.put('/instagram-bot', requireAuth, async (req: any, res: Response) => {
+  if (!esGestor(req)) return fallo(res, 'Solo el propietario o un administrador.', 403);
+  const cfg = normalizarBot(req.body || {});
+  try {
+    if (cfg.activo) {
+      const { rowCount } = await pool.query(`SELECT 1 FROM instagram_cuentas WHERE organizacion_id=$1`, [req.organizacionId]);
+      if (!rowCount) return fallo(res, 'Conecta primero la cuenta de Instagram en Comunicación Externa.');
+    }
+    // Los abogados de turno tienen que ser de este despacho.
+    if (cfg.abogados.length) {
+      const { rows } = await pool.query(`SELECT user_id FROM organizacion_miembros WHERE organizacion_id=$1 AND user_id = ANY($2::text[])`, [req.organizacionId, cfg.abogados]);
+      const validos = new Set(rows.map((r: any) => r.user_id));
+      cfg.abogados = cfg.abogados.filter((a) => validos.has(a));
+    }
+    await pool.query(
+      `UPDATE organizaciones SET automatizaciones = COALESCE(automatizaciones, '{}'::jsonb) || jsonb_build_object('instagramBot', $2::jsonb), updated_at = NOW() WHERE id = $1`,
+      [req.organizacionId, JSON.stringify(cfg)],
+    );
+    logActivityForReq(req, `Automatización «Asistente de Instagram» ${cfg.activo ? 'activada' : 'desactivada'}`, 'ORGANIZACION', req.organizacionId).catch(() => {});
+    res.json({ success: true, data: cfg });
+  } catch (e: any) { fallo(res, e?.message || 'No se pudo guardar', 500); }
+});
+
+// Probar el asistente con lo que se está editando: no envía nada.
+router.post('/instagram-bot/probar', requireAuth, async (req: any, res: Response) => {
+  const mensaje = typeof req.body?.mensaje === 'string' ? req.body.mensaje.trim().slice(0, 1000) : '';
+  if (!mensaje) return fallo(res, 'Escribe una pregunta de ejemplo.');
+  if (!iaDisponible()) return fallo(res, 'La IA (Gemini) no está configurada en el servidor.');
+  try {
+    const cfg = normalizarBot({ ...(req.body?.config || {}), activo: true });
+    const { rows } = await pool.query(`SELECT nombre, telefono, email_contacto, web FROM organizaciones WHERE id=$1`, [req.organizacionId]);
+    const o = rows[0] || {};
+    const r = await generarRespuestaBot(cfg, o.nombre || 'el despacho', { telefono: o.telefono, email: o.email_contacto, web: o.web },
+      [{ quien: 'cliente', texto: mensaje }], false);
+    res.json({ success: true, data: { responder: r.responder, texto: r.texto } });
+  } catch (e: any) { fallo(res, e?.message || 'No se pudo probar', 500); }
 });
 
 router.put('/bienvenida', requireAuth, async (req: any, res: Response) => {

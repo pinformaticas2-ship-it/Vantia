@@ -22,7 +22,7 @@ const imagen = (tono: number, texto: string) =>
 
 interface Contacto { igsid: string; username: string; nombre: string; noLeidos: number; inboundMin: number }
 interface Msg { id: string; direccion: "entrante" | "saliente"; texto: string | null; adjuntos: { tipo: string; url: string | null; nombre?: string | null }[] | null; enviado_por: string | null; created_at: string;
-  reaccion_cliente?: string | null; reaccion_nuestra?: string | null; reaccionable?: boolean; estado?: string;
+  reaccion_cliente?: string | null; reaccion_nuestra?: string | null; reaccionable?: boolean; estado?: string; automatico?: boolean;
   responde_a?: { id: string | null; direccion?: "entrante" | "saliente"; texto?: string | null; tipo?: string | null } | null }
 interface Coment { id: string; text: string; username: string; timestamp: string; hidden: boolean; like_count: number; replies: { data: { id: string; text: string; username: string; timestamp: string }[] } }
 
@@ -35,7 +35,7 @@ function estadoInicial() {
   const mensajes: Record<string, Msg[]> = {
     d1: [
       { id: "m1", direccion: "entrante", texto: "Buenas tardes", adjuntos: null, enviado_por: null, created_at: hace(12) },
-      { id: "m2", direccion: "saliente", texto: "¡Hola, Marta! ¿En qué podemos ayudarte?", adjuntos: null, enviado_por: "Equipo del despacho", created_at: hace(10) },
+      { id: "m2", direccion: "saliente", texto: "¡Hola, Marta! Soy el asistente automático del despacho. Atendemos de lunes a viernes de 9:00 a 14:00 y de 16:00 a 19:00, y puedes llamarnos al 968 00 00 00.\n\nPara darte una respuesta concreta sobre tu caso, tiene que revisarlo uno de nuestros abogados. Si nos dejas tu nombre y un teléfono, te contactamos lo antes posible.", adjuntos: null, enviado_por: "Asistente virtual", created_at: hace(10), automatico: true, reaccionable: true },
       { id: "m3", direccion: "entrante", texto: "Mi padre falleció hace un mes y no sabemos cómo empezar con la herencia. ¿Lleváis estos temas?", adjuntos: null, enviado_por: null, created_at: hace(2) },
     ],
     d2: [
@@ -76,7 +76,7 @@ function estadoInicial() {
       { id: "c4", text: "A mí me despidieron ayer, ¿qué hago?", username: "lucia_pm", timestamp: hace(300), hidden: false, like_count: 2, replies: { data: [] } },
     ],
   };
-  return { contactos, mensajes, medios, comentarios, historias, publicaciones: 0 };
+  return { contactos, mensajes, medios, comentarios, historias, publicaciones: 0, asistentePausado: {} as Record<string, boolean> };
 }
 
 type Estado = ReturnType<typeof estadoInicial>;
@@ -136,13 +136,18 @@ async function responder(e: Estado, metodo: string, ruta: string, body: any): Pr
       e.mensajes[c.igsid].push(m);
       return respuesta(m);
     }
+    if (seg[2] === "asistente" && metodo === "PUT") {
+      e.asistentePausado[c.igsid] = body?.activo === false;
+      return respuesta({ disponible: true, activo: !e.asistentePausado[c.igsid], pausadoAqui: e.asistentePausado[c.igsid], abogado: "Ana Pérez" });
+    }
     if (seg[2] === "mensajes" && seg[4] === "reaccion") {
       const m = e.mensajes[c.igsid].find((x) => x.id === seg[3]);
       if (m) m.reaccion_nuestra = body?.reaccionar === false ? null : "❤️";
       return respuesta({ reaccion: m?.reaccion_nuestra ?? null });
     }
     const ultSal = [...e.mensajes[c.igsid]].reverse().find((x) => x.direccion === "saliente");
-    return respuesta({ mensajes: e.mensajes[c.igsid], ventanaAbierta: ventana(c), ventanaCierra: ventana(c) ? cierra : null, vistoHasta: c.igsid === "d2" && ultSal ? ultSal.created_at : null });
+    return respuesta({ mensajes: e.mensajes[c.igsid], ventanaAbierta: ventana(c), ventanaCierra: ventana(c) ? cierra : null, vistoHasta: c.igsid === "d2" && ultSal ? ultSal.created_at : null,
+      asistente: { disponible: true, activo: !e.asistentePausado[c.igsid], pausadoAqui: Boolean(e.asistentePausado[c.igsid]), abogado: "Ana Pérez" } });
   }
   if (seg[0] === "medios" && seg[2] === "comentarios") {
     return respuesta(e.comentarios[seg[1]] || []);

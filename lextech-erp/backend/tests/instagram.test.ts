@@ -498,3 +498,116 @@ test('instagram: responder a un mensaje, reacciones del cliente y borrados (02/1
     // (se prueba aparte: aquí basta con que la consulta completa se haya hecho)
   } finally { (global as any).fetch = realFetch; }
 });
+
+test('instagram: asistente con IA — contesta lo básico, deriva siempre y no se pisa con nadie (03/12/2026)', { skip }, async () => {
+  const bot = await import('../src/services/instagramBot');
+  const realFetch = global.fetch;
+  const metas: any[] = [];
+  const prompts: string[] = [];
+  let respuestaIA: any = { responder: true, respuesta: 'Hola, soy el asistente automático. Nuestro horario es de 9 a 14.', derivacion: 'Lo revisará un abogado.', motivo: 'horario' };
+  let n = 0;
+  (global as any).fetch = async (url: string, init?: any) => {
+    const body = init?.body ? JSON.parse(init.body) : null;
+    if (String(url).includes('generativelanguage')) {
+      prompts.push(JSON.stringify(body));
+      await espera(30); // para que dos a la vez se solapen de verdad
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(respuestaIA) }] } }] }), { status: 200 });
+    }
+    if (String(url).includes('/messages') && body?.message) metas.push({ url: String(url), body }); // solo los envíos (no el perfil ni el «visto»)
+    return new Response(JSON.stringify({ recipient_id: 'cli_bot', message_id: `m-bot-${++n}` }), { status: 200 });
+  };
+  const llega = (mid: string, texto: string) => ig.procesarWebhook({ object: 'instagram', entry: [{ id: '1784000', messaging: [
+    { sender: { id: 'cli_bot' }, recipient: { id: '1784000' }, timestamp: Date.now(), message: { mid, text: texto } }] }] });
+  const ponerConfig = (c: any) => pool.query(
+    `UPDATE organizaciones SET automatizaciones = COALESCE(automatizaciones, '{}'::jsonb) || jsonb_build_object('instagramBot', $2::jsonb) WHERE id=$1`,
+    [org, JSON.stringify(bot.normalizarBot(c))]);
+  process.env.GEMINI_API_KEY = 'clave_test';
+  process.env.INSTAGRAM_BOT_AUTO = '0'; // sin temporizadores: se llama a mano
+  try {
+    // Apagado por defecto.
+    await llega('b1', '¿Qué horario tenéis?');
+    assert.equal(await bot.responderConBot(org, 'cli_bot'), 'apagado');
+    assert.equal(metas.length, 0);
+
+    await pool.query(`INSERT INTO organizacion_miembros (organizacion_id, user_id, rol) VALUES ($1,'abog_1','miembro'), ($1,'abog_2','miembro') ON CONFLICT DO NOTHING`, [org]).catch(() => {});
+    await ponerConfig({ activo: true, faq: [{ pregunta: '¿Precio primera consulta?', respuesta: '50 euros' }], abogados: ['abog_1', 'abog_2'], derivacion: 'Lo revisará un abogado.' });
+
+    // Dos a la vez (webhook y sincronización): contesta uno solo.
+    const [r1, r2] = await Promise.all([bot.responderConBot(org, 'cli_bot'), bot.responderConBot(org, 'cli_bot')]);
+    assert.deepEqual([r1, r2].sort(), ['respondido', 'ya_respondido']);
+    assert.equal(metas.length, 1);
+    const enviado = metas[0].body;
+    assert.equal(enviado.recipient.id, 'cli_bot');
+    assert.match(enviado.message.text, /Nuestro horario/);
+    assert.match(enviado.message.text, /Lo revisará un abogado\.$/, 'siempre termina derivando al abogado');
+    assert.equal(enviado.tag, undefined, 'nunca como agente humano');
+    // Lo que se le dice a la IA: sus preguntas frecuentes y la prohibición de asesorar.
+    assert.match(prompts[0], /50 euros/);
+    assert.match(prompts[0], /NUNCA des asesoramiento jur/);
+    const hilo = (await call(ig.verConversacion, { params: { igsid: 'cli_bot' } })).body.data;
+    const auto = hilo.mensajes.find((m: any) => m.direccion === 'saliente');
+    assert.equal(auto.automatico, true);
+    assert.equal(hilo.asistente.activo, true);
+    const { rows: [c1] } = await pool.query(`SELECT abogado_turno FROM instagram_contactos WHERE organizacion_id=$1 AND igsid='cli_bot'`, [org]);
+    assert.equal(c1.abogado_turno, 'abog_1');
+    assert.equal((await pool.query(`SELECT COUNT(*)::int AS n FROM automatizaciones_registro WHERE organizacion_id=$1 AND clave='instagramBot' AND ok`, [org])).rows[0].n, 1);
+
+    // El eco del webhook de su propio mensaje no lo cuenta como respuesta de una persona.
+    const midBot = (await pool.query(`SELECT mid FROM instagram_mensajes WHERE organizacion_id=$1 AND igsid='cli_bot' AND automatico`, [org])).rows[0].mid;
+    await ig.procesarWebhook({ object: 'instagram', entry: [{ id: '1784000', messaging: [
+      { sender: { id: '1784000' }, recipient: { id: 'cli_bot' }, timestamp: Date.now(), message: { mid: midBot, text: enviado.message.text, is_echo: true } }] }] });
+    await llega('b2', '¿Y cuánto cuesta la primera consulta?');
+    assert.equal(await bot.responderConBot(org, 'cli_bot'), 'respondido');
+    // Misma conversación → mismo abogado (no rota).
+    assert.equal((await pool.query(`SELECT abogado_turno FROM instagram_contactos WHERE organizacion_id=$1 AND igsid='cli_bot'`, [org])).rows[0].abogado_turno, 'abog_1');
+
+    // Si contesta una persona del despacho, el asistente se calla.
+    await call(ig.enviarMensaje, { params: { igsid: 'cli_bot' }, body: { texto: 'Te llamo yo ahora, Ana.' } });
+    await llega('b3', 'Vale, gracias');
+    assert.equal(await bot.responderConBot(org, 'cli_bot'), 'humano');
+
+    // Otra conversación: el siguiente abogado de turno. Pausada a mano: no contesta.
+    await ig.procesarWebhook({ object: 'instagram', entry: [{ id: '1784000', messaging: [
+      { sender: { id: 'cli_bot2' }, recipient: { id: '1784000' }, timestamp: Date.now(), message: { mid: 'c2', text: 'Hola' } }] }] });
+    assert.equal((await call(ig.cambiarAsistenteConversacion, { params: { igsid: 'cli_bot2' }, body: { activo: false } })).body.data.pausadoAqui, true);
+    assert.equal(await bot.responderConBot(org, 'cli_bot2'), 'pausado');
+    await call(ig.cambiarAsistenteConversacion, { params: { igsid: 'cli_bot2' }, body: { activo: true } });
+    assert.equal(await bot.responderConBot(org, 'cli_bot2'), 'respondido');
+    assert.equal((await pool.query(`SELECT abogado_turno FROM instagram_contactos WHERE organizacion_id=$1 AND igsid='cli_bot2'`, [org])).rows[0].abogado_turno, 'abog_2');
+    // Otro despacho no puede pausarla.
+    assert.equal((await call(ig.cambiarAsistenteConversacion, { params: { igsid: 'cli_bot2' }, org: otraOrg, body: { activo: false } })).status, 404);
+
+    // Límite diario por conversación.
+    await ponerConfig({ activo: true, maxRespuestasDia: 2, abogados: ['abog_1'] });
+    await ig.procesarWebhook({ object: 'instagram', entry: [{ id: '1784000', messaging: [
+      { sender: { id: 'cli_bot2' }, recipient: { id: '1784000' }, timestamp: Date.now(), message: { mid: 'c3', text: '¿Dónde estáis?' } }] }] });
+    assert.equal(await bot.responderConBot(org, 'cli_bot2'), 'respondido');
+    await ig.procesarWebhook({ object: 'instagram', entry: [{ id: '1784000', messaging: [
+      { sender: { id: 'cli_bot2' }, recipient: { id: '1784000' }, timestamp: Date.now(), message: { mid: 'c4', text: '¿Y el teléfono?' } }] }] });
+    assert.equal(await bot.responderConBot(org, 'cli_bot2'), 'limite');
+
+    // Si la IA falla, no se envía nada, queda registrado y se puede reintentar.
+    await pool.query(`UPDATE instagram_contactos SET bot_respuestas_dia=0 WHERE organizacion_id=$1 AND igsid='cli_bot2'`, [org]);
+    respuestaIA = { responder: true, respuesta: '' };
+    const antes = metas.length;
+    await assert.rejects(bot.responderConBot(org, 'cli_bot2'));
+    assert.equal(metas.length, antes);
+    respuestaIA = { responder: true, respuesta: 'Estamos en Calle Mayor 1.', derivacion: 'Lo revisará un abogado.' };
+    assert.equal(await bot.responderConBot(org, 'cli_bot2'), 'respondido');
+
+    // Horario: «solo fuera de horario» no contesta un martes a las 11 (Madrid) y sí a las 22.
+    const h = bot.normalizarBot({ horario: { modo: 'fuera_horario', dias: [1, 2, 3, 4, 5], desde: '09:00', hasta: '19:00' } }).horario;
+    assert.equal(bot.tocaPorHorario(h, new Date('2026-12-01T10:00:00Z')), false);
+    assert.equal(bot.tocaPorHorario(h, new Date('2026-12-01T21:00:00Z')), true);
+    assert.equal(bot.tocaPorHorario(h, new Date('2026-12-05T10:00:00Z')), true, 'sábado');
+    // La respuesta se recorta para Instagram, pero el cierre nunca se pierde.
+    respuestaIA = { responder: true, respuesta: 'x '.repeat(900), derivacion: 'Lo revisará un abogado.' };
+    const largo = await bot.generarRespuestaBot(bot.normalizarBot({}), 'D', {}, [{ quien: 'cliente', texto: 'hola' }], false);
+    assert.ok(Buffer.byteLength(largo.texto, 'utf8') <= 1000);
+    assert.match(largo.texto, /Lo revisará un abogado\.$/);
+  } finally {
+    (global as any).fetch = realFetch;
+    delete process.env.GEMINI_API_KEY;
+    await pool.query(`UPDATE organizaciones SET automatizaciones = automatizaciones - 'instagramBot' WHERE id=$1`, [org]);
+  }
+});

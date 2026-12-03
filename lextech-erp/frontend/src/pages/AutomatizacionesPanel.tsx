@@ -4,7 +4,7 @@ import { useAuth } from '@clerk/clerk-react';
 import { Link } from 'react-router-dom';
 import {
   AlarmClock, AlertTriangle, BellRing, CalendarCheck, CalendarClock, CalendarPlus, CalendarSearch, Check, CheckCircle2, FileText,
-  FolderPlus, GitBranch, Loader2, Mail, MailCheck, Paperclip, Reply, Search, Send, Sparkles, UserPlus, Workflow, X, XCircle, type LucideIcon,
+  Bot, FolderPlus, GitBranch, Loader2, Mail, MailCheck, Paperclip, Reply, Search, Send, Sparkles, UserPlus, Workflow, X, XCircle, type LucideIcon,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { aviso } from '../lib/avisos';
@@ -12,6 +12,7 @@ import { notifyVistasChanged } from '../lib/useVistasStatus';
 import VistasCorreoConfigModal, { CorreoConfig } from '../components/VistasCorreoConfigModal';
 import FlujoEditor, { Campo, CampoCorreo, CampoLista, campoCls, type PasoFlujo } from '../components/FlujoEditor';
 import MisAutomatizaciones from './AutomatizacionesPropias';
+import FlujoInstagramBot, { configDe, type ResumenBot } from '../components/automatizaciones/FlujoInstagramBot';
 import { locale, t, tn } from '../lib/i18n';
 
 // Ajustes → Automatizaciones (12/11/2026). Fichas como las de Integraciones,
@@ -21,7 +22,7 @@ import { locale, t, tn } from '../lib/i18n';
 // Backend: /api/automatizaciones (resumen, bienvenida, recordatorios),
 // /api/vistas/config (vistas por correo) y /api/docs-base/config.
 
-type Clave = 'vistas' | 'docsBase' | 'bienvenida' | 'recordatorios';
+type Clave = 'vistas' | 'docsBase' | 'bienvenida' | 'recordatorios' | 'instagramBot';
 interface Ejecucion { ok: boolean; detalle: string; created_at: string; asunto?: string | null; estado?: string }
 /** El asunto del correo tal cual; el estado, en el idioma del usuario. */
 const textoEjecucion = (u: Ejecucion) => (u.estado ? `${u.asunto || t('(Sin asunto)')} · ${t(u.estado)}` : u.detalle);
@@ -32,6 +33,7 @@ interface Resumen {
   docsBase: { activo: boolean; docs: Record<string, boolean>; generados30: number };
   bienvenida: { activo: boolean; asunto: string; cuerpo: string; firma: string; asuntoPorDefecto: string; cuerpoPorDefecto: string; enviados30: number; ultimas: Ejecucion[] };
   recordatorios: RecordatoriosCfg & { tiposPosibles: string[]; enviados30: number; proximos7: number; ultimas: Ejecucion[] };
+  instagramBot?: ResumenBot;
 }
 interface RecordatoriosCfg { activo: boolean; diasAntes: number; hora: string; tipos: string[]; asunto: string; cuerpo: string; avisarResponsable: boolean }
 interface VistasCfg {
@@ -174,6 +176,7 @@ export default function AutomatizacionesPanel() {
         setVistas(r.data); notifyVistasChanged(); setEligiendoBuzon(false);
       } else if (clave === 'docsBase') await put('/api/docs-base/config', { activo: !res.docsBase.activo });
       else if (clave === 'bienvenida') await put('/api/automatizaciones/bienvenida', { activo: !res.bienvenida.activo });
+      else if (clave === 'instagramBot') { if (res.instagramBot) await put('/api/automatizaciones/instagram-bot', { ...configDe(res.instagramBot), activo: !res.instagramBot.activo }); }
       else {
         const { tiposPosibles, enviados30, proximos7, ultimas, ...cfg } = res.recordatorios;
         await put('/api/automatizaciones/recordatorios', { ...cfg, activo: !cfg.activo });
@@ -194,6 +197,7 @@ export default function AutomatizacionesPanel() {
   const sinCorreo = !res.cuentaCorreo ? t('El despacho no tiene ninguna cuenta de correo conectada: no se puede enviar nada. Conéctala en Correo.') : null;
   const docsEnFlujo = DOCS_BASE.filter((d) => res.docsBase.docs?.[d.tipo] !== false).length;
   const r = res.recordatorios;
+  const bot = res.instagramBot;
 
   return (
     <div>
@@ -267,6 +271,29 @@ export default function AutomatizacionesPanel() {
           ultimas={r.ultimas}
           puedeCambiar={gestor} cambiando={cambiando === 'recordatorios'} onCambiar={() => void cambiar('recordatorios')}
           onFlujo={() => setAbierto('recordatorios')} puedeVerFlujo />
+
+        {bot && (
+          <Ficha icono={Bot} fondo="bg-pink-50 text-pink-600" titulo={t('Asistente de Instagram (IA)')}
+            subtitulo={t('Mensaje por Instagram → respuesta básica y abogado de turno')}
+            activo={bot.activo} revisar={!bot.conectada || !bot.iaDisponible || (bot.avisarAbogado && !bot.abogados.length)}
+            descripcion={t('Contesta solo a los mensajes directos de Instagram con lo básico (contacto, horario, cómo pedir cita y vuestras preguntas frecuentes) y siempre deja la consulta para que la revise el abogado de turno. Nunca da asesoramiento jurídico.')}
+            cifras={[
+              { valor: bot.respondidas30, etiqueta: t('respuestas (30 días)') },
+              { valor: bot.conversaciones30, etiqueta: t('conversaciones (30 días)') },
+              { valor: bot.usuario ? <span className="block truncate text-xs font-semibold" data-sin-traducir>@{bot.usuario}</span> : '—', etiqueta: t('cuenta de Instagram') },
+            ]}
+            avisos={[
+              !bot.conectada ? t('No hay ninguna cuenta de Instagram conectada. Conéctala en Comunicación Externa → Instagram para poder activarlo.') : null,
+              bot.activo && !bot.iaDisponible ? t('La IA (Gemini) no está configurada en el servidor: el asistente no puede contestar.') : null,
+              bot.activo && bot.avisarAbogado && !bot.abogados.length ? t('Elige en el flujo quién está de turno para que le llegue el aviso.') : null,
+            ]}
+            ultimas={bot.ultimas}
+            pie={bot.conectada ? (
+              <p className="mt-3 text-xs text-slate-500"><Link to="/dashboard/whatsapp?canal=instagram&ver=mensajes" className="font-bold text-red-600 hover:underline">{t('Ver mensajes de Instagram →')}</Link></p>
+            ) : null}
+            puedeCambiar={gestor && (bot.conectada || bot.activo)} cambiando={cambiando === 'instagramBot'} onCambiar={() => void cambiar('instagramBot')}
+            onFlujo={() => setAbierto('instagramBot')} puedeVerFlujo />
+        )}
       </div>
 
       <MisAutomatizaciones puedeEditar={gestor} />
@@ -277,6 +304,7 @@ export default function AutomatizacionesPanel() {
       )}
       {abierto === 'docsBase' && <FlujoDocs docs={res.docsBase.docs} activo={res.docsBase.activo} puedeEditar={gestor} onCerrar={() => setAbierto(null)} onGuardado={cargar} put={put} />}
       {abierto === 'bienvenida' && <FlujoBienvenida datos={res.bienvenida} cuenta={res.cuentaCorreo} puedeEditar={gestor} onCerrar={() => setAbierto(null)} onGuardado={cargar} put={put} />}
+      {abierto === 'instagramBot' && bot && <FlujoInstagramBot datos={bot} puedeEditar={gestor} onCerrar={() => setAbierto(null)} onGuardado={cargar} />}
       {abierto === 'recordatorios' && <FlujoRecordatorios datos={res.recordatorios} cuenta={res.cuentaCorreo} puedeEditar={gestor} onCerrar={() => setAbierto(null)} onGuardado={cargar} put={put} />}
 
       {eligiendoBuzon && vistas && (

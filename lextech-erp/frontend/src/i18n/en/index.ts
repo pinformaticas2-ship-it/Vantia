@@ -22,3 +22,4 @@ import './plantillasEditor';
 import './formulasVariables';
 import './expedienteFicha';
 import './instagramPerfil';
+import './instagramBot';
