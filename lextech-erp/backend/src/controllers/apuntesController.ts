@@ -77,7 +77,7 @@ export const updateApunte = async (req: any, res: Response) => {
     updates.push(`importe = $${vals.length + 1}`); vals.push(n);
   }
   if (fecha !== undefined) { updates.push(`fecha = $${vals.length + 1}`); vals.push(fecha); }
-  if (notas !== undefined) { updates.push(`notas = ${vals.length + 1}`); vals.push(notas?.trim() || null); }
+  if (notas !== undefined) { updates.push(`notas = $${vals.length + 1}`); vals.push(notas?.trim() || null); }
   if (req.body?.categoria !== undefined) {
     if (!VALID_CATEGORIAS.includes(req.body.categoria)) return res.status(400).json({ success: false, error: 'Categoría inválida.' });
     updates.push(`categoria = $${vals.length + 1}`); vals.push(req.body.categoria);

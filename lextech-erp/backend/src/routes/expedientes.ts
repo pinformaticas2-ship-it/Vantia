@@ -46,6 +46,9 @@ import {
   antesDeCerrar, verCorreosJuzgado, leerNotificacion,
 } from '../controllers/expedienteFlujoController';
 import { crearFirma, listarFirmas, anularFirma } from '../controllers/firmasController';
+import {
+  personasEfectivo, guardarPlantillaEfectivo, listarRecibosEfectivo, crearReciboEfectivo, pdfReciboEfectivo, anularReciboEfectivo,
+} from '../controllers/efectivoController';
 
 import { expedienteDelDespacho } from '../middleware/expedienteDelDespacho';
 const leerUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
@@ -80,6 +83,13 @@ router.post('/:id/notificaciones/leer', requireAuth, expedienteDelDespacho, expe
 router.get('/:id/firmas',           requireAuth, expedienteDelDespacho, listarFirmas);
 router.post('/:id/firmas',          requireAuth, expedienteDelDespacho, crearFirma);
 router.delete('/:id/firmas/:firmaId', requireAuth, expedienteDelDespacho, anularFirma);
+// Pagos y cobros en efectivo con recibo firmado (03/12/2026)
+router.get('/:id/efectivo/personas',          requireAuth, expedienteDelDespacho, personasEfectivo);
+router.put('/:id/efectivo/plantilla',         requireAuth, expedienteDelDespacho, guardarPlantillaEfectivo);
+router.get('/:id/efectivo',                   requireAuth, expedienteDelDespacho, listarRecibosEfectivo);
+router.post('/:id/efectivo',                  requireAuth, expedienteDelDespacho, crearReciboEfectivo);
+router.get('/:id/efectivo/:reciboId/pdf',     requireAuth, expedienteDelDespacho, pdfReciboEfectivo);
+router.delete('/:id/efectivo/:reciboId',      requireAuth, expedienteDelDespacho, anularReciboEfectivo);
 router.get('/:id/related', requireAuth, getRelatedExpedientes);
 router.post('/:id/related', requireAuth, addRelatedExpediente);
 router.delete('/:id/related/:relatedId', requireAuth, removeRelatedExpediente);

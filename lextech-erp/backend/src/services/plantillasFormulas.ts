@@ -180,7 +180,7 @@ function numeroEnLetras(n: number): string {
   return neg + enteroEnLetras(ent) + (dec ? ' con ' + enteroEnLetras(dec) : '');
 }
 
-function eurosEnLetras(n: number): string {
+export function eurosEnLetras(n: number): string {
   if (!Number.isFinite(n)) return '';
   const neg = n < 0 ? 'menos ' : '';
   let cents = Math.round(Math.abs(n) * 100);

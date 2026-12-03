@@ -3826,6 +3826,56 @@ export async function runMigrations(): Promise<void> {
       console.warn('⚠️  instagram adjuntos:', e?.message || e);
     }
 
+    // ── Pagos y cobros en efectivo del expediente (03/12/2026) ────────────
+    // Recibo firmado por la persona que recibe o entrega el dinero (en
+    // pantalla o con una tableta Wacom STU). Numerado por despacho y año;
+    // el PDF firmado se guarda aquí y además en los adjuntos del expediente.
+    try {
+      for (const sql of [
+        `CREATE TABLE IF NOT EXISTS recibos_efectivo (
+           id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+           organizacion_id  UUID NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+           expediente_id    UUID NOT NULL REFERENCES expedientes(id) ON DELETE CASCADE,
+           anio             INTEGER NOT NULL,
+           numero           INTEGER NOT NULL,
+           tipo             VARCHAR(10) NOT NULL CHECK (tipo IN ('pago','cobro')),
+           persona_origen   VARCHAR(20) NOT NULL DEFAULT 'otro',
+           persona_ref      UUID,
+           persona_nombre   VARCHAR(250) NOT NULL,
+           persona_documento VARCHAR(30),
+           concepto         VARCHAR(300) NOT NULL,
+           importe          NUMERIC(12,2) NOT NULL CHECK (importe > 0),
+           lugar            VARCHAR(120),
+           texto            TEXT NOT NULL,
+           estado           VARCHAR(12) NOT NULL DEFAULT 'firmado',
+           dispositivo      VARCHAR(30),
+           firma_png        BYTEA,
+           pdf              BYTEA,
+           hash_pdf         VARCHAR(64),
+           file_id          UUID,
+           apunte_id        UUID,
+           firmado_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+           firmado_ip       VARCHAR(80),
+           anulado_at       TIMESTAMPTZ,
+           anulado_por      VARCHAR(150),
+           created_by       VARCHAR(150),
+           created_by_nombre VARCHAR(200),
+           created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+           UNIQUE (organizacion_id, anio, numero))`,
+        `CREATE INDEX IF NOT EXISTS idx_recibos_efectivo_exp ON recibos_efectivo (expediente_id, created_at DESC)`,
+        `CREATE TABLE IF NOT EXISTS recibos_efectivo_plantillas (
+           organizacion_id  UUID NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+           tipo             VARCHAR(10) NOT NULL CHECK (tipo IN ('pago','cobro')),
+           texto            TEXT NOT NULL,
+           updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+           PRIMARY KEY (organizacion_id, tipo))`,
+      ]) {
+        await client.query(sql);
+      }
+    } catch (e: any) {
+      console.warn('⚠️  recibos en efectivo:', e?.message || e);
+    }
+
     // ── Permisos en schema public (requerido en PostgreSQL 15+) ────
     for (const grant of [
       `GRANT USAGE ON SCHEMA public TO admin`,

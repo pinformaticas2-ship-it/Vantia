@@ -90,6 +90,7 @@ import NotificacionesExpediente from "../components/expediente/NotificacionesExp
 import EconomicoResumen from "../components/expediente/EconomicoResumen";
 import CerrarExpedienteModal from "../components/expediente/CerrarExpedienteModal";
 import FirmasExpediente from "../components/expediente/FirmasExpediente";
+import EfectivoExpediente from "../components/expediente/EfectivoExpediente";
 import DatosExpediente from "../components/expediente/DatosExpediente";
 import { PlazosYAgenda, Comunicaciones } from "../components/expediente/Cronologias";
 import { ConflictoAviso, ClienteRapido } from "../components/expediente/PartesExtras";
@@ -4954,6 +4955,8 @@ export default function ExpedienteDetail() {
   const [resumen, setResumen] = useState<Resumen | null>(null);
   const [miembros, setMiembros] = useState<{ userId: string; nombre: string }[]>([]);
   const [recargaEco, setRecargaEco] = useState(0);
+  // Un recibo en efectivo crea su apunte: el libro se vuelve a montar para verlo.
+  const [recargaApuntes, setRecargaApuntes] = useState(0);
   /** Ir a un apartado (y su pestaña interna); acepta también las claves antiguas. */
   const ir = useCallback((k: string, s?: string) => {
     const antigua = TAB_ANTIGUA[k];
@@ -5576,7 +5579,10 @@ export default function ExpedienteDetail() {
                   {/* Resumen: provisión, gastos, trabajo, saldo y «Facturar lo pendiente» */}
                   <EconomicoResumen expediente={exp} recarga={recargaEco} />
                   {/* Apuntes contables */}
-                  <TabApuntesEconomicos expedienteId={id!} locked={exp?.estado === "cerrado" || exp?.estado === "archivado"} onCambio={alCambiar} />
+                  <TabApuntesEconomicos key={recargaApuntes} expedienteId={id!} locked={exp?.estado === "cerrado" || exp?.estado === "archivado"} onCambio={alCambiar} />
+                  {/* Pagos y cobros en efectivo con recibo firmado (Wacom STU o pantalla) */}
+                  <EfectivoExpediente expedienteId={id!} locked={exp?.estado === "cerrado" || exp?.estado === "archivado"}
+                    onCambio={() => { setRecargaApuntes((n) => n + 1); alCambiar(); }} />
 
                   {/* Divisor */}
                   <div className="flex items-center gap-3 pt-2">
