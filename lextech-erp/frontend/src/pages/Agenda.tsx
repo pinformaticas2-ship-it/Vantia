@@ -1080,21 +1080,27 @@ function QuickEventPopover({
   const [loadingBookingPage, setLoadingBookingPage] = useState(false);
   const [showBookingSettings, setShowBookingSettings] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  // (04/12/2026) «loadingBookingPage» ya no es dependencia del efecto: al ponerlo
+  // a true el efecto se cancelaba a sí mismo, la respuesta se descartaba y la
+  // pestaña «Agenda de citas» se quedaba cargando para siempre.
+  const cargandoReservas = useRef(false);
   useEffect(() => {
-    if (activeTab !== "agenda_citas" || bookingPage !== undefined || loadingBookingPage) return;
+    if (activeTab !== "agenda_citas" || bookingPage !== undefined || cargandoReservas.current) return;
     let cancelled = false;
+    cargandoReservas.current = true;
     (async () => {
       setLoadingBookingPage(true);
       try {
         const token = await getToken({ skipCache: true });
         const res = await fetch("/api/agenda/booking/mine", { headers: { Authorization: `Bearer ${token}` } });
         const data = await safeJson(res);
-        if (!cancelled && res.ok) setBookingPage(data.data || null);
-      } catch (_e) { /* noop */ }
-      finally { if (!cancelled) setLoadingBookingPage(false); }
+        // Si falla, se trata como «sin página» (se puede crear) en vez de reintentar sin fin.
+        if (!cancelled) setBookingPage(res.ok ? (data.data || null) : null);
+      } catch (_e) { if (!cancelled) setBookingPage(null); }
+      finally { cargandoReservas.current = false; if (!cancelled) setLoadingBookingPage(false); }
     })();
     return () => { cancelled = true; };
-  }, [activeTab, bookingPage, loadingBookingPage, getToken]);
+  }, [activeTab, bookingPage, getToken]);
 
   const bookingUrl = bookingPage ? `${window.location.origin}/reservar/${bookingPage.token}` : "";
   const copyBookingUrl = async () => {

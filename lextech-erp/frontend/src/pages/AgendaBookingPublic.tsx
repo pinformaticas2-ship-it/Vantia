@@ -50,8 +50,12 @@ export default function AgendaBookingPublic() {
       .catch(() => { setErrorMsg(t("No se pudo conectar con el servidor.")); setPageState("invalid"); });
   }, [token]);
 
+  // (04/12/2026) Depende de «se puede reservar» (true al elegir y al rellenar los
+  // datos) y no del paso: al elegir una hora (picking → booking) se volvían a
+  // pedir los huecos y se borraba la hora elegida.
+  const reservable = pageState === "picking" || pageState === "booking";
   useEffect(() => {
-    if (pageState !== "picking" && pageState !== "booking") return;
+    if (!reservable) return;
     if (!token || !date) return;
     let cancelled = false;
     setLoadingSlots(true);
@@ -62,7 +66,7 @@ export default function AgendaBookingPublic() {
       .catch(() => { if (!cancelled) setSlots([]); })
       .finally(() => { if (!cancelled) setLoadingSlots(false); });
     return () => { cancelled = true; };
-  }, [token, date, pageState]);
+  }, [token, date, reservable]);
 
   const pickSlot = (time: string) => {
     setSelectedTime(time);
