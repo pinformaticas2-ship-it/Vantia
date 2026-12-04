@@ -24,7 +24,7 @@ import { analizarFormula, ErrorFormula, MAX_FORMULA } from '../services/plantill
 import { claveCanonica, esNombreMarcador, leerComoDocx, parrafosDePlantilla, camposDePlantilla, reemplazarTextoPlantilla } from '../services/plantillasWord';
 import { rutaPlantillaOrg, nombrePlantillaOrg } from '../controllers/filesController';
 import path from 'path';
-import { guardarPropia, borrarPropia, listarPropias, esRefPropia, actualizarPropia, carpetaSegura } from '../services/plantillasPropias';
+import { guardarPropia, borrarPropia, listarPropias, esRefPropia, actualizarPropia, carpetaSegura, CARPETA_PROPIAS } from '../services/plantillasPropias';
 
 // Ajustes → Mi Despacho → Plantillas (ver services/plantillasNube).
 const router = Router();
@@ -540,9 +540,13 @@ router.put('/variables-plantilla', requireAuth, soloGestor, async (req: any, res
 router.get('/lista', requireAuth, soloGestor, async (req: any, res: Response) => {
   try {
     const cfg = await configPlantillas(req.organizacionId);
+    // Las propias, en su carpeta y primero: lo mismo que se ve al elegir una plantilla.
+    const propias = (await listarPropias(req.organizacionId)).map((p) => ({
+      ref: p.ref, nombre: p.nombre, carpeta: p.carpeta ? `${CARPETA_PROPIAS}/${p.carpeta}` : CARPETA_PROPIAS, ext: p.ext, propia: true,
+    }));
     if (usaNube(cfg)) {
       const lista = await listarPlantillasNube(req.organizacionId, req.query.refrescar === '1');
-      return res.json({ success: true, data: { origen: cfg.proveedor, plantillas: lista.map((p) => ({ ref: p.ref, nombre: p.nombre, carpeta: p.carpeta, ext: p.ext })) } });
+      return res.json({ success: true, data: { origen: cfg.proveedor, carpetaPropias: CARPETA_PROPIAS, plantillas: [...propias, ...lista.map((p) => ({ ref: p.ref, nombre: p.nombre, carpeta: p.carpeta, ext: p.ext }))] } });
     }
     const { root } = getDocPlantRoot();
     const plantillas: { ref: string; nombre: string; carpeta: string; ext: string }[] = [];
@@ -554,7 +558,7 @@ router.get('/lista', requireAuth, soloGestor, async (req: any, res: Response) =>
         else if (/\.docx?$/i.test(e.name) && !e.name.startsWith('~$')) plantillas.push({ ref: r, nombre: e.name, carpeta: rel, ext: path.extname(e.name).toLowerCase() });
       }
     })(root, '');
-    res.json({ success: true, data: { origen: 'integradas', plantillas } });
+    res.json({ success: true, data: { origen: 'integradas', carpetaPropias: CARPETA_PROPIAS, plantillas: [...propias, ...plantillas] } });
   } catch (e: any) {
     res.status(500).json({ success: false, error: e?.message || 'No se pudieron leer las plantillas.' });
   }

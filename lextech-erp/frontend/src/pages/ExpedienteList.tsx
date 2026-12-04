@@ -6695,6 +6695,7 @@ export default function ExpedienteList() {
       {showAdjuntos && toolbarSelected && (
         <AdjuntosModal
           entityId={toolbarSelected}
+          entityType="expediente"
           autoOpenAfterAttach={false}
           entityName={selectedExp ? `${selectedExp.ref_expediente || selectedExp.ref_propia || "Exp."} — ${selectedExp.descripcion || ""}` : "Expediente"}
           onClose={() => setShowAdjuntos(false)}

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@clerk/clerk-react';
-import { ChevronRight, FileText, Folder, FolderPlus, FolderUp, Loader2, Search, SlidersHorizontal, Upload } from 'lucide-react';
+import { ChevronRight, FileText, Folder, FolderPlus, FolderUp, Loader2, Search, SlidersHorizontal, Trash2, Upload } from 'lucide-react';
 import { apiFetch, safeJson } from '../lib/api';
-import { aviso } from '../lib/avisos';
+import { aviso, confirmar } from '../lib/avisos';
 import { t } from '../lib/i18n';
 import EditorPlantilla from './EditorPlantilla';
 
@@ -10,8 +10,11 @@ import EditorPlantilla from './EditorPlantilla';
 // Las carpetas y plantillas de la carpeta de Drive/Dropbox del despacho:
 // subir archivos o carpetas enteras (botón o arrastrando), crear carpetas y
 // abrir el editor de variables de cada plantilla (EditorPlantilla).
+// (03/12/2026) También las propias del despacho, en su carpeta y primero (lo
+// mismo que se ve al elegir una plantilla): se suben, se quitan y se ajustan
+// aquí, con o sin carpeta en la nube.
 
-interface Plantilla { ref: string; nombre: string; carpeta: string; ext: string }
+interface Plantilla { ref: string; nombre: string; carpeta: string; ext: string; propia?: boolean }
 interface Archivo { file: File; ruta: string }
 
 const LOTE = 15;
@@ -50,6 +53,7 @@ export default function ExploradorPlantillas({ puedeSubir, onPedirPermiso, onCam
   const { getToken } = useAuth();
   const [lista, setLista] = useState<Plantilla[] | null>(null);
   const [origen, setOrigen] = useState<string>('');
+  const [carpetaPropias, setCarpetaPropias] = useState('Propias del despacho');
   const [carpeta, setCarpeta] = useState('');
   const [extra, setExtra] = useState<string[]>([]); // carpetas recién creadas (aún vacías)
   const [q, setQ] = useState('');
@@ -67,12 +71,17 @@ export default function ExploradorPlantillas({ puedeSubir, onPedirPermiso, onCam
       // apiFetch convierte los textos vacíos en null: la raíz es carpeta "".
       setLista((r.data.plantillas || []).map((p: any) => ({ ...p, carpeta: p.carpeta || '', nombre: p.nombre || '' })));
       setOrigen(r.data.origen || '');
+      if (r.data.carpetaPropias) setCarpetaPropias(r.data.carpetaPropias);
     } catch (e: any) { aviso.error(e?.message ? t(e.message) : t("No se pudieron leer las plantillas.")); setLista([]); }
   }, [getToken]);
   useEffect(() => { void cargar(); }, [cargar]);
 
   const nube = origen === 'drive' || origen === 'dropbox';
   const escribir = nube && puedeSubir;
+  // Dentro de «Propias del despacho» (o sin nube) se sube a Vantia, solo para este despacho.
+  const enPropias = carpeta === carpetaPropias || carpeta.startsWith(`${carpetaPropias}/`);
+  const aPropias = !nube || enPropias;
+  const nombreCarpeta = (n: string) => (n === carpetaPropias ? t("Propias del despacho") : n);
 
   // Subcarpetas directas de la carpeta actual y plantillas de esta carpeta.
   const { subcarpetas, aqui } = useMemo(() => {
@@ -91,10 +100,11 @@ export default function ExploradorPlantillas({ puedeSubir, onPedirPermiso, onCam
       if (subs.has(nombre)) subs.set(nombre, subs.get(nombre)! + 1);
     }
     return {
-      subcarpetas: [...subs].sort((a, b) => a[0].localeCompare(b[0], 'es')),
+      // «Propias del despacho», la primera (como al elegir una plantilla).
+      subcarpetas: [...subs].sort((a, b) => (!carpeta ? Number(b[0] === carpetaPropias) - Number(a[0] === carpetaPropias) : 0) || a[0].localeCompare(b[0], 'es')),
       aqui: (lista || []).filter((p) => p.carpeta === carpeta).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
     };
-  }, [lista, extra, carpeta]);
+  }, [lista, extra, carpeta, carpetaPropias]);
 
   const encontradas = useMemo(() => {
     const n = q.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -103,6 +113,7 @@ export default function ExploradorPlantillas({ puedeSubir, onPedirPermiso, onCam
   }, [lista, q]);
 
   const subir = async (archivos: Archivo[]) => {
+    if (aPropias) { await subirPropias(archivos); return; }
     if (!escribir) { onPedirPermiso?.(); return; }
     const validos = archivos.filter((a) => esWord(a.file.name));
     const fuera = archivos.length - validos.length;
@@ -137,6 +148,38 @@ export default function ExploradorPlantillas({ puedeSubir, onPedirPermiso, onCam
     }
   };
 
+  /** A «Propias del despacho» (POST /api/plantillas/anadir), en la subcarpeta abierta. */
+  const subirPropias = async (archivos: Archivo[]) => {
+    const validos = archivos.filter((a) => esWord(a.file.name));
+    if (!validos.length) { aviso.error(t("Solo se admiten archivos de Word (.doc, .docx).")); return; }
+    setSubiendo({ hechos: 0, total: validos.length });
+    try {
+      const fd = new FormData();
+      for (const a of validos) fd.append('files', a.file, a.file.name);
+      const sub = enPropias ? carpeta.slice(carpetaPropias.length + 1) : '';
+      if (sub) fd.append('carpeta', sub);
+      const token = await getToken({ skipCache: true });
+      const res = await fetch('/api/plantillas/anadir', { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd });
+      const d = await safeJson(res);
+      if (!res.ok || !d?.data) throw new Error(d?.error || t("No se pudo subir."));
+      const n = (d.data.subidas || []).length;
+      if (n) aviso.ok(t("{n} plantillas subidas", { n }));
+      for (const x of d.data.rechazadas || []) aviso.error(`${x.nombre}: ${t(x.error)}`);
+      if (!nube && !enPropias) setCarpeta(carpetaPropias);
+    } catch (e: any) { aviso.error(e?.message ? t(e.message) : t("No se pudo subir.")); }
+    finally { setSubiendo(null); await cargar(true); onCambio?.(); }
+  };
+
+  const quitarPropia = async (p: Plantilla) => {
+    if (!(await confirmar({ titulo: t("Quitar plantilla"), mensaje: t('¿Quitar la plantilla «{nombre}»? Los documentos ya generados con ella no cambian.').replace('{nombre}', p.nombre), confirmar: t("Quitar") }))) return;
+    try {
+      const r = await apiFetch(`/api/plantillas/propias/${p.ref.replace(/^propia:/, '')}`, { method: 'DELETE', getToken });
+      if (r?.success === false) throw new Error(r.error);
+      setLista((l) => (l || []).filter((x) => x.ref !== p.ref));
+      onCambio?.();
+    } catch (e: any) { aviso.error(e?.message ? t(e.message) : t("No se pudo quitar la plantilla.")); }
+  };
+
   const crearCarpeta = async () => {
     const nombre = (nuevaCarpeta || '').trim().replace(/[\\/]/g, ' ');
     if (!nombre) return;
@@ -154,11 +197,16 @@ export default function ExploradorPlantillas({ puedeSubir, onPedirPermiso, onCam
       <FileText size={15} className="shrink-0 text-blue-600" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm text-slate-800">{p.nombre}</p>
-        {conCarpeta && p.carpeta && <p className="truncate text-[11px] text-slate-400">{p.carpeta}</p>}
+        {conCarpeta && p.carpeta && <p className="truncate text-[11px] text-slate-400">{p.carpeta.split('/').map(nombreCarpeta).join(' / ')}</p>}
       </div>
       <button type="button" onClick={() => setEditando(p.ref)}
         className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-white">
         <SlidersHorizontal size={12} />{" "}{t("Variables")}</button>
+      {p.propia && (
+        <button type="button" onClick={() => void quitarPropia(p)} title={t("Quitar")}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600">
+          <Trash2 size={13} /></button>
+      )}
     </li>
   );
 
@@ -169,7 +217,16 @@ export default function ExploradorPlantillas({ puedeSubir, onPedirPermiso, onCam
           <Search size={14} className="text-slate-400" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Buscar plantilla…")} className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
         </div>
-        {nube && (
+        {aPropias && (
+          <>
+            <input ref={archivosRef} type="file" multiple accept=".doc,.docx" className="hidden"
+              onChange={(e) => { const fs = [...(e.target.files || [])]; e.target.value = ''; void subir(fs.map((file) => ({ file, ruta: '' }))); }} />
+            <button type="button" disabled={!!subiendo} onClick={() => archivosRef.current?.click()}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-red-600 px-3 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60">
+              <Upload size={14} />{" "}{t("Añadir plantilla")}</button>
+          </>
+        )}
+        {nube && !enPropias && (
           <>
             <input ref={archivosRef} type="file" multiple accept=".doc,.docx" className="hidden"
               onChange={(e) => { const fs = [...(e.target.files || [])]; e.target.value = ''; void subir(fs.map((file) => ({ file, ruta: '' }))); }} />
@@ -205,9 +262,9 @@ export default function ExploradorPlantillas({ puedeSubir, onPedirPermiso, onCam
       )}
 
       <div
-        onDragOver={(e) => { if (!nube) return; e.preventDefault(); setEncima(true); }}
+        onDragOver={(e) => { e.preventDefault(); setEncima(true); }}
         onDragLeave={() => setEncima(false)}
-        onDrop={async (e) => { if (!nube) return; e.preventDefault(); setEncima(false); void subir(await archivosArrastrados(e.dataTransfer)); }}
+        onDrop={async (e) => { e.preventDefault(); setEncima(false); void subir(await archivosArrastrados(e.dataTransfer)); }}
         className={`mt-3 overflow-hidden rounded-xl border ${encima ? 'border-red-400 bg-red-50/40' : 'border-slate-200'}`}>
         {!encontradas && (
           <div className="flex flex-wrap items-center gap-0.5 border-b border-slate-100 bg-slate-50 px-3 py-2 text-xs">
@@ -216,7 +273,7 @@ export default function ExploradorPlantillas({ puedeSubir, onPedirPermiso, onCam
               <span key={i} className="inline-flex items-center">
                 <ChevronRight size={12} className="text-slate-300" />
                 <button type="button" onClick={() => setCarpeta(migas.slice(0, i + 1).join('/'))}
-                  className={`rounded px-1.5 py-0.5 ${i === migas.length - 1 ? 'font-semibold text-slate-800' : 'text-slate-500 hover:bg-white'}`}>{m}</button>
+                  className={`rounded px-1.5 py-0.5 ${i === migas.length - 1 ? 'font-semibold text-slate-800' : 'text-slate-500 hover:bg-white'}`}>{nombreCarpeta(m)}</button>
               </span>
             ))}
           </div>
@@ -232,8 +289,8 @@ export default function ExploradorPlantillas({ puedeSubir, onPedirPermiso, onCam
                 {subcarpetas.map(([nombre, n]) => (
                   <li key={nombre}>
                     <button type="button" onClick={() => setCarpeta(carpeta ? `${carpeta}/${nombre}` : nombre)} className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-slate-50">
-                      <Folder size={15} className="shrink-0 text-amber-500" />
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800">{nombre}</span>
+                      <Folder size={15} className={`shrink-0 ${!carpeta && nombre === carpetaPropias ? 'text-red-500' : 'text-amber-500'}`} />
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800">{carpeta ? nombre : nombreCarpeta(nombre)}</span>
                       <span className="text-[11px] text-slate-400">{n}</span>
                       <ChevronRight size={14} className="text-slate-300" />
                     </button>
@@ -241,14 +298,16 @@ export default function ExploradorPlantillas({ puedeSubir, onPedirPermiso, onCam
                 ))}
                 {aqui.map((p) => filaPlantilla(p))}
                 {!subcarpetas.length && !aqui.length && (
-                  <li className="p-4 text-sm text-slate-500">{nube ? t("Carpeta vacía. Arrastra aquí archivos de Word o carpetas enteras.") : t("No hay plantillas.")}</li>
+                  <li className="p-4 text-sm text-slate-500">{t("Carpeta vacía. Arrastra aquí archivos de Word o carpetas enteras.")}</li>
                 )}
               </>
             )}
           </ul>
         )}
       </div>
-      {nube && <p className="mt-1.5 text-[11px] text-slate-400">{t("También puedes arrastrar archivos de Word o carpetas enteras encima de la lista: se suben a la carpeta que tengas abierta.")}</p>}
+      <p className="mt-1.5 text-[11px] text-slate-400">{aPropias
+        ? t("También puedes arrastrar archivos de Word encima de la lista. Se guardan en «Propias del despacho»: solo las ve este despacho.")
+        : t("También puedes arrastrar archivos de Word o carpetas enteras encima de la lista: se suben a la carpeta que tengas abierta.")}</p>
 
       {editando && (
         <EditorPlantilla refInicial={editando} onCerrar={() => setEditando(null)} onPedirPermiso={onPedirPermiso}

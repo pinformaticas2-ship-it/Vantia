@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { PlantillasAnadidas } from './AnadirPlantilla';
 import { useAuth } from '@clerk/clerk-react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, Copy, ExternalLink, FileText, FolderOpen, Loader2, RefreshCw, AlertTriangle, KeyRound } from 'lucide-react';
@@ -105,7 +104,7 @@ export default function PlantillasNubeConfig() {
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-50"><FileText size={20} className="text-red-600" /></div>
           <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-bold text-slate-800">{t("Plantillas del despacho")}</h3>
+            <h3 className="text-sm font-bold text-slate-800">{t("Plantillas")}</h3>
             <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs text-slate-500"><Loader2 size={12} className="animate-spin" />{" "}{t("Leyendo vuestra carpeta de plantillas…")}</p>
           </div>
         </div>
@@ -125,11 +124,11 @@ export default function PlantillasNubeConfig() {
       <div className="flex items-start gap-3">
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-50"><FileText size={20} className="text-red-600" /></div>
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-bold text-slate-800">{t("Plantillas del despacho")}</h3>
+          <h3 className="text-sm font-bold text-slate-800">{t("Plantillas")}</h3>
           <p className="text-xs text-slate-500 mt-0.5">
             {enNube
               ? <>{t("Se usan las plantillas de la carpeta")}{" "}<b className="text-slate-700">{cfg.carpetaNombre || t("Plantillas")}</b>{" "}{t("de vuestro")}{" "}{nubeNombre}{cfg.total != null && <> · <b className="text-slate-700">{cfg.total}</b>{" "}{t("plantilla")}{cfg.total === 1 ? '' : 's'}</>}.</>
-              : t("Ahora se usan las plantillas integradas de Vantia. Conecta una carpeta de vuestra nube para usar las vuestras.")}
+              : t("Se usan las plantillas integradas de Vantia y las propias del despacho. Si conectáis una carpeta de vuestra nube, se usarán las de esa carpeta en lugar de las integradas.")}
           </p>
         </div>
       </div>
@@ -226,15 +225,12 @@ export default function PlantillasNubeConfig() {
           )}
         </div>
       )}
-      <div className="mt-5">
-        <PlantillasAnadidas conNube={!!enNube} />
-      </div>
-      {cfg.canManage && (enNube || cfg.hayIntegradas) && (
+      {cfg.canManage && (
         <div className="mt-5 border-t border-slate-100 pt-4">
           <p className="text-xs font-bold uppercase tracking-wide text-slate-500">{t("Carpetas y plantillas")}</p>
           <p className="mt-0.5 text-xs text-slate-500">{enNube
             ? t("Sube archivos o carpetas enteras a vuestro {nube}. Con «Variables» marcas en el texto dónde va cada dato y eliges con qué se rellena.", { nube: nubeNombre })
-            : t("Con «Variables» eliges con qué se rellena cada dato de una plantilla. Las vuestras se añaden arriba, en «Plantillas añadidas por el despacho».")}</p>
+            : t("Las mismas que salen al elegir una plantilla. «Añadir plantilla» guarda vuestros Word en «Propias del despacho» (solo las ve este despacho) y con «Variables» eliges con qué se rellena cada dato.")}</p>
           <ExploradorPlantillas key={`${cfg.origen}-${version}`} puedeSubir={cfg.sePuedeSubir}
             onPedirPermiso={cfg.origen === 'drive' ? pedirEscritura : undefined} onCambio={() => void cargar()} />
         </div>

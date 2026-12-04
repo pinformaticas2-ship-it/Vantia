@@ -1,5 +1,4 @@
 ﻿import React, { useEffect, useState, useCallback, useMemo, useRef, useContext } from "react";
-import { BotonAnadirPlantilla } from '../components/AnadirPlantilla';
 import ClaudeExpediente from "../components/ClaudeExpediente";
 import { SidebarContext } from "../layouts/DashboardLayout";
 import { createPortal } from "react-dom";
@@ -82,8 +81,7 @@ import { PlazoCalculator } from "../components/PlazoCalculator";
 import { aviso, confirmar } from "../lib/avisos";
 import { confirmarAntesDeEnviar } from "../lib/preferencias";
 import { useAvisoSalida } from "../lib/borradores";
-import RellenarPlantilla from "../components/RellenarPlantilla";
-import VistaPreviaPlantilla from "../components/VistaPreviaPlantilla";
+import SelectorPlantillas from "../components/SelectorPlantillas";
 import DocumentosBaseExpediente from "../components/DocumentosBaseExpediente";
 import DatosDocumentosExpediente from "../components/DatosDocumentosExpediente";
 import ResumenExpediente, { type Resumen } from "../components/expediente/ResumenExpediente";
@@ -1590,12 +1588,6 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
   const [editDocName, setEditDocName] = useState("");
   const [editAttachmentType, setEditAttachmentType] = useState("Sin clasificar");
   const [showTemplates, setShowTemplates] = useState(false);
-  const [templateSearch, setTemplateSearch] = useState("");
-  const [docPlantFolders, setDocPlantFolders] = useState<{ name: string; files: { name: string; path: string; ext: string; sub?: string }[] }[]>([]);
-  const [docPlantLoading, setDocPlantLoading] = useState(false);
-  const [selectedTpl, setSelectedTpl] = useState<{ path: string; name: string; ext: string } | null>(null);
-  // Paso "revisar datos" antes de generar el documento (ver RellenarPlantilla).
-  const [rellenando, setRellenando] = useState(false);
   const [query, setQuery] = useState("");
   // Preview
   const [preview, setPreview] = useState<{ url: string; name: string; mime: string; fileId: string } | null>(null);
@@ -1971,32 +1963,16 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
     if (item) setFiles((prev) => [...prev, item]);
   };
 
-  const loadTemplates = useCallback(async () => {
-    setDocPlantLoading(true);
-    try {
-      const token = await getToken({ skipCache: true });
-      const res = await fetch("/api/files/templates", { headers: { Authorization: `Bearer ${token}` } });
-      const data = await safeJson(res);
-      if (res.ok) setDocPlantFolders(data.data || []);
-      else setError(data?.error || t("No se pudieron cargar las plantillas."));
-    } finally { setDocPlantLoading(false); }
-  }, [getToken]);
-
-  const attachTemplate = async (autofill = false) => {
-    if (!selectedTpl) return;
+  const attachTemplate = async (tpl: { path: string; name: string }) => {
     setUploading(true);
     try {
       const token = await getToken({ skipCache: true });
-      const canAutofill = autofill && !!expedienteId && selectedTpl.name.toLowerCase().endsWith(".docx");
-      const url = canAutofill
-        ? `/api/files/templates/merge?path=${encodeURIComponent(selectedTpl.path)}&expedienteId=${encodeURIComponent(expedienteId!)}`
-        : `/api/files/templates/download?path=${encodeURIComponent(selectedTpl.path)}`;
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch(`/api/files/templates/download?path=${encodeURIComponent(tpl.path)}`, { headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok) return;
       const blob = await res.blob();
-      const file = new File([blob], selectedTpl.name, { type: blob.type || "application/octet-stream" });
-      await uploadFiles([file], { document_name: selectedTpl.name.replace(/\.[^/.]+$/, ""), attachment_type: "Sin clasificar" });
-      setShowTemplates(false); setSelectedTpl(null);
+      const file = new File([blob], tpl.name, { type: blob.type || "application/octet-stream" });
+      await uploadFiles([file], { document_name: tpl.name.replace(/.[^/.]+$/, ""), attachment_type: "Sin clasificar" });
+      setShowTemplates(false);
     } finally { setUploading(false); }
   };
 
@@ -2014,11 +1990,6 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
     } finally { setUploading(false); }
   };
 
-  const filteredFolders = useMemo(() => {
-    const q = templateSearch.trim().toLowerCase();
-    if (!q) return docPlantFolders;
-    return docPlantFolders.map((folder) => ({ ...folder, files: folder.files.filter((f) => `${f.name} ${f.sub || ""}`.toLowerCase().includes(q)) })).filter((folder) => folder.files.length > 0);
-  }, [docPlantFolders, templateSearch]);
 
   const filteredFiles = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -2083,7 +2054,7 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:border-slate-300 rounded-lg transition-colors disabled:opacity-50">
                 <FilePlus2 size={12} />{" "}{t("Nuevo documento")}</button>
               <button type="button"
-                onClick={() => { setShowTemplates(true); if (!docPlantFolders.length) void loadTemplates(); }}
+                onClick={() => setShowTemplates(true)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors">
                 <Sparkles size={12} />{" "}{t("Usar plantilla")}</button>
             </>
@@ -2469,92 +2440,18 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
         document.body
       )}
 
-      {/* Modal plantillas */}
-      {showTemplates && typeof document !== "undefined" && createPortal(
-        <div className="fixed inset-0 z-[155] flex items-center justify-center bg-transparent p-4" onClick={() => setShowTemplates(false)}>
-          <div className="w-full max-w-5xl rounded-3xl bg-white border border-slate-200 shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-              <div>
-                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.22em]">{t("Plantillas del despacho")}</p>
-                <h4 className="mt-1 text-lg font-bold text-slate-900">{t("Usar plantilla en esta actuacion")}</h4>
-              </div>
-              <button type="button" onClick={() => setShowTemplates(false)} className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-400 hover:text-slate-700">
-                <X size={16} />
-              </button>
-            </div>
-            <div className="grid grid-cols-[320px_1fr] h-[min(78vh,720px)]">
-              <div className="border-r border-slate-100 p-4 space-y-3">
-                <div className="relative">
-                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input value={templateSearch} onChange={(e) => setTemplateSearch(e.target.value)} placeholder={t("Buscar plantilla...")} className="w-full rounded-xl border border-slate-200 pl-9 pr-3 py-2.5 text-sm focus:outline-none focus:border-red-400" />
-                </div>
-                <BotonAnadirPlantilla compacto onAnadidas={() => void loadTemplates()} />
-                <div className="max-h-[calc(min(78vh,720px)-100px)] overflow-y-auto rounded-2xl border border-slate-200">
-                  {docPlantLoading ? (
-                    <div className="p-6 text-sm text-slate-400">{t("Cargando plantillas...")}</div>
-                  ) : filteredFolders.length === 0 ? (
-                    <div className="p-6 text-sm text-slate-400">{t("No se encontraron plantillas.")}</div>
-                  ) : filteredFolders.map((folder) => (
-                    <div key={folder.name} className="border-b border-slate-100 last:border-b-0">
-                      <div className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-slate-400 bg-slate-50">{folder.name}</div>
-                      <div className="divide-y divide-slate-100">
-                        {folder.files.map((file) => (
-                          <button key={file.path} type="button" onClick={() => { setSelectedTpl(file); setRellenando(false); }}
-                            className={`w-full px-4 py-3 text-left text-sm transition-colors ${selectedTpl?.path === file.path ? "bg-red-50 text-red-700" : "hover:bg-slate-50 text-slate-700"}`}>
-                            <span className="block">{file.name}</span>{file.sub && <span className="block text-[11px] text-slate-400 truncate">{t("en")}{" "}{file.sub}</span>}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="p-6 flex flex-col min-w-0">
-                {rellenando && selectedTpl && expedienteId ? (
-                  <RellenarPlantilla
-                    key={selectedTpl.path}
-                    path={selectedTpl.path}
-                    nombre={selectedTpl.name}
-                    expedienteId={expedienteId}
-                    onVolver={() => setRellenando(false)}
-                    onGenerado={async (archivo) => {
-                      await uploadFiles([archivo], { document_name: archivo.name.replace(/.[^/.]+$/, ""), attachment_type: "Sin clasificar" });
-                      setShowTemplates(false); setSelectedTpl(null); setRellenando(false);
-                    }}
-                  />
-                ) : (<>
-                {selectedTpl ? (
-                  <div className="flex-1 min-h-0 flex flex-col gap-2">
-                    <p className="text-sm font-semibold text-slate-700 truncate" title={selectedTpl.name}>{selectedTpl.name}</p>
-                    <div className="flex-1 min-h-0">
-                      <VistaPreviaPlantilla key={selectedTpl.path} path={selectedTpl.path} ext={selectedTpl.ext} />
-                    </div>
-                  </div>
-                ) : (
-                <div className="flex-1 rounded-2xl border border-dashed border-slate-200 bg-slate-50 flex items-center justify-center text-center px-8">
-                    <div>
-                      <Sparkles size={22} className="mx-auto mb-3 text-slate-300" />
-                      <p className="text-sm font-semibold text-slate-700">{t("Selecciona una plantilla")}</p>
-                      <p className="mt-1 text-xs text-slate-400">{t("Eligela en el panel izquierdo para adjuntarla a la actuacion.")}</p>
-                    </div>
-                </div>
-                )}
-                <div className="flex justify-end gap-2 pt-4">
-                  <button type="button" onClick={() => setShowTemplates(false)} className="px-4 py-2 text-sm font-semibold text-slate-600 rounded-xl border border-slate-200 hover:bg-slate-50">{t("Cancelar")}</button>
-                  <button type="button" onClick={() => attachTemplate(false)} disabled={!selectedTpl || uploading} className="px-4 py-2 text-sm font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-xl">{t("Usar tal cual")}</button>
-                  {!!expedienteId && /\.docx?$/i.test(selectedTpl?.name || "") && (
-                    <button type="button" onClick={() => setRellenando(true)} disabled={uploading}
-                      title={t("Rellena el cliente, la otra parte, el juzgado, los autos... con los datos de este expediente y te deja revisar y completar el resto")}
-                      className="flex items-center gap-1.5 px-4 py-2 text-sm font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded-xl">
-                      <Sparkles size={13} />{" "}{t("Usar y autorrellenar")}</button>
-                  )}
-                </div>
-                </>)}
-              </div>
-            </div>
-          </div>
-        </div>,
-        document.body
+      {/* Plantillas: la misma ventana en todo Vantia (SelectorPlantillas) */}
+      {showTemplates && (
+        <SelectorPlantillas
+          titulo={expedienteId ? t("Para esta actuación: se rellena con los datos del expediente") : t("Para esta actuación")}
+          expedienteId={expedienteId || undefined}
+          onCerrar={() => setShowTemplates(false)}
+          onAdjuntarTalCual={(p) => attachTemplate(p)}
+          onGenerado={async (archivo) => {
+            await uploadFiles([archivo], { document_name: archivo.name.replace(/.[^/.]+$/, ""), attachment_type: "Sin clasificar" });
+            setShowTemplates(false);
+          }}
+        />
       )}
 
       {confirmDeleteFileId && (

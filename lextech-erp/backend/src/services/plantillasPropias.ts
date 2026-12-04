@@ -11,7 +11,8 @@ import pool from '../config/database';
 // para esa organización, y se ven junto a las integradas. Ref: "propia:<id>".
 
 const CACHE = path.join(os.tmpdir(), 'vantia-plantillas-propias');
-export const CARPETA_PROPIAS = 'Plantillas del despacho';
+// (no «Plantillas del despacho»: así se llaman todas, y la carpeta se confundía con la ventana)
+export const CARPETA_PROPIAS = 'Propias del despacho';
 const MAX = 25 * 1024 * 1024;
 
 export interface PlantillaPropia { ref: string; id: string; nombre: string; carpeta: string; ext: string; tamano: number; subidaPor: string | null; updatedAt: string }

@@ -1,12 +1,11 @@
 ﻿import React, { useState, useRef, useCallback, useEffect } from "react";
-import { BotonAnadirPlantilla } from './AnadirPlantilla';
 import { createPortal } from "react-dom";
 import { useAuth } from "@clerk/clerk-react";
 import { Spinner } from "./Spinner";
 import {
   Upload, FolderOpen, FilePlus2, Sparkles, Loader2,
   Eye, Download, Trash2, Edit3, ExternalLink, FileText,
-  ChevronDown, ChevronRight, X, Search, Copy, Clipboard, Cloud, Check,
+  ChevronDown, X, Copy, Clipboard, Cloud, Check,
   Combine, PenLine, Languages,
 } from "lucide-react";
 import { TraducirDocumento, traducible } from "./TraducirDocumento";
@@ -18,7 +17,7 @@ import PdfToolModal, { isPdfToolCompatible } from "./PdfToolModal";
 import { useOrganizacion } from "../lib/useOrganizacion";
 import { DriveLogo, DropboxLogo } from "./StorageStatusIcons";
 import { aviso } from "../lib/avisos";
-import RellenarPlantilla from './RellenarPlantilla';
+import SelectorPlantillas from './SelectorPlantillas';
 import OnlyOfficeEditor, { isOnlyOfficeCompatible, useOnlyOfficeEnabled } from './OnlyOfficeEditor';
 import { t, tn } from '../lib/i18n';
 
@@ -56,7 +55,6 @@ function isWordFile(mime: string, name: string) {
     ['.docx','.doc','.odt','.rtf','.dot','.dotx'].some(e => n.endsWith(e));
 }
 function isExcelFile(mime: string, name: string) { const n = name.toLowerCase(); return mime.includes("excel") || mime.includes("spreadsheetml") || mime.includes("spreadsheet") || n.endsWith(".xlsx") || n.endsWith(".xls") || n.endsWith(".xlsm") || n.endsWith(".csv"); }
-const PLANTILLAS: any[] = [];
 
 function launchOfficeUrl(url: string) {
   const anchor = document.createElement('a');
@@ -102,28 +100,10 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
   const [richPreview, setRichPreview] = useState<{ file: any; url: string } | null>(null);
   const [richPreviewLoading, setRichPreviewLoading] = useState<string | null>(null);
   const [showTemplates, setShowTemplates] = useState(false);
-  const [genLoading, setGenLoading] = useState<string | null>(null);
-  // DocPlant templates
-  const [docPlantFolders, setDocPlantFolders] = useState<{ name: string; files: { name: string; path: string; ext: string; sub?: string }[] }[]>([]);
-  const [docPlantLoading, setDocPlantLoading] = useState(false);
-  const [docPlantError, setDocPlantError]     = useState<string | null>(null);
-  const [templateTab, setTemplateTab] = useState<'docplant' | 'generated'>('docplant');
-  const [templateSearch, setTemplateSearch] = useState('');
-  const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set());
-  // Preview panel de plantillas
-  const [selectedTpl, setSelectedTpl] = useState<{ path: string; name: string; ext: string } | null>(null);
-  // Paso "revisar datos" para rellenar la plantilla con los datos del expediente o del cliente.
-  const [rellenando, setRellenando] = useState(false);
-  const [tplPreviewHtml, setTplPreviewHtml] = useState<string | null>(null);
-  const [tplPreviewUrl, setTplPreviewUrl] = useState<string | null>(null);
-  const [tplPreviewMime, setTplPreviewMime] = useState<string | null>(null);
-  const [tplPreviewLoading, setTplPreviewLoading] = useState(false);
   // Thumbnails de imágenes (blobURL por fileId)
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const loadingThumbIds = useRef<Set<string>>(new Set());
   const previewBlobUrl  = useRef<string | null>(null);
-  const tplPreviewBlobUrl = useRef<string | null>(null);
-  const tplPreviewAbort  = useRef<AbortController | null>(null);
   // Cache de URLs temporales para abrir en Word/Excel (pre-fetched on hover)
   const openUrlCache     = useRef<Map<string, string>>(new Map());
   // Cache de vistas previas: evita re-fetch del mismo archivo
@@ -678,97 +658,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
     }
   };
 
-  // ── Cargar preview de una plantilla en el panel derecho ───────
-  const loadTplPreview = async (file: { path: string; name: string; ext: string }) => {
-    if (tplPreviewAbort.current) tplPreviewAbort.current.abort();
-    const abort = new AbortController();
-    tplPreviewAbort.current = abort;
-
-    setSelectedTpl(file);
-    setTplPreviewHtml(null);
-    if (tplPreviewBlobUrl.current) {
-      URL.revokeObjectURL(tplPreviewBlobUrl.current);
-      tplPreviewBlobUrl.current = null;
-    }
-    setTplPreviewUrl(null);
-    setTplPreviewMime(null);
-    setTplPreviewLoading(true);
-    try {
-      const token = await getToken({ skipCache: true });
-      if (abort.signal.aborted) return;
-      const isWordTemplate = file.ext === '.doc' || file.ext === '.docx';
-
-      if (isWordTemplate) {
-        const pdfRes = await fetch(`/api/files/templates/preview-pdf?path=${encodeURIComponent(file.path)}`, {
-          headers: { Authorization: `Bearer ${token}` },
-          signal: abort.signal,
-        });
-        const contentType = pdfRes.headers.get('content-type') || '';
-        if (pdfRes.ok && contentType.includes('application/pdf')) {
-          const blob = await pdfRes.blob();
-          if (abort.signal.aborted) return;
-          const url = URL.createObjectURL(blob);
-          tplPreviewBlobUrl.current = url;
-          setTplPreviewUrl(url);
-          setTplPreviewMime('application/pdf');
-          return;
-        }
-      }
-
-      const res = await fetch(`/api/files/templates/preview?path=${encodeURIComponent(file.path)}`, {
-        headers: { Authorization: `Bearer ${token}` },
-        signal: abort.signal,
-      });
-      const html = await res.text();
-      if (abort.signal.aborted) return;
-      setTplPreviewHtml(html);
-      setTplPreviewMime('text/html');
-    } catch (e: any) {
-      if (e.name === 'AbortError') return;
-      setTplPreviewHtml(`<html><body style="padding:20px;font-family:sans-serif;color:#dc2626"><p>${t("Error al cargar vista previa")}</p><p style="font-size:11px;color:#999">${e.message}</p></body></html>`);
-      setTplPreviewMime('text/html');
-    } finally {
-      if (!abort.signal.aborted) setTplPreviewLoading(false);
-    }
-  };
-
-  // ── Abrir modal plantillas y cargar DocPlant ──────────────────
-  const openTemplatesModal = async (forceReload = false) => {
-    setShowTemplates(true);
-    setTemplateTab('docplant');
-    setTemplateSearch('');
-    setSelectedTpl(null);
-    setTplPreviewHtml(null);
-    if (tplPreviewBlobUrl.current) {
-      URL.revokeObjectURL(tplPreviewBlobUrl.current);
-      tplPreviewBlobUrl.current = null;
-    }
-    setTplPreviewUrl(null);
-    setTplPreviewMime(null);
-    if (docPlantFolders.length > 0 && !forceReload) return; // ya cargado
-    setDocPlantLoading(true);
-    setDocPlantError(null);
-    try {
-      const token = await getToken({ skipCache: true });
-      const res = await fetch('/api/files/templates', { headers: { Authorization: `Bearer ${token}` } });
-      if (!res.ok) throw new Error(t("Error {status}: {statusText}", { status: res.status, statusText: res.statusText }));
-      const data = await res.json();
-      if (data.success) {
-        setDocPlantFolders(data.data || []);
-        if (data.data && data.data.length > 0) {
-          setExpandedFolders(new Set([data.data[0].name]));
-        } else {
-          setDocPlantError(data.warning || t("No se encontraron plantillas en la carpeta DocPlant."));
-        }
-      } else {
-        setDocPlantError(data.error || t("Error al cargar plantillas."));
-      }
-    } catch (e: any) {
-      setDocPlantError(e.message || t("Error de conexión al cargar plantillas."));
-    } finally {
-      setDocPlantLoading(false);
-    }
-  };
+  const openTemplatesModal = () => setShowTemplates(true);
 
   // ── Mostrar modal para adjuntar plantilla ──────────────────────
   const showTemplateModal = (filePath: string, fileName: string) => {
@@ -797,7 +687,6 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
       }).catch(() => {});
     }
     await loadFiles();
-    setRellenando(false);
     setShowTemplates(false);
   };
 
@@ -876,29 +765,6 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
       }
     } catch (_e) {}
     finally { setSavingMetadata(false); }
-  };
-
-  // ── Generar documento desde plantilla — guardar como adjunto ──
-  const generateDoc = async (plantilla: typeof PLANTILLAS[0]) => {
-    setGenLoading(plantilla.id);
-    try {
-      const html = plantilla.generate(entity ?? {});
-      const fileName = `${plantilla.id}_${entity?.first_name ?? ""}_${entity?.last_name ?? ""}_${new Date().toISOString().split("T")[0]}.html`;
-      const file = new File([new Blob([html], { type: "text/html;charset=utf-8" })], fileName, { type: "text/html" });
-      const fd = new FormData();
-      fd.append("files", file);
-      const token = await getToken({ skipCache: true });
-      const res = await fetch(`/api/files/${entityId}`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-        body: fd,
-      });
-      if (res.ok) await loadFiles();
-      setShowTemplates(false);
-    } catch (_e) {
-    } finally {
-      setGenLoading(null);
-    }
   };
 
   return (
@@ -1323,264 +1189,15 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
         )}
       </div>
 
-      {/* Modal plantillas */}
-      {showTemplates && createPortal(
-        <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/40" onClick={() => {
-          if (tplPreviewBlobUrl.current) {
-            URL.revokeObjectURL(tplPreviewBlobUrl.current);
-            tplPreviewBlobUrl.current = null;
-          }
-          setTplPreviewUrl(null);
-          setTplPreviewMime(null);
-          setShowTemplates(false);
-        }}>
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl mx-4 overflow-hidden flex flex-col" style={{ height: '88vh' }} onClick={e => e.stopPropagation()}>
-
-            {/* Header */}
-            <div className="flex items-center justify-between px-6 py-3 border-b border-slate-100 shrink-0 bg-slate-50">
-              <div className="flex items-center gap-3">
-                <Sparkles size={16} className="text-red-600" />
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900">{t("Plantillas del despacho")}</h2>
-                  <p className="text-[11px] text-slate-400">{t("Selecciona una plantilla para previsualizarla")}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                {/* Tabs inline en el header */}
-                <button
-                  onClick={() => setTemplateTab('docplant')}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${templateTab === 'docplant' ? 'bg-red-600 text-white' : 'text-slate-500 hover:bg-slate-100'}`}
-                >{t("📁 Plantillas")}</button>
-                <button
-                  onClick={() => setTemplateTab('generated')}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${templateTab === 'generated' ? 'bg-red-600 text-white' : 'text-slate-500 hover:bg-slate-100'}`}
-                >{t("✨ Generar")}</button>
-                <div className="w-px h-5 bg-slate-200 mx-1" />
-                <button onClick={() => {
-                  if (tplPreviewBlobUrl.current) {
-                    URL.revokeObjectURL(tplPreviewBlobUrl.current);
-                    tplPreviewBlobUrl.current = null;
-                  }
-                  setTplPreviewUrl(null);
-                  setTplPreviewMime(null);
-                  setShowTemplates(false);
-                }} className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg transition-colors">
-                  <X size={16} />
-                </button>
-              </div>
-            </div>
-
-            {/* Tab: DocPlant — split layout */}
-            {templateTab === 'docplant' && (
-              <div className="flex flex-1 flex-col md:flex-row overflow-hidden">
-
-                {/* LEFT: árbol de carpetas/archivos */}
-                <div className="w-full md:w-72 max-h-56 md:max-h-none shrink-0 border-b md:border-b-0 md:border-r border-slate-100 flex flex-col overflow-hidden bg-white">
-                  {/* Search */}
-                  <div className="px-3 py-2.5 border-b border-slate-100 shrink-0">
-                    <div className="relative">
-                      <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                      <input
-                        value={templateSearch}
-                        onChange={e => setTemplateSearch(e.target.value)}
-                        placeholder={t("Buscar plantilla…")}
-                        className="w-full pl-7 pr-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-400 focus:border-transparent"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Añadir una plantilla que no está (03/12/2026) */}
-                  <div className="px-3 pb-2.5 border-b border-slate-100 shrink-0">
-                    <BotonAnadirPlantilla compacto onAnadidas={() => void openTemplatesModal(true)} />
-                  </div>
-                  {/* File tree */}
-                  <div className="flex-1 overflow-y-auto p-2 space-y-1">
-                    {docPlantLoading ? (
-                      <div className="flex flex-col items-center justify-center py-12 gap-3 text-slate-400">
-                        <Spinner size="md" label={t("Cargando plantillas…")} />
-                      </div>
-                    ) : docPlantError ? (
-                      <div className="p-3">
-                        <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-center">
-                          <p className="text-xs font-bold text-amber-700 mb-1">{t("Error al cargar")}</p>
-                          <p className="text-[11px] text-amber-600">{docPlantError}</p>
-                        </div>
-                        <button
-                          onClick={() => openTemplatesModal(true)}
-                          className="mt-2 w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg transition-all"
-                        >
-                          <Loader2 size={11} />{" "}{t("Reintentar")}</button>
-                      </div>
-                    ) : docPlantFolders.length === 0 ? (
-                      <p className="text-center text-xs text-slate-400 py-8">{t("No se encontraron plantillas")}</p>
-                    ) : (() => {
-                      const q = templateSearch.toLowerCase().trim();
-                      const filteredFolders = docPlantFolders.map(folder => ({
-                        ...folder,
-                        files: q ? folder.files.filter(f => `${f.name} ${f.sub || ""}`.toLowerCase().includes(q)) : folder.files,
-                      })).filter(f => f.files.length > 0);
-
-                      if (filteredFolders.length === 0) return <p className="text-center text-xs text-slate-400 py-6">{t("Sin resultados")}</p>;
-
-                      return filteredFolders.map(folder => {
-                        const isOpen = q ? true : expandedFolders.has(folder.name);
-                        return (
-                          <div key={folder.name}>
-                            {/* Folder header */}
-                            <button
-                              onClick={() => {
-                                setExpandedFolders(prev => {
-                                  const next = new Set(prev);
-                                  if (next.has(folder.name)) next.delete(folder.name);
-                                  else next.add(folder.name);
-                                  return next;
-                                });
-                              }}
-                              className="w-full flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-50 transition-colors text-left"
-                            >
-                              <span className="text-xs font-semibold text-slate-600 flex items-center gap-1.5">
-                                <FolderOpen size={13} className="text-amber-500 shrink-0" />
-                                <span className="truncate">{folder.name}</span>
-                                <span className="text-[10px] font-normal text-slate-400 shrink-0">({folder.files.length})</span>
-                              </span>
-                              {isOpen ? <ChevronDown size={12} className="text-slate-400 shrink-0" /> : <ChevronRight size={12} className="text-slate-400 shrink-0" />}
-                            </button>
-                            {/* Files */}
-                            {isOpen && (
-                              <div className="ml-3 border-l border-slate-100 pl-2 space-y-0.5 mt-0.5 mb-1">
-                                {folder.files.map(f => {
-                                  const isSelected = selectedTpl?.path === f.path;
-                                  return (
-                                    <button
-                                      key={f.path}
-                                      onClick={() => { setRellenando(false); loadTplPreview(f); }}
-                                      className={`w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-left transition-colors ${isSelected ? 'bg-red-50 text-red-700' : 'hover:bg-neutral-50 text-neutral-600'}`}
-                                    >
-                                      <span className="shrink-0 text-xs">{f.ext === '.docx' ? '📝' : '📄'}</span>
-                                      <span className="flex-1 min-w-0" title={f.sub ? `${f.sub} / ${f.name}` : f.name}>
-                                        <span className="block text-xs truncate">{f.name.replace(/\.[^.]+$/, '')}</span>
-                                        {f.sub && <span className="block text-[10px] text-slate-400 truncate">{t("en")}{" "}{f.sub}</span>}
-                                      </span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      });
-                    })()}
-                  </div>
-                </div>
-
-                {/* RIGHT: preview panel */}
-                <div className="flex-1 flex flex-col overflow-hidden bg-slate-50">
-                  {!selectedTpl ? (
-                    <div className="flex-1 flex flex-col items-center justify-center text-slate-400 gap-3">
-                      <svg width="48" height="48" viewBox="0 0 48 48" fill="none" className="opacity-30"><rect x="8" y="4" width="32" height="40" rx="3" fill="#94a3b8"/><rect x="13" y="14" width="22" height="2" rx="1" fill="white"/><rect x="13" y="20" width="22" height="2" rx="1" fill="white"/><rect x="13" y="26" width="14" height="2" rx="1" fill="white"/></svg>
-                      <p className="text-sm">{t("Selecciona una plantilla para previsualizar")}</p>
-                    </div>
-                  ) : (
-                    <>
-                      {/* Preview toolbar */}
-                      <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-200 bg-white shrink-0">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-sm">{selectedTpl.ext === '.docx' ? '📝' : '📄'}</span>
-                          <span className="text-xs font-semibold text-slate-700 truncate">{selectedTpl.name}</span>
-                          <span className="text-[10px] text-slate-400 font-mono uppercase shrink-0">{selectedTpl.ext}</span>
-                        </div>
-                        <div className="shrink-0 ml-3 flex items-center gap-2">
-                          <button
-                            onClick={() => showTemplateModal(selectedTpl.path, selectedTpl.name)}
-                            title={t("Adjuntarla tal cual, sin rellenar")}
-                            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg active:scale-95 transition-all"
-                          >
-                            <Download size={12} />{" "}{t("Usar tal cual")}</button>
-                          {/\.docx?$/i.test(selectedTpl.name) && (
-                            <button
-                              onClick={() => setRellenando(true)}
-                              title={entityType === 'expediente' ? t("Rellenarla con los datos de este expediente") : t("Rellenarla con los datos de este cliente")}
-                              className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg active:scale-95 transition-all"
-                            >
-                              <Sparkles size={12} />{" "}{t("Usar y autorrellenar")}</button>
-                          )}
-                        </div>
-                      </div>
-                      {/* Preview content (o el paso de revisar datos) */}
-                      {rellenando ? (
-                        <div className="flex-1 min-h-0 flex flex-col p-4 bg-white">
-                          <RellenarPlantilla
-                            key={selectedTpl.path}
-                            path={selectedTpl.path}
-                            nombre={selectedTpl.name}
-                            expedienteId={entityType === 'expediente' ? entityId : undefined}
-                            clienteId={entityType === 'expediente' ? undefined : entityId}
-                            onVolver={() => setRellenando(false)}
-                            onGenerado={adjuntarGenerado}
-                          />
-                        </div>
-                      ) : (
-                      <div className="flex-1 overflow-hidden relative">
-                        {tplPreviewLoading ? (
-                          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-slate-400">
-                            <Spinner size="lg" label={t("Cargando vista previa…")} />
-                          </div>
-                        ) : tplPreviewMime === 'application/pdf' && tplPreviewUrl ? (
-                          <iframe
-                            key={tplPreviewUrl}
-                            src={`${tplPreviewUrl}#toolbar=1&navpanes=1&scrollbar=1&view=FitH`}
-                            className="w-full h-full border-0"
-                            title={t("Vista previa de plantilla")}
-                          />
-                        ) : tplPreviewHtml ? (
-                          <iframe
-                            key={selectedTpl?.path}
-                            srcDoc={tplPreviewHtml}
-                            className="w-full h-full border-0"
-                            title={t("Vista previa de plantilla")}
-                            sandbox="allow-same-origin"
-                          />
-                        ) : null}
-                      </div>
-                      )}
-                    </>
-                  )}
-                </div>
-
-              </div>
-            )}
-
-            {/* Tab: Generated */}
-            {templateTab === 'generated' && (
-              <div className="flex-1 overflow-y-auto">
-                <div className="p-5 grid grid-cols-2 gap-3">
-                  {PLANTILLAS.map(p => {
-                    const Icon = p.icon;
-                    return (
-                      <button
-                        key={p.id}
-                        onClick={() => generateDoc(p)}
-                        disabled={genLoading === p.id}
-                        className={`flex items-start gap-3 p-4 border rounded-xl text-left hover:shadow-md active:scale-[0.98] transition-all ${p.color} hover:opacity-90`}
-                      >
-                        <div className="shrink-0 mt-0.5">
-                          {genLoading === p.id ? <Loader2 size={18} className="animate-spin" /> : <Icon size={18} />}
-                        </div>
-                        <div>
-                          <p className="text-sm font-bold leading-snug">{p.label}</p>
-                          <p className="text-[11px] opacity-70 mt-0.5">{p.desc}</p>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="px-6 py-3 bg-slate-50 border-t border-slate-100 text-[11px] text-slate-400">{t("Documentos pre-rellenados con datos de")}{" "}<strong>{entity?.first_name ?? ""} {entity?.last_name ?? ""}</strong>{" "}{t("· Se generan como HTML apto para Word")}</div>
-              </div>
-            )}
-
-          </div>
-        </div>,
-        document.body
+      {/* Plantillas: la misma ventana en todo Vantia (SelectorPlantillas) */}
+      {showTemplates && (
+        <SelectorPlantillas
+          expedienteId={entityType === 'expediente' ? entityId : undefined}
+          clienteId={entityType === 'expediente' ? undefined : entityId}
+          onCerrar={() => setShowTemplates(false)}
+          onAdjuntarTalCual={(p) => showTemplateModal(p.path, p.name)}
+          onGenerado={adjuntarGenerado}
+        />
       )}
 
       {openingMessage && (

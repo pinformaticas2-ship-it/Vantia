@@ -1971,6 +1971,7 @@ export default function ClientList() {
     {showAdjuntos && selected && (
       <AdjuntosModal
         entityId={selected}
+        entityType="cliente"
         entityName={selectedClient ? `${selectedClient.first_name || ""} ${selectedClient.last_name || ""}`.trim() : "Cliente"}
         onClose={() => setShowAdjuntos(false)}
       />

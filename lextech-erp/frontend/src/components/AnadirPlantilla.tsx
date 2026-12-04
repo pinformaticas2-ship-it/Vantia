@@ -1,13 +1,13 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useAuth } from '@clerk/clerk-react';
-import { FilePlus2, Loader2, Trash2, FileText } from 'lucide-react';
-import { apiFetch, safeJson } from '../lib/api';
+import { FilePlus2, Loader2 } from 'lucide-react';
+import { safeJson } from '../lib/api';
 import { aviso } from '../lib/avisos';
 import { t } from '../lib/i18n';
 
 // ── Añadir plantillas que no están (03/12/2026) ─────────────────────────────
 // Un Word propio del despacho, desde Documentos («Usar plantilla») o desde
-// Ajustes → Plantillas del despacho. Backend: POST /api/plantillas/anadir
+// Ajustes → Plantillas (ExploradorPlantillas). Backend: POST /api/plantillas/anadir
 // (con carpeta en la nube va allí; si no, se guarda en Vantia solo para este despacho).
 
 export async function subirPlantillas(getToken: any, archivos: File[], carpeta = ''): Promise<{ subidas: any[]; rechazadas: { nombre: string; error: string }[]; destino: string }> {
@@ -54,80 +54,6 @@ export function BotonAnadirPlantilla({ onAnadidas, className = '', compacto = fa
         {subiendo ? <Loader2 size={13} className="animate-spin" /> : <FilePlus2 size={13} />}{t('Añadir plantilla')}
       </button>
     </>
-  );
-}
-
-interface Propia { ref: string; id: string; nombre: string; carpeta: string; tamano: number; updatedAt: string }
-
-/** Ajustes: las plantillas que ha añadido el despacho, para añadir más o quitarlas. */
-export function PlantillasAnadidas({ conNube }: { conNube: boolean }) {
-  const { getToken } = useAuth();
-  const [lista, setLista] = useState<Propia[] | null>(null);
-  const [arrastrando, setArrastrando] = useState(false);
-  const [subiendo, setSubiendo] = useState(false);
-  const [borrando, setBorrando] = useState<string | null>(null);
-  const cargar = useCallback(async () => {
-    try { const r = await apiFetch('/api/plantillas/propias', { getToken }); setLista(r?.data || []); }
-    catch { setLista([]); }
-  }, [getToken]);
-  useEffect(() => { void cargar(); }, [cargar]);
-
-  const soltar = async (archivos: File[]) => {
-    if (!archivos.length) return;
-    setSubiendo(true);
-    try { avisarResultado(await subirPlantillas(getToken, archivos)); await cargar(); }
-    catch (e: any) { aviso.error(e?.message || t('No se pudo añadir la plantilla.')); }
-    finally { setSubiendo(false); }
-  };
-  const quitar = async (p: Propia) => {
-    if (!window.confirm(t('¿Quitar la plantilla «{nombre}»? Los documentos ya generados con ella no cambian.').replace('{nombre}', p.nombre))) return;
-    setBorrando(p.id);
-    try {
-      const r = await apiFetch(`/api/plantillas/propias/${p.id}`, { method: 'DELETE', getToken });
-      if (r?.success === false) throw new Error(r.error);
-      setLista((l) => (l || []).filter((x) => x.id !== p.id));
-    } catch (e: any) { aviso.error(e?.message || t('No se pudo quitar la plantilla.')); }
-    finally { setBorrando(null); }
-  };
-
-  // Con carpeta en la nube, lo nuevo va a la carpeta: aquí solo se ven las de antes.
-  if (conNube && lista && !lista.length) return null;
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-slate-800">{t('Plantillas añadidas por el despacho')}</p>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {conNube
-              ? t('Las que se añadieron antes de conectar la carpeta. Lo que añadas ahora irá a tu carpeta en la nube.')
-              : t('Tus propios Word. Salen en «Usar plantilla» de cualquier expediente, solo en este despacho. Pueden llevar «Campos» o {{Campos}} para rellenarse solos.')}
-          </p>
-        </div>
-        {!conNube && <BotonAnadirPlantilla onAnadidas={() => void cargar()} />}
-      </div>
-      {!conNube && (
-        <div onDragOver={(e) => { e.preventDefault(); setArrastrando(true); }} onDragLeave={() => setArrastrando(false)}
-          onDrop={(e) => { e.preventDefault(); setArrastrando(false); void soltar(Array.from(e.dataTransfer.files || [])); }}
-          className={`rounded-lg border-2 border-dashed px-3 py-3 text-center text-xs ${arrastrando ? 'border-red-400 bg-red-50 text-red-700' : 'border-slate-200 text-slate-400'}`}>
-          {subiendo ? <span className="inline-flex items-center gap-1.5"><Loader2 size={13} className="animate-spin" />{t('Añadiendo…')}</span> : t('O arrastra aquí los Word (.docx o .doc)')}
-        </div>
-      )}
-      {lista === null ? <Loader2 size={16} className="animate-spin text-slate-400" /> : lista.length > 0 && (
-        <ul className="divide-y divide-slate-100 rounded-lg border border-slate-100">
-          {lista.map((p) => (
-            <li key={p.id} className="flex items-center gap-2 px-3 py-2">
-              <FileText size={14} className="shrink-0 text-slate-400" />
-              <span className="min-w-0 flex-1 truncate text-sm text-slate-700" title={p.nombre}>{p.carpeta ? <span className="text-slate-400">{p.carpeta} / </span> : null}{p.nombre}</span>
-              <span className="shrink-0 text-[11px] text-slate-400">{Math.max(1, Math.round(p.tamano / 1024))} KB</span>
-              <button type="button" disabled={borrando === p.id} onClick={() => void quitar(p)} title={t('Quitar')}
-                className="shrink-0 h-7 w-7 rounded-md text-slate-400 hover:bg-red-50 hover:text-red-600 flex items-center justify-center">
-                {borrando === p.id ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
   );
 }
 

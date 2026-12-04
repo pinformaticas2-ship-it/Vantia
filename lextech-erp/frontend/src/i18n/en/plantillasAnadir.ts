@@ -9,6 +9,25 @@ registrarEn({
   'Elige primero las «Opciones del escrito»: según lo que elijas salen unas partes u otras y se piden unos datos u otros. Lo que no elijas se queda en el documento tal cual, con sus {{marcas}}, para decidirlo en Word.':
     'Choose the “Document options” first: depending on what you pick, different parts of the document appear and different details are asked for. Anything not chosen stays in the document as it is, with its {{marks}}, so you can decide it in Word.',
   'Añadir fila…': 'Add row…', 'Quitar fila': 'Remove row',
+  // Elegir plantilla (SelectorPlantillas) y Ajustes → Plantillas
+  'Todavía no hay plantillas: añade la primera con «Añadir plantilla».': 'There are no templates yet: add the first one with “Add template”.',
+  'Elige una plantilla: se rellena con los datos de este expediente': 'Choose a template: it is filled in with this case’s details',
+  'Elige una plantilla: se rellena con los datos de este cliente': 'Choose a template: it is filled in with this client’s details',
+  'Elige una plantilla': 'Choose a template',
+  'Propias del despacho': 'The firm’s own',
+  'Elige una plantilla a la izquierda para verla': 'Choose a template on the left to see it',
+  'Se adjunta el Word tal cual, con sus variables, para completarlo a mano': 'The Word file is attached as it is, with its fields, to complete by hand',
+  'Adjuntar sin rellenar': 'Attach without filling in',
+  'Rellenar con los datos': 'Fill in with the details',
+  'Quitar plantilla': 'Remove template',
+  'También puedes arrastrar archivos de Word encima de la lista. Se guardan en «Propias del despacho»: solo las ve este despacho.':
+    'You can also drop Word files onto the list. They are saved in “The firm’s own”: only this firm sees them.',
+  'Se usan las plantillas integradas de Vantia y las propias del despacho. Si conectáis una carpeta de vuestra nube, se usarán las de esa carpeta en lugar de las integradas.':
+    'Vantia’s built-in templates and the firm’s own are used. If you connect a folder in your cloud, its templates are used instead of the built-in ones.',
+  'Las mismas que salen al elegir una plantilla. «Añadir plantilla» guarda vuestros Word en «Propias del despacho» (solo las ve este despacho) y con «Variables» eliges con qué se rellena cada dato.':
+    'The same ones shown when choosing a template. “Add template” saves your Word files in “The firm’s own” (only this firm sees them), and with “Variables” you choose what fills each field.',
+  'Para esta actuación: se rellena con los datos del expediente': 'For this proceeding: it is filled in with the case’s details',
+  'Para esta actuación': 'For this proceeding',
   // Rellenar con IA
   'Rellenar con IA': 'Fill in with AI', 'Leyendo el expediente…': 'Reading the case…',
   'Busca en el expediente (datos, actuaciones, notas y documentos) lo que falta y lo rellena para que lo revises':
