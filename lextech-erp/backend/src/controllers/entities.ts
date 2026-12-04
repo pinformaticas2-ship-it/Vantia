@@ -337,7 +337,20 @@ export const createEntity = async (req: any, res: Response) => {
     // Numero interno segun la config de "Configurar numeracion" (min/auto-fill/
     // override), igual criterio que expedientes. Si no hay config guardada usa
     // el comportamiento por defecto (proximo hueco libre desde 1).
-    const result = await conNumeroDeCliente(req.organizacionId, (db, internalNumber) => db.query(`
+    const masiva = req.headers['x-bulk-import'] === '1';
+    const result = await conNumeroDeCliente(req.organizacionId, async (db, internalNumber) => {
+      // Importación masiva: el mismo NIF escrito de otra forma (puntos, guiones,
+      // minúsculas) también es el mismo cliente. Dentro del bloqueo de altas del
+      // despacho: dos filas iguales a la vez tampoco se duplican.
+      const nifNorm = String(nif_cif || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (masiva && nifNorm) {
+        const dup = await db.query(
+          `SELECT internal_number, TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,'')) AS nombre FROM entities
+            WHERE organizacion_id = $1 AND UPPER(REGEXP_REPLACE(COALESCE(nif_cif,''), '[^A-Za-z0-9]', '', 'g')) = $2 LIMIT 1`,
+          [req.organizacionId, nifNorm]);
+        if (dup.rows[0]) throw Object.assign(new Error(`Ya existe el cliente nº ${dup.rows[0].internal_number ?? '?'} (${dup.rows[0].nombre}) con ese NIF/CIF: no se ha duplicado.`), { duplicado: true });
+      }
+      return db.query(`
       INSERT INTO entities (
         internal_number,
         type, client_status, document_type,
@@ -400,7 +413,8 @@ export const createEntity = async (req: any, res: Response) => {
         internalNumber,                                      // $32
         req.organizacionId,                                  // $33
       ]
-    ));
+    );
+    });
     await guardarExtraCliente(result.rows[0].id, req.organizacionId, req.body);
     // Crear carpetas para archivos del cliente (uploads del servidor + carpeta local)
     try {
@@ -448,6 +462,7 @@ export const createEntity = async (req: any, res: Response) => {
 
     res.status(201).json({ success: true, data: result.rows[0] });
   } catch (error: any) {
+    if (error?.duplicado) return res.status(409).json({ success: false, error: error.message, code: 'DUPLICADO' });
     console.error('❌ createEntity:', pgErr(error));
     if (error.code === '23505') {
       return res.status(409).json({ success: false, error: 'Este NIF/CIF ya está registrado.' });

@@ -15,6 +15,7 @@ import {
 import BackButton from "../components/BackButton";
 import { safeJson } from "../lib/api";
 import { aviso, confirmar } from "../lib/avisos";
+import { ACEPTA_HOJAS, leerTabla } from "../lib/hojaCalculo";
 import { t } from '../lib/i18n';
 
 // ─── Tipos ──────────────────────────────────────────────────────────────────
@@ -161,68 +162,6 @@ function normalizeCsvHeader(value: string) {
     .trim();
 }
 
-function detectCsvDelimiter(line: string) {
-  const semicolons = (line.match(/;/g) || []).length;
-  const commas = (line.match(/,/g) || []).length;
-  return semicolons >= commas ? ";" : ",";
-}
-
-function parseCsvLine(line: string, delimiter = ";") {
-  const values: string[] = [];
-  let current = "";
-  let insideQuotes = false;
-
-  for (let i = 0; i < line.length; i += 1) {
-    const char = line[i];
-    const next = line[i + 1];
-
-    if (char === "\"") {
-      if (insideQuotes && next === "\"") {
-        current += "\"";
-        i += 1;
-      } else {
-        insideQuotes = !insideQuotes;
-      }
-      continue;
-    }
-
-    if (char === delimiter && !insideQuotes) {
-      values.push(current.trim());
-      current = "";
-      continue;
-    }
-
-    current += char;
-  }
-
-  values.push(current.trim());
-  return values;
-}
-
-function parseCsvContent(text: string) {
-  const lines = text
-    .replace(/^﻿/, "")
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-
-  if (!lines.length) {
-    return { headers: [], rows: [] as CsvPreviewRow[] };
-  }
-
-  const delimiter = detectCsvDelimiter(lines[0]);
-  const headers = parseCsvLine(lines[0], delimiter).map((header, index) => header || `Columna ${index + 1}`);
-  const rows = lines.slice(1).map((line) => {
-    const values = parseCsvLine(line, delimiter);
-    return headers.reduce<CsvPreviewRow>((acc, header, index) => {
-      acc[header] = values[index] ?? "";
-      return acc;
-    }, {});
-  });
-
-  return { headers, rows };
-}
-
 function buildCsvMappings(headers: string[], rows: CsvPreviewRow[]) {
   const normalizedHeaders = headers.map((header) => ({
     original: header,
@@ -235,9 +174,11 @@ function buildCsvMappings(headers: string[], rows: CsvPreviewRow[]) {
     const matchedHeader = normalizedHeaders.find((header) => (
       field.aliases.some((alias) => {
         const normalizedAlias = normalizeCsvHeader(alias);
+        // Contenido uno en otro solo con textos de 3+ letras: «N», «Nº» o «Tel»
+        // encajaban con casi cualquier campo y se asignaban mal.
         return header.normalized === normalizedAlias
-          || header.normalized.includes(normalizedAlias)
-          || normalizedAlias.includes(header.normalized);
+          || (header.normalized.length >= 3 && normalizedAlias.length >= 3
+            && (header.normalized.includes(normalizedAlias) || normalizedAlias.includes(header.normalized)));
       })
     ) && !usedHeaders.has(header.original));
 
@@ -515,7 +456,7 @@ function CsvImportUploadView({
 
   return (
     <div className="flex-1 h-full min-h-0 flex flex-col overflow-hidden">
-      <input ref={inputRef} type="file" accept=".csv,text/csv" className="hidden"
+      <input ref={inputRef} type="file" accept={ACEPTA_HOJAS} className="hidden"
         onChange={(e) => onFileChange(e.target.files?.[0] ?? null)} />
 
       <div className="px-6 sm:px-8 py-5 bg-white border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 flex-shrink-0">
@@ -525,7 +466,7 @@ function CsvImportUploadView({
           </div>
           <div>
             <h1 className="text-xl font-extrabold text-slate-800 leading-none tracking-tight mb-1">{t("Importar clientes")}</h1>
-            <p className="text-xs font-medium text-slate-500">{t("Carga masiva desde archivo CSV (Paso 1 de 3)")}</p>
+            <p className="text-xs font-medium text-slate-500">{t("Carga masiva desde Excel o CSV (Paso 1 de 3)")}</p>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -579,7 +520,7 @@ function CsvImportUploadView({
                   <FileSpreadsheet size={32} />
                 </div>
                 <h3 className="mb-2 text-xl font-bold text-slate-800 text-center">
-                  {fileName ? fileName : t("Selecciona o arrastra aquí tu CSV")}
+                  {fileName ? fileName : t("Selecciona o arrastra aquí tu Excel o CSV")}
                 </h3>
                 <p className="text-sm text-slate-500 text-center max-w-md">{t("El archivo no debe superar los 10MB. Asegúrate de haber rellenado los datos utilizando la plantilla.")}</p>
                 {!fileName && (
@@ -676,7 +617,7 @@ function CsvImportConfigureView({
 
   return (
     <div className="flex-1 h-full min-h-0 flex flex-col overflow-hidden">
-      <input ref={inputRef} type="file" accept=".csv,text/csv" className="hidden"
+      <input ref={inputRef} type="file" accept={ACEPTA_HOJAS} className="hidden"
         onChange={(e) => onFileChange(e.target.files?.[0] ?? null)} />
 
       <div className="flex-shrink-0 px-6 lg:px-8 py-5 border-b border-slate-200 bg-white">
@@ -726,7 +667,7 @@ function CsvImportConfigureView({
         <div className="max-w-[1200px] mx-auto px-6 lg:px-8 py-8 flex flex-col gap-10">
           <div>
             <h2 className="text-xl font-bold text-slate-900">{t("Conecta las columnas de tu archivo")}</h2>
-            <p className="mt-2 text-sm text-slate-500 max-w-2xl">{t("Indica qué columna de tu CSV corresponde a cada campo del sistema. Los campos obligatorios deben estar asignados para poder continuar. Hemos detectado automáticamente las columnas que mejor coinciden.")}</p>
+            <p className="mt-2 text-sm text-slate-500 max-w-2xl">{t("Indica qué columna de tu archivo corresponde a cada campo del sistema. Los campos obligatorios deben estar asignados para poder continuar. Hemos detectado automáticamente las columnas que mejor coinciden.")}</p>
           </div>
 
           <div>
@@ -745,7 +686,7 @@ function CsvImportConfigureView({
             <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
               <div className="grid grid-cols-12 gap-6 py-3 border-b border-slate-200 bg-slate-50 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">
                 <div className="col-span-5">{t("Campo en Vantia")}</div>
-                <div className="col-span-4">{t("Columna en tu CSV")}</div>
+                <div className="col-span-4">{t("Columna en tu archivo")}</div>
                 <div className="col-span-3 text-right">{t("Ejemplo de tus datos")}</div>
               </div>
               {requiredFields.map((field) => (
@@ -763,7 +704,7 @@ function CsvImportConfigureView({
             <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
               <div className="grid grid-cols-12 gap-6 py-3 border-b border-slate-200 bg-slate-50 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">
                 <div className="col-span-5">{t("Campo en Vantia")}</div>
-                <div className="col-span-4">{t("Columna en tu CSV")}</div>
+                <div className="col-span-4">{t("Columna en tu archivo")}</div>
                 <div className="col-span-3 text-right">{t("Ejemplo de tus datos")}</div>
               </div>
               {visibleOptional.map((field) => (
@@ -1496,8 +1437,12 @@ export default function ClientCsvImport() {
     if (!file) return;
 
     setCsvFileName(file.name);
-    const rawText = await file.text();
-    const { headers, rows } = parseCsvContent(rawText);
+    // CSV o Excel (lib/hojaCalculo): tildes de Windows, comillas, filas vacías...
+    let tabla: Awaited<ReturnType<typeof leerTabla>>;
+    try { tabla = await leerTabla(file); }
+    catch { aviso.error(t("No se pudo leer el archivo. Comprueba que es un Excel o un CSV.")); return; }
+    const { headers, rows } = tabla;
+    if (!rows.length) { aviso.error(t("El archivo no tiene filas para importar (la primera fila deben ser los títulos de las columnas).")); return; }
     setCsvHeaders(headers);
     setCsvPreviewRows(rows);
     setCsvFieldMappings(buildCsvMappings(headers, rows));

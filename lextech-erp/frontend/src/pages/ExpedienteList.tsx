@@ -34,6 +34,7 @@ import { useAutoRefresh } from "../lib/useAutoRefresh";
 import { TIPOS, ESTADOS, EXP_EMPTY, ExpedienteModal, lbl, inp } from "../components/ExpedienteModal";
 import AppSelect from "../components/AppSelect";
 import { aviso, proximamente } from "../lib/avisos";
+import { ACEPTA_HOJAS, leerTabla } from "../lib/hojaCalculo";
 import { t, locale as localeApp } from '../lib/i18n';
 
 type SortKey = "anio" | "num_exp" | "descripcion" | "tipo" | "cliente_nombre" | "contrario" | "juzgado" | "estado" | "fecha_inicio";
@@ -155,68 +156,6 @@ function normalizeCsvHeader(value: string) {
     .trim();
 }
 
-function detectCsvDelimiter(line: string) {
-  const semicolons = (line.match(/;/g) || []).length;
-  const commas = (line.match(/,/g) || []).length;
-  return semicolons >= commas ? ";" : ",";
-}
-
-function parseCsvLine(line: string, delimiter = ";") {
-  const values: string[] = [];
-  let current = "";
-  let insideQuotes = false;
-
-  for (let i = 0; i < line.length; i += 1) {
-    const char = line[i];
-    const next = line[i + 1];
-
-    if (char === "\"") {
-      if (insideQuotes && next === "\"") {
-        current += "\"";
-        i += 1;
-      } else {
-        insideQuotes = !insideQuotes;
-      }
-      continue;
-    }
-
-    if (char === delimiter && !insideQuotes) {
-      values.push(current.trim());
-      current = "";
-      continue;
-    }
-
-    current += char;
-  }
-
-  values.push(current.trim());
-  return values;
-}
-
-function parseCsvContent(text: string) {
-  const lines = text
-    .replace(/^\uFEFF/, "")
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-
-  if (!lines.length) {
-    return { headers: [], rows: [] as CsvPreviewRow[] };
-  }
-
-  const delimiter = detectCsvDelimiter(lines[0]);
-  const headers = parseCsvLine(lines[0], delimiter).map((header, index) => header || `Columna ${index + 1}`);
-  const rows = lines.slice(1).map((line) => {
-    const values = parseCsvLine(line, delimiter);
-    return headers.reduce<CsvPreviewRow>((acc, header, index) => {
-      acc[header] = values[index] ?? "";
-      return acc;
-    }, {});
-  });
-
-  return { headers, rows };
-}
-
 function buildCsvMappings(headers: string[], rows: CsvPreviewRow[]) {
   const normalizedHeaders = headers.map((header) => ({
     original: header,
@@ -229,9 +168,11 @@ function buildCsvMappings(headers: string[], rows: CsvPreviewRow[]) {
     const matchedHeader = normalizedHeaders.find((header) => (
       field.aliases.some((alias) => {
         const normalizedAlias = normalizeCsvHeader(alias);
+        // Contenido uno en otro solo con textos de 3+ letras: «N», «Nº» o «Tel»
+        // encajaban con casi cualquier campo y se asignaban mal.
         return header.normalized === normalizedAlias
-          || header.normalized.includes(normalizedAlias)
-          || normalizedAlias.includes(header.normalized);
+          || (header.normalized.length >= 3 && normalizedAlias.length >= 3
+            && (header.normalized.includes(normalizedAlias) || normalizedAlias.includes(header.normalized)));
       })
     ) && !usedHeaders.has(header.original));
 
@@ -1182,7 +1123,7 @@ function CsvImportView({
       <input
         ref={inputRef}
         type="file"
-        accept=".csv,text/csv"
+        accept={ACEPTA_HOJAS}
         className="hidden"
         onChange={(e) => onFileChange(e.target.files?.[0] ?? null)}
       />
@@ -1195,7 +1136,7 @@ function CsvImportView({
           </div>
           <div>
             <h1 className="text-xl font-extrabold text-slate-800 leading-none tracking-tight mb-1">{t("Importar expedientes")}</h1>
-            <p className="text-xs font-medium text-slate-500">{t("Carga masiva desde archivo CSV (Paso 1 de 3)")}</p>
+            <p className="text-xs font-medium text-slate-500">{t("Carga masiva desde Excel o CSV (Paso 1 de 3)")}</p>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -1258,7 +1199,7 @@ function CsvImportView({
                   <FileSpreadsheet size={32} />
                 </div>
                 <h3 className="mb-2 text-xl font-bold text-slate-800 text-center">
-                  {fileName ? fileName : t("Selecciona o arrastra aquí tu CSV")}
+                  {fileName ? fileName : t("Selecciona o arrastra aquí tu Excel o CSV")}
                 </h3>
                 <p className="text-sm text-slate-500 text-center max-w-md">{t("El archivo no debe superar los 10MB. Asegúrate de haber rellenado los datos utilizando alguna de nuestras plantillas.")}</p>
                 {!fileName && (
@@ -1731,7 +1672,7 @@ function CsvImportConfigureView({
       <input
         ref={inputRef}
         type="file"
-        accept=".csv,text/csv"
+        accept={ACEPTA_HOJAS}
         className="hidden"
         onChange={(e) => onFileChange(e.target.files?.[0] ?? null)}
       />
@@ -1793,7 +1734,7 @@ function CsvImportConfigureView({
           {/* Intro */}
           <div className="animate-card-in">
             <h2 className="text-xl font-bold text-slate-900">{t("Conecta las columnas de tu archivo")}</h2>
-            <p className="mt-2 text-sm text-slate-500 max-w-2xl">{t("Indica qué columna de tu CSV corresponde a cada campo del sistema. Los campos obligatorios deben estar asignados para poder continuar. Hemos detectado automáticamente las columnas que mejor coinciden.")}</p>
+            <p className="mt-2 text-sm text-slate-500 max-w-2xl">{t("Indica qué columna de tu archivo corresponde a cada campo del sistema. Los campos obligatorios deben estar asignados para poder continuar. Hemos detectado automáticamente las columnas que mejor coinciden.")}</p>
           </div>
 
           {/* Required fields */}
@@ -1813,7 +1754,7 @@ function CsvImportConfigureView({
             <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
               <div className="grid grid-cols-12 gap-6 py-3 border-b border-slate-200 bg-slate-50 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">
                 <div className="col-span-5">{t("Campo en Vantia")}</div>
-                <div className="col-span-4">{t("Columna en tu CSV")}</div>
+                <div className="col-span-4">{t("Columna en tu archivo")}</div>
                 <div className="col-span-3 text-right">{t("Ejemplo de tus datos")}</div>
               </div>
               {requiredFields.map((field) => (
@@ -1838,7 +1779,7 @@ function CsvImportConfigureView({
             <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
               <div className="grid grid-cols-12 gap-6 py-3 border-b border-slate-200 bg-slate-50 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">
                 <div className="col-span-5">{t("Campo en Vantia")}</div>
-                <div className="col-span-4">{t("Columna en tu CSV")}</div>
+                <div className="col-span-4">{t("Columna en tu archivo")}</div>
                 <div className="col-span-3 text-right">{t("Ejemplo de tus datos")}</div>
               </div>
               {visibleOptional.map((field) => (
@@ -5651,8 +5592,12 @@ export default function ExpedienteList() {
     if (!file) return;
 
     setCsvFileName(file.name);
-    const rawText = await file.text();
-    const { headers, rows } = parseCsvContent(rawText);
+    // CSV o Excel (lib/hojaCalculo): tildes de Windows, comillas, filas vacías...
+    let tabla: Awaited<ReturnType<typeof leerTabla>>;
+    try { tabla = await leerTabla(file); }
+    catch { aviso.error(t("No se pudo leer el archivo. Comprueba que es un Excel o un CSV.")); return; }
+    const { headers, rows } = tabla;
+    if (!rows.length) { aviso.error(t("El archivo no tiene filas para importar (la primera fila deben ser los títulos de las columnas).")); return; }
     setCsvHeaders(headers);
     setCsvPreviewRows(rows);
     setCsvFieldMappings(buildCsvMappings(headers, rows));
@@ -5704,45 +5649,56 @@ export default function ExpedienteList() {
   };
 
   const handleImportCsv = async () => {
-    const token = await getToken({ skipCache: true });
     const issues: CsvImportIssue[] = [...validateCsvImport(csvFieldMappings, csvPreviewRows).issues];
     const results: CsvRowImportResult[] = new Array(csvPreviewRows.length);
 
     // All rows go to the API — no client-side pre-filtering
     const toProcess = csvPreviewRows.map((row, index) => ({ index, row }));
 
-    const CONCURRENCY = 8;
+    // Como en clientes (ClientCsvImport): tandas pequeñas con pausa, token
+    // renovado en cada tanda (el de Clerk caduca en ~60 s: en importaciones
+    // grandes todo lo que iba después fallaba) y reintento de los fallos
+    // pasajeros del servidor. X-Bulk-Import: el servidor no dispara tareas,
+    // documentos base ni automatizaciones por cada expediente histórico.
+    const CONCURRENCY = 4;
+    const MAX_RETRIES = 2;
+    const pasajero = (m: string) => /Failed to fetch|Backend no disponible|Error del servidor \(5\d\d\)|5\d\d/i.test(m);
     let doneCount = 0;
     setCsvImportProgress({ done: 0, total: toProcess.length });
 
     for (let i = 0; i < toProcess.length; i += CONCURRENCY) {
       const batch = toProcess.slice(i, i + CONCURRENCY);
+      const tandaToken = await getToken({ skipCache: true });
       await Promise.all(batch.map(async ({ index, row }) => {
         const rowNumber = index + 1;
         const payload = buildExpedientePayload(row, csvFieldMappings);
         const reference = (payload.ref_propia as string) || null;
-        try {
-          const res = await fetch("/api/expedientes", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-            body: JSON.stringify(payload),
-          });
-          const data = await safeJson(res);
-          if (!res.ok) {
-            const message = data.error || "No se pudo crear el expediente";
-            issues.push({ rowNumber, fieldId: "expediente", fieldLabel: "Expediente", message });
-            results[index] = { rowNumber, status: "failed", reference, error_message: message, payload };
-          } else {
-            results[index] = { rowNumber, status: "completed", reference, error_message: null, payload, created_expediente_id: data.data?.id || null };
+        for (let intento = 0; ; intento++) {
+          let message = '';
+          try {
+            const res = await fetch("/api/expedientes", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${tandaToken}`, "X-Bulk-Import": "1" },
+              body: JSON.stringify(payload),
+            });
+            const data = await safeJson(res);
+            if (res.ok) {
+              results[index] = { rowNumber, status: "completed", reference, error_message: null, payload, created_expediente_id: data.data?.id || null };
+              break;
+            }
+            message = data.error || (res.status >= 500 ? `Error del servidor (${res.status})` : "No se pudo crear el expediente");
+          } catch (e: any) {
+            message = e.message || "No se pudo crear el expediente";
           }
-        } catch (e: any) {
-          const message = e.message || "No se pudo crear el expediente";
+          if (intento < MAX_RETRIES && pasajero(message)) { await new Promise((r) => setTimeout(r, 500 * (intento + 1))); continue; }
           issues.push({ rowNumber, fieldId: "expediente", fieldLabel: "Expediente", message });
           results[index] = { rowNumber, status: "failed", reference, error_message: message, payload };
+          break;
         }
         doneCount += 1;
         setCsvImportProgress({ done: doneCount, total: toProcess.length });
       }));
+      if (i + CONCURRENCY < toProcess.length) await new Promise((r) => setTimeout(r, 150));
     }
 
     setCsvImportProgress(null);
@@ -5751,9 +5707,10 @@ export default function ExpedienteList() {
 
     if (csvImportBatchId) {
       try {
+        const finalToken = await getToken({ skipCache: true });
         await fetch(`/api/expedientes/imports/${csvImportBatchId}`, {
           method: "PATCH",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${finalToken}` },
           body: JSON.stringify({
             status: summary.successCount > 0 ? "completed" : "failed",
             total_count: summary.totalProcessed,

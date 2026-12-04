@@ -574,6 +574,15 @@ export const createExpediente = async (req: any, res: Response) => {
       numExp = maxR.rows[0]?.next ?? minNum;
     }
 
+    // Importación masiva: si ya hay un expediente con esa referencia interna, no
+    // se crea otro (volver a subir el mismo archivo duplicaba todos).
+    if (req.headers['x-bulk-import'] === '1' && String(ref_propia || '').trim()) {
+      const ya = await pool.query(
+        `SELECT anio, num_exp FROM expedientes WHERE organizacion_id = $1 AND LOWER(TRIM(ref_propia)) = LOWER(TRIM($2)) LIMIT 1`,
+        [req.organizacionId, String(ref_propia)]);
+      if (ya.rows[0]) return res.status(409).json({ error: `Ya existe el expediente ${ya.rows[0].anio}/${ya.rows[0].num_exp} con la referencia «${String(ref_propia).trim()}»: no se ha duplicado.` });
+    }
+
     let nombre = cliente_nombre || null;
     let resolvedClienteId = cliente_id || null;
 
@@ -601,30 +610,33 @@ export const createExpediente = async (req: any, res: Response) => {
     if (!resolvedClienteId && nombre) {
       // Sin cliente_id (o no válido) pero con nombre: buscar primero por
       // coincidencia exacta dentro de esta organización.
-      const searchName = nombre.trim();
-      const found = await pool.query(
-        `SELECT id FROM entities
-          WHERE (TRIM(COALESCE(commercial_name,'')) ILIKE $1
-             OR TRIM(COALESCE(first_name,'') || COALESCE(' ' || last_name,'')) ILIKE $1)
-            AND organizacion_id = $2
-          LIMIT 1`,
-        [searchName, req.organizacionId]
-      );
-      if (found.rows.length) {
-        resolvedClienteId = found.rows[0].id;
-      } else {
-        // No existe → crear cliente mínimo sin DNI (para importaciones CSV)
-        // nif_cif tiene UNIQUE constraint, usamos un placeholder único por registro
-        const parts = searchName.split(/\s+/);
-        const newClient = await conNumeroDeCliente(req.organizacionId, (db, numero) => db.query(
+      const searchName = nombre.trim().replace(/\s+/g, ' ');
+      // Buscar y, si no está, crear, todo dentro del bloqueo de altas de clientes
+      // del despacho: en una importación van varias filas a la vez y dos
+      // expedientes del mismo cliente nuevo creaban dos clientes iguales.
+      // (Los % y _ del nombre, literales: ILIKE los tomaba como comodines.)
+      const cliente = await conNumeroDeCliente(req.organizacionId, async (db, numero) => {
+        const found = await db.query(
+          `SELECT id FROM entities
+            WHERE (TRIM(COALESCE(commercial_name,'')) ILIKE $1
+               OR TRIM(COALESCE(first_name,'') || COALESCE(' ' || last_name,'')) ILIKE $1)
+              AND organizacion_id = $2
+            LIMIT 1`,
+          [searchName.replace(/[\\%_]/g, (m) => `\\${m}`), req.organizacionId]
+        );
+        if (found.rows.length) return found;
+        // No existe → cliente mínimo sin DNI (para importaciones CSV);
+        // nif_cif es único por despacho: placeholder único por registro.
+        const parts = searchName.split(' ');
+        return db.query(
           `INSERT INTO entities
              (type, first_name, last_name, nif_cif, client_status, date_alta, created_by, organizacion_id, internal_number)
            VALUES ('CLIENTE', $1, $2, 'IMP-' || LEFT(gen_random_uuid()::text, 8), 'Alta', CURRENT_DATE, $3, $4, $5)
            RETURNING id`,
           [parts[0] || searchName, parts.slice(1).join(' ') || null, reqUserName(req), req.organizacionId, numero]
-        ));
-        resolvedClienteId = newClient.rows[0].id;
-      }
+        );
+      });
+      resolvedClienteId = cliente.rows[0].id;
     }
 
     // Retry loop: si otro proceso insertan el mismo num_exp concurrentemente (race condition
@@ -706,6 +718,10 @@ export const createExpediente = async (req: any, res: Response) => {
       }
     }
 
+    // Importación masiva (X-Bulk-Import): expedientes históricos. Sin entrada de
+    // actividad por fila (el lote deja la suya), sin documentos base, sin tareas
+    // «al abrir» y sin automatizaciones (podían mandar un correo a cada cliente).
+    if (req.headers['x-bulk-import'] === '1') return res.status(201).json({ data: r.rows[0] });
     logActivityForReq(req, `Expediente creado: ${yr}/${numExp} - ${descripcion || ''}`, 'EXPEDIENTE', r.rows[0].id);
     // Documentos base (LOPD, toma de requisitos, hoja de encargo) si la
     // organización los tiene activados; en segundo plano, no retrasa el alta.
