@@ -1060,7 +1060,12 @@ export async function modificarVista(req: any, res: Response) {
     }
     pasos.push({ paso: 'agenda', ok: true, detalle: `Vista movida${antes ? ` del ${fmtLargo(antes)}` : ''} al ${fmtLargo(fecha)}` });
 
-    let recordatorioAt: Date | null = computeRecordatorioAt(fecha, sol.datos?.fecha_preparacion || orig.datos?.fecha_preparacion || null, cfg);
+    // La fecha de preparación de la vista original iba con su fecha antigua: si
+    // la vista cambia de día y el correo nuevo no trae otra, el recordatorio se
+    // calcula con la nueva fecha (04/12/2026: antes se quedaba donde estaba).
+    const mismaFecha = !!antes && new Date(antes).toDateString() === fecha.toDateString();
+    const preparacion = sol.datos?.fecha_preparacion || (mismaFecha ? orig.datos?.fecha_preparacion : null) || null;
+    let recordatorioAt: Date | null = computeRecordatorioAt(fecha, preparacion, cfg);
     if (recordatorioAt && recordatorioAt >= fecha) recordatorioAt = null;
     if (orig.recordatorio_event_id && recordatorioAt) {
       await pool.query(
