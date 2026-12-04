@@ -287,6 +287,16 @@ export function estructuraLlaves(docx: Buffer): EstructuraLlaves {
   return { condiciones, listas, deLista, visibleSi };
 }
 
+/** Cómo se pide un dato de una plantilla con llaves: Sí/No u opciones (los que
+ *  deciden qué trozos salen) o una lista con sus columnas. null: texto normal. */
+export function formatoLlave(e: EstructuraLlaves | null, clave: string): { tipo: 'si_no' } | { tipo: 'opciones'; opciones: string[] } | { tipo: 'lista'; columnas: string[] } | null {
+  if (!e) return null;
+  const cond = e.condiciones.get(clave);
+  if (cond) return cond.opciones.every((o) => ['SI', 'NO'].includes(claveCanonica(o))) ? { tipo: 'si_no' } : { tipo: 'opciones', opciones: cond.opciones };
+  const lista = e.listas.get(clave);
+  return lista ? { tipo: 'lista', columnas: lista.columnas } : null;
+}
+
 /** La plantilla con los datos como «Campo» (para listar sus campos). */
 export function marcarLlaves(docx: Buffer): Buffer {
   const zip = new AdmZip(docx);

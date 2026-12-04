@@ -22,6 +22,7 @@ import {
 } from '../services/plantillasDatos';
 import { analizarFormula, ErrorFormula, MAX_FORMULA } from '../services/plantillasFormulas';
 import { claveCanonica, esNombreMarcador, leerComoDocx, parrafosDePlantilla, camposDePlantilla, reemplazarTextoPlantilla } from '../services/plantillasWord';
+import { tieneLlaves, estructuraLlaves, formatoLlave } from '../services/plantillasLlaves';
 import { rutaPlantillaOrg, nombrePlantillaOrg } from '../controllers/filesController';
 import path from 'path';
 import { guardarPropia, borrarPropia, listarPropias, esRefPropia, actualizarPropia, carpetaSegura, CARPETA_PROPIAS } from '../services/plantillasPropias';
@@ -588,7 +589,11 @@ async function datosEditor(req: any, ref: string) {
   const nube = ref.startsWith('nube:');
   const propia = esRefPropia(ref);
   const escribir = propia || (nube && (await puedeEscribir(req.organizacionId)));
+  // Plantillas con {{llaves}}: las variables nuevas se escriben igual, y las que
+  // deciden qué trozos salen van aparte («Opciones del escrito»).
+  const llaves = tieneLlaves(docx) ? estructuraLlaves(docx) : null;
   return {
+    llaves: !!llaves,
     ref,
     nombre: await nombrePlantillaOrg(req.organizacionId, ref),
     ext: path.extname(ruta).toLowerCase(),
@@ -599,10 +604,15 @@ async function datosEditor(req: any, ref: string) {
       const clave = claveCanonica(nombre);
       const cfg = config.get(clave);
       const a = ajustes.get(clave);
+      const decide = !!llaves?.condiciones.has(clave);
       return {
         nombre, clave,
         etiqueta: cfg?.etiqueta || etiquetaDe(nombre),
-        grupo: cfg?.propia ? 'Variables del despacho' : grupoDe(clave).grupo,
+        grupo: decide ? 'Opciones del escrito' : cfg?.propia ? 'Variables del despacho' : grupoDe(clave).grupo,
+        decide,
+        formato: (cfg?.propia && cfg.formato) || formatoLlave(llaves, clave),
+        // Ya se pide en «Datos para documentos» de cada expediente (catálogo de MN).
+        enDatosExpediente: CATALOGO_CAMPOS_MN.some((x) => x.clave === clave),
         conoceVantia: esCampoLogo(nombre) || (!cfg?.propia && vantiaLaConoce(nombre)),
         imagen: esCampoLogo(nombre),
         general: cfg ? { activa: cfg.activa, modo: cfg.modo, valor: cfg.valor ?? '', propia: cfg.propia } : null,
@@ -648,11 +658,12 @@ router.post('/editor/texto', requireAuth, soloGestor, async (req: any, res: Resp
     if (b.accion === 'marcar') {
       const nombre = nombreVariablePropia(String(b.nombre || ''));
       if (!esNombreMarcador(nombre)) return res.status(400).json({ success: false, error: 'Nombre de variable no válido.' });
-      if (/[«»]/.test(esperado)) return res.status(400).json({ success: false, error: 'El texto elegido ya contiene una variable.' });
-      nuevo = `«${nombre}»`;
+      if (/[«»]|\{\{|\}\}/.test(esperado)) return res.status(400).json({ success: false, error: 'El texto elegido ya contiene una variable.' });
+      // Igual que las demás de la plantilla: {{Nombre}} si usa llaves, «Nombre» si es de MN.
+      nuevo = b.llaves ? `{{${nombre}}}` : `«${nombre}»`;
     } else if (b.accion === 'quitar') {
-      if (!/^«[^«»]+»$/.test(esperado)) return res.status(400).json({ success: false, error: 'Eso no es una variable.' });
-      nuevo = String(b.texto ?? '').replace(/[«»]/g, '').slice(0, 2000);
+      if (!/^«[^«»]+»$/.test(esperado) && !/^\{\{\s*[^{}#/\s][^{}]*\}\}$/.test(esperado)) return res.status(400).json({ success: false, error: 'Eso no es una variable.' });
+      nuevo = String(b.texto ?? '').replace(/[«»]|\{\{|\}\}/g, '').slice(0, 2000);
     } else {
       return res.status(400).json({ success: false, error: 'Acción no válida.' });
     }

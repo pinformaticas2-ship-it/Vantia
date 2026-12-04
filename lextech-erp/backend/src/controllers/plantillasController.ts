@@ -2,7 +2,7 @@ import { Response } from 'express';
 import path from 'path';
 import { rutaPlantillaOrg, nombrePlantillaOrg } from './filesController';
 import { camposDePlantilla, rellenarPlantilla, leerComoDocx, claveCanonica, parrafosDePlantilla } from '../services/plantillasWord';
-import { tieneLlaves, estructuraLlaves, marcarLlaves } from '../services/plantillasLlaves';
+import { tieneLlaves, estructuraLlaves, marcarLlaves, formatoLlave } from '../services/plantillasLlaves';
 import { preguntarIA, iaDisponible } from '../utils/iaVantia';
 import { contextoPlantilla, valoresGuardados, guardarValores, grupoDe, etiquetaDe, esDeDespacho, esCampoLogo, logoDespacho, logoDespachoConAviso, configParaPlantilla, ajustesDePlantilla, refPlantilla, resolverValor } from '../services/plantillasDatos';
 import { logActivityForReq } from './activityController';
@@ -49,12 +49,7 @@ export const camposPlantilla = async (req: any, res: Response) => {
     const campos = nombres.map((nombre) => {
       const clave = claveCanonica(nombre);
       const cond = llaves?.condiciones.get(clave);
-      const lista = llaves?.listas.get(clave);
-      const formatoLlaves = cond
-        ? (cond.opciones.every((o) => ['SI', 'NO'].includes(claveCanonica(o)))
-          ? { tipo: 'si_no' }
-          : { tipo: 'opciones', opciones: cond.opciones })
-        : lista ? { tipo: 'lista', columnas: lista.columnas } : null;
+      const formatoLlaves = formatoLlave(llaves, clave);
       const extraLlaves = llaves ? {
         visibleSi: llaves.visibleSi.get(clave) || null,
         decide: !!cond,
@@ -81,7 +76,7 @@ export const camposPlantilla = async (req: any, res: Response) => {
         conoceVantia: r.deVantia !== undefined,
         deDespacho: esDeDespacho(nombre) && !cfg?.propia,
         // Variables propias: cómo se escriben (fecha, opciones...).
-        formato: cfg?.propia && cfg.modo === 'expediente' ? (cfg.formato || null) : formatoLlaves,
+        formato: cfg?.propia && cfg.modo === 'expediente' ? (cfg.formato || formatoLlaves) : formatoLlaves,
         // Ajuste solo de esta plantilla (null = como en general).
         enPlantilla: ajustes.has(clave) ? { estado: ajustes.get(clave)!.estado, valor: ajustes.get(clave)!.valor ?? '' } : null,
         ...extraLlaves,
@@ -204,11 +199,7 @@ export const rellenarConIA = async (req: any, res: Response) => {
     // Qué se pide: lo que está vacío (sin el logo), con lo que admite cada uno.
     const pedidos = nombres.filter((n) => !esCampoLogo(n) && !yaTiene.has(claveCanonica(n))).map((nombre) => {
       const clave = claveCanonica(nombre);
-      const cond = llaves?.condiciones.get(clave);
-      const lista = llaves?.listas.get(clave);
-      const formato = cond
-        ? (cond.opciones.every((o) => ['SI', 'NO'].includes(claveCanonica(o))) ? { tipo: 'si_no' } : { tipo: 'opciones', opciones: cond.opciones })
-        : lista ? { tipo: 'lista', columnas: lista.columnas } : null;
+      const formato = formatoLlave(llaves, clave);
       return { nombre, etiqueta: etiquetaDe(nombre), formato };
     });
     if (!pedidos.length) return res.json({ success: true, data: { valores: {}, documentos: dosier.documentos } });

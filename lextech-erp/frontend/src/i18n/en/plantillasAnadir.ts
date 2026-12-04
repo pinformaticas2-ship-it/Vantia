@@ -28,6 +28,13 @@ registrarEn({
     'The same ones shown when choosing a template. “Add template” saves your Word files in “The firm’s own” (only this firm sees them), and with “Variables” you choose what fills each field.',
   'Para esta actuación: se rellena con los datos del expediente': 'For this proceeding: it is filled in with the case’s details',
   'Para esta actuación': 'For this proceeding',
+  // Editor de variables de una plantilla
+  'se elige al generar': 'chosen when generating',
+  'se escribe al generar y se recuerda en el expediente': 'typed when generating and remembered in the case',
+  '«{etiqueta}» se pedirá en cada expediente, en «Datos para documentos»': '“{etiqueta}” will be asked for in each case, in “Data for documents”',
+  'Pedirla en cada expediente (Datos para documentos)': 'Ask for it in each case (Data for documents)',
+  'decide qué partes salen': 'decides which parts appear',
+  'lista: una fila por elemento': 'list: one row per item',
   // Rellenar con IA
   'Rellenar con IA': 'Fill in with AI', 'Leyendo el expediente…': 'Reading the case…',
   'Busca en el expediente (datos, actuaciones, notas y documentos) lo que falta y lo rellena para que lo revises':

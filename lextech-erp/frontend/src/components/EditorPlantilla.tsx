@@ -19,18 +19,26 @@ type Estado = 'on' | 'off' | 'fijo' | 'dato' | 'formula';
 interface Campo {
   nombre: string; clave: string; etiqueta: string; grupo: string;
   conoceVantia: boolean; imagen: boolean;
+  /** Plantillas con {{llaves}}: decide qué trozos salen (Sí/No u opciones). */
+  decide?: boolean;
+  formato?: { tipo: string; opciones?: string[]; columnas?: string[] } | null;
+  /** Ya se pide en «Datos para documentos» de cada expediente. */
+  enDatosExpediente?: boolean;
   general: { activa: boolean; modo: string; valor: string; propia: boolean } | null;
   enPlantilla: { estado: Estado; valor: string } | null;
 }
 interface Parrafo { parte: string; i: number; texto: string }
 interface Datos {
   ref: string; nombre: string; ext: string; editable: boolean; motivo: 'integrada' | 'sin_permiso' | null;
+  /** La plantilla usa {{llaves}}: las variables nuevas se escriben igual. */
+  llaves?: boolean;
   parrafos: Parrafo[]; campos: Campo[];
 }
 interface VarCatalogo { nombre: string; etiqueta: string; grupo: string; automatica?: boolean; aqui?: boolean }
 interface Seleccion { k: number; desde: number; hasta: number; texto: string }
 
-const RE_VAR = /«([^«»\s_]{1,60}_[^«»\s]{1,80})»/g;
+// Variables «Grupo_Campo» (MN) y {{Grupo_Campo}}; los {{#si}}/{{/si}} y {{#cada}} se ven más tenues.
+const RE_VAR = /«([^«»\s_]{1,60}_[^«»\s]{1,80})»|\{\{\s*([^{}#/\s_]{1,60}_[^{}\s]{1,80})\s*\}\}|(\{\{\s*[#/][^{}]*\}\})/g;
 const claveDe = (n: string) => n.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 const nombreGrupo = (g: string) => g.split(' › ').map((p) => t(p)).join(' › ');
 
@@ -42,7 +50,9 @@ function textoGeneral(c: Campo): string {
   if (g?.modo === 'expediente') return t("se rellena en cada expediente");
   if (g?.modo === 'formula') return t("con fórmula");
   if (c.imagen) return t("el logo de Mi Despacho");
-  return c.conoceVantia ? t("dato de Vantia") : t("se escribe al generar");
+  if (c.decide) return t("se elige al generar");
+  if (c.enDatosExpediente && !c.conoceVantia) return t("se rellena en cada expediente");
+  return c.conoceVantia ? t("dato de Vantia") : t("se escribe al generar y se recuerda en el expediente");
 }
 
 export default function EditorPlantilla({ refInicial, onCerrar, onCambiada, onPedirPermiso }: {
@@ -60,7 +70,7 @@ export default function EditorPlantilla({ refInicial, onCerrar, onCambiada, onPe
   const [eligiendo, setEligiendo] = useState(false);
   const [todas, setTodas] = useState(true);
   const [activa, setActiva] = useState<string | null>(null); // clave de la variable señalada
-  const [quitando, setQuitando] = useState<{ k: number; desde: number; nombre: string } | null>(null);
+  const [quitando, setQuitando] = useState<{ k: number; desde: number; nombre: string; marcador: string } | null>(null);
   const [textoQuitar, setTextoQuitar] = useState('');
   const [catalogo, setCatalogo] = useState<VarCatalogo[] | null>(null);
   const textoRef = useRef<HTMLDivElement>(null);
@@ -139,7 +149,7 @@ export default function EditorPlantilla({ refInicial, onCerrar, onCambiada, onPe
   const marcar = async (nombre: string) => {
     if (!sel || !d) return;
     const p = d.parrafos[sel.k];
-    const ok = await editarTexto({ accion: 'marcar', nombre, parte: p.parte, parrafo: p.i, desde: sel.desde, hasta: sel.hasta, esperado: sel.texto, todas: todas && veces > 1 }, 'marcar');
+    const ok = await editarTexto({ accion: 'marcar', nombre, llaves: !!d.llaves, parte: p.parte, parrafo: p.i, desde: sel.desde, hasta: sel.hasta, esperado: sel.texto, todas: todas && veces > 1 }, 'marcar');
     if (ok) {
       aviso.ok(t("Guardado en la plantilla"));
       setSel(null); setEligiendo(false); window.getSelection()?.removeAllRanges();
@@ -150,7 +160,7 @@ export default function EditorPlantilla({ refInicial, onCerrar, onCambiada, onPe
   const quitar = async () => {
     if (!quitando || !d) return;
     const p = d.parrafos[quitando.k];
-    const marcador = `«${quitando.nombre}»`;
+    const marcador = quitando.marcador;
     const ok = await editarTexto({ accion: 'quitar', texto: textoQuitar, parte: p.parte, parrafo: p.i, desde: quitando.desde, hasta: quitando.desde + marcador.length, esperado: marcador }, 'quitar');
     if (ok) { aviso.ok(t("Variable quitada del texto")); setQuitando(null); setTextoQuitar(''); }
   };
@@ -179,8 +189,23 @@ export default function EditorPlantilla({ refInicial, onCerrar, onCambiada, onPe
   const grupos = useMemo(() => {
     const m = new Map<string, Campo[]>();
     for (const c of d?.campos || []) { if (!m.has(c.grupo)) m.set(c.grupo, []); m.get(c.grupo)!.push(c); }
-    return [...m];
+    // Lo que decide qué trozos salen, lo primero (como al rellenar).
+    return [...m].sort((a, b) => Number(b[0] === 'Opciones del escrito') - Number(a[0] === 'Opciones del escrito'));
   }, [d]);
+
+  /** Variable que Vantia no sabe: pasa a pedirse en cada expediente (pestaña «Datos para documentos»). */
+  const pedirEnExpediente = async (c: Campo) => {
+    if (!d) return;
+    setGuardando(c.clave);
+    try {
+      const formato = c.formato && c.formato.tipo !== 'lista' ? c.formato : null;
+      const r = await apiFetch('/api/plantillas/variables', { method: 'POST', getToken, body: JSON.stringify({ nombre: c.nombre, etiqueta: c.etiqueta, modo: 'expediente', formato }) });
+      if (r?.success === false) throw new Error(r.error);
+      aviso.ok(t("«{etiqueta}» se pedirá en cada expediente, en «Datos para documentos»", { etiqueta: t(c.etiqueta) }));
+      await cargar(d.ref);
+    } catch (e: any) { aviso.error(e?.message ? t(e.message) : t("No se pudo guardar la variable.")); }
+    finally { setGuardando(null); }
+  };
 
   return createPortal(
     <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/50 p-2 sm:p-4" onClick={onCerrar}>
@@ -231,7 +256,7 @@ export default function EditorPlantilla({ refInicial, onCerrar, onCambiada, onPe
                   )}
                   {quitando && (
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-slate-700">{t("Quitar")}{" "}<b>«{quitando.nombre}»</b>{" "}{t("y escribir en su lugar:")}</span>
+                      <span className="text-slate-700">{t("Quitar")}{" "}<b>{quitando.marcador}</b>{" "}{t("y escribir en su lugar:")}</span>
                       <input value={textoQuitar} onChange={(e) => setTextoQuitar(e.target.value)} placeholder={t("(nada)")}
                         className="h-7 min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2 text-xs outline-none focus:border-red-300" />
                       <button type="button" disabled={!!guardando} onClick={() => void quitar()}
@@ -258,12 +283,14 @@ export default function EditorPlantilla({ refInicial, onCerrar, onCambiada, onPe
                         </p>
                       )}
                       <p data-k={k} className={`mb-2 whitespace-pre-wrap ${sel?.k === k ? 'bg-amber-50' : ''}`}>
-                        {trozos(p.texto).map((tr, j) => tr.var ? (
+                        {trozos(p.texto).map((tr, j) => tr.control ? (
+                          <span key={j} className="rounded bg-slate-100 px-0.5 text-[11px] text-slate-400">{tr.texto}</span>
+                        ) : tr.var ? (
                           <span key={j} data-var={claveDe(tr.var)} role="button" tabIndex={0}
                             onMouseUp={(e) => e.stopPropagation()}
                             onClick={() => {
                               setActiva(claveDe(tr.var!)); setSel(null); setEligiendo(false);
-                              if (d.editable) { setQuitando({ k, desde: tr.desde, nombre: tr.var! }); setTextoQuitar(''); }
+                              if (d.editable) { setQuitando({ k, desde: tr.desde, nombre: tr.var!, marcador: tr.texto }); setTextoQuitar(''); }
                             }}
                             className={`cursor-pointer rounded px-0.5 font-medium ${activa === claveDe(tr.var) ? 'bg-violet-600 text-white' : 'bg-violet-100 text-violet-800 hover:bg-violet-200'}`}>
                             {tr.texto}
@@ -288,7 +315,8 @@ export default function EditorPlantilla({ refInicial, onCerrar, onCambiada, onPe
                       {cs.map((c) => (
                         <FilaVariable key={c.clave} c={c} plantillaRef={d.ref} activa={activa === c.clave} guardando={guardando === c.clave}
                           catalogo={catalogo} extra={deLaPlantilla} pedirCatalogo={pedirCatalogo}
-                          onVer={() => verEnTexto(c.clave)} onAjustar={(e, v) => void ajustar(c, e, v)} />
+                          onVer={() => verEnTexto(c.clave)} onAjustar={(e, v) => void ajustar(c, e, v)}
+                          onPedirEnExpediente={() => void pedirEnExpediente(c)} />
                       ))}
                     </div>
                   </div>
@@ -319,12 +347,12 @@ function normalizar(d: any): Datos {
 }
 
 /** Texto del párrafo partido en trozos normales y variables (con su posición). */
-function trozos(texto: string): { texto: string; var?: string; desde: number }[] {
-  const out: { texto: string; var?: string; desde: number }[] = [];
+function trozos(texto: string): { texto: string; var?: string; control?: boolean; desde: number }[] {
+  const out: { texto: string; var?: string; control?: boolean; desde: number }[] = [];
   let i = 0;
   for (const m of texto.matchAll(RE_VAR)) {
     if (m.index! > i) out.push({ texto: texto.slice(i, m.index), desde: i });
-    out.push({ texto: m[0], var: m[1], desde: m.index! });
+    out.push(m[3] ? { texto: m[0], control: true, desde: m.index! } : { texto: m[0], var: m[1] || m[2], desde: m.index! });
     i = m.index! + m[0].length;
   }
   if (i < texto.length) out.push({ texto: texto.slice(i), desde: i });
@@ -344,7 +372,7 @@ function ElegirVariable({ catalogo, extra = [], sugerido, onElegir }: {
     const todas = [...extra, ...catalogo].filter((v) => { const k = claveDe(v.nombre); if (vistas.has(k)) return false; vistas.add(k); return true; });
     const peso = (v: VarCatalogo) => (v.aqui ? 2 : 0) + (v.automatica ? 1 : 0);
     const n = q.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
-    const palabras = n.split(/s+/).filter(Boolean);
+    const palabras = n.split(/\s+/).filter(Boolean);
     const hallados = palabras.length
       ? todas.filter((v) => {
         const h = `${v.etiqueta} ${t(v.etiqueta)} ${v.nombre.replace(/_/g, ' ')} ${v.grupo}`.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -395,13 +423,16 @@ const OPCIONES: [Estado | 'general', string][] = [
   ['on', 'Activa aunque en general no'],
 ];
 
-function FilaVariable({ c, activa, guardando, catalogo, extra, pedirCatalogo, onVer, onAjustar, plantillaRef }: {
+function FilaVariable({ c, activa, guardando, catalogo, extra, pedirCatalogo, onVer, onAjustar, onPedirEnExpediente, plantillaRef }: {
   c: Campo; activa: boolean; guardando: boolean; plantillaRef: string;
   catalogo: VarCatalogo[] | null; extra: VarCatalogo[]; pedirCatalogo: () => void;
   onVer: () => void; onAjustar: (estado: Estado | 'general', valor?: string) => void;
+  onPedirEnExpediente: () => void;
 }) {
+  // Lo que Vantia no sabe y aún no es del despacho: se puede pedir en cada expediente.
+  const puedePedir = !c.conoceVantia && !c.general && !c.imagen && !c.enDatosExpediente && c.formato?.tipo !== 'lista';
   const actual: Estado | 'general' = c.enPlantilla?.estado || 'general';
-  const [estado, setEstado] = useState<Estado | 'general'>(actual);
+  const [estado, setEstado] = useState<Estado | 'general' | 'expediente'>(actual);
   const [valor, setValor] = useState(c.enPlantilla?.estado === 'fijo' ? c.enPlantilla.valor : '');
   const [buscando, setBuscando] = useState(false);
   const [formula, setFormula] = useState(c.enPlantilla?.estado === 'formula' ? c.enPlantilla.valor : `{${refVariable(c.nombre)}}`);
@@ -418,7 +449,7 @@ function FilaVariable({ c, activa, guardando, catalogo, extra, pedirCatalogo, on
       <div className="flex items-start gap-2">
         <button type="button" onClick={onVer} className="min-w-0 flex-1 text-left" title={t("Ver dónde está en el texto")}>
           <p className="truncate text-sm font-semibold text-slate-800">{t(c.etiqueta)}</p>
-          <p className="truncate text-[11px] text-violet-700">«{c.nombre}»</p>
+          <p className="truncate text-[11px] text-violet-700">{c.decide ? t("decide qué partes salen") : c.formato?.tipo === 'lista' ? t("lista: una fila por elemento") : `«${c.nombre}»`}</p>
         </button>
         {guardando && <Loader2 size={13} className="mt-1 shrink-0 animate-spin text-slate-400" />}
       </div>
@@ -428,13 +459,15 @@ function FilaVariable({ c, activa, guardando, catalogo, extra, pedirCatalogo, on
         <>
           <select value={estado} disabled={guardando}
             onChange={(e) => {
-              const v = e.target.value as Estado | 'general';
+              const v = e.target.value as Estado | 'general' | 'expediente';
               setEstado(v);
+              if (v === 'expediente') { setEstado(actual); onPedirEnExpediente(); return; }
               if (v === 'dato') { setBuscando(true); pedirCatalogo(); }
               else if (v !== 'fijo' && v !== 'formula') { setBuscando(false); onAjustar(v); }
             }}
             className="mt-1.5 h-8 w-full rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-800 outline-none focus:border-red-300">
             {opciones.map(([k, l]) => <option key={k} value={k}>{k === 'general' ? `${t(l)} (${textoGeneral(c)})` : t(l)}</option>)}
+            {puedePedir && <option value="expediente">{t("Pedirla en cada expediente (Datos para documentos)")}</option>}
           </select>
           {estado === 'dato' && (
             <div className="mt-1.5 text-xs">
