@@ -155,7 +155,8 @@ export default function AgendaBookingPublic() {
               <div>
                 <h2 className="text-lg font-semibold text-slate-800 mb-1">{info.title}</h2>
                 <p className="text-sm text-slate-500">
-                  {info.description || t("Cita de {duration_minutes} minutos", { duration_minutes: info.duration_minutes })}
+                  {/* Sin el punto final de la descripción: detrás va «con …» y el punto (salía «apoyo. con Ana»). */}
+                  {(info.description || "").trim().replace(/[.\s]+$/, "") || t("Cita de {duration_minutes} minutos", { duration_minutes: info.duration_minutes })}
                   {info.owner_name && <>{" "}{t("con")}{" "}<strong>{info.owner_name}</strong></>}.
                 </p>
               </div>
