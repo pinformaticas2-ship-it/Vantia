@@ -385,38 +385,55 @@ export const uploadFiles = async (req: any, res: Response) => {
     return res.status(400).json({ success: false, error: 'No se recibieron archivos.' });
   }
 
+  // (04/12/2026) Nombre y tipo pueden venir ya en la misma subida (campos
+  // document_name — uno por archivo, en el mismo orden — y attachment_type):
+  // antes la pantalla hacía después un PUT por archivo. Sin ellos, como siempre.
+  const nombresDoc = ([] as unknown[]).concat(req.body?.document_name ?? []).map((v) => String(v ?? '').trim());
+  const tipoSubida = String(req.body?.attachment_type ?? '').trim().slice(0, 100) || null;
+
   try {
     const inserted: any[] = [];
     const clientDir = ensureClientDir(clientId);
-    for (const file of files) {
+    for (const [i, file] of files.entries()) {
       // Multer recibe el nombre en Latin-1 (comportamiento por defecto del navegador en FormData).
       // Hay que recodificarlo a UTF-8 para que los acentos y caracteres especiales se guarden correctamente.
       const decodedName = Buffer.from(file.originalname, 'latin1').toString('utf8');
       const baseFileName = path.basename(decodedName);
+      // Igual que el PUT de metadatos: el nombre del documento + la extensión del archivo.
+      const nombreDoc = nombresDoc[i] || null;
+      const finalName = nombreDoc ? `${nombreDoc}${path.extname(baseFileName)}` : baseFileName;
       const result = await pool.query(
-        `INSERT INTO client_files (client_id, original_name, stored_name, mimetype, size_bytes, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-        [clientId, baseFileName, file.filename, file.mimetype, file.size, userId]
+        `INSERT INTO client_files (client_id, original_name, stored_name, mimetype, size_bytes, created_by, document_name, attachment_type)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8, 'Sin clasificar')) RETURNING *`,
+        [clientId, finalName, file.filename, file.mimetype, file.size, userId, nombreDoc, tipoSubida]
       );
       inserted.push(result.rows[0]);
 
       // Sincronizar archivo a subcarpeta local del tipo (por defecto "Sin clasificar")
       const sourceFile = path.join(clientDir, file.filename);
-      syncFileToLocal(clientId, baseFileName, sourceFile, 'Sin clasificar');
-
-      // Si es un adjunto de expediente y el despacho tiene alguna nube
-      // conectada, se sube también ahí -- el disco local se conserva igual
-      // como caché de trabajo para esta misma sesión del contenedor.
-      const uploaded = await tryUploadFileToCloud(clientId, result.rows[0].id, baseFileName, file.mimetype, sourceFile, requestedProvider);
-      if (uploaded) {
-        result.rows[0].storage_provider = uploaded.provider;
-        if (uploaded.provider === 'drive') result.rows[0].drive_file_id = uploaded.id;
-        else result.rows[0].dropbox_file_id = uploaded.id;
-      }
+      syncFileToLocal(clientId, finalName, sourceFile, tipoSubida || 'Sin clasificar');
 
       // Registrar en historial
-      logActivityForReq(req, `Archivo subido: ${baseFileName}`, 'CLIENT', clientId);
+      logActivityForReq(req, `Archivo subido: ${finalName}`, 'CLIENT', clientId);
     }
+
+    // Si es un adjunto de expediente y el despacho tiene alguna nube
+    // conectada, se sube también ahí -- el disco local se conserva igual
+    // como caché de trabajo para esta misma sesión del contenedor. Se espera a
+    // que estén en la nube antes de contestar (así no se pierde ninguno si el
+    // servidor se reinicia), pero varios a la vez: el primero solo (crea la
+    // carpeta del expediente si hace falta) y el resto de 3 en 3.
+    const aLaNube = async (row: any) => {
+      const uploaded = await tryUploadFileToCloud(clientId, row.id, row.original_name, row.mimetype, path.join(clientDir, row.stored_name), requestedProvider);
+      if (uploaded) {
+        row.storage_provider = uploaded.provider;
+        if (uploaded.provider === 'drive') row.drive_file_id = uploaded.id;
+        else row.dropbox_file_id = uploaded.id;
+      }
+    };
+    if (inserted.length) await aLaNube(inserted[0]);
+    for (let k = 1; k < inserted.length; k += 3) await Promise.all(inserted.slice(k, k + 3).map(aLaNube));
+
     res.status(201).json({ success: true, data: inserted });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
@@ -779,12 +796,15 @@ export async function performDeleteFile(clientId: string, fileId: string): Promi
     const localTypeDir = path.join(LOCAL_CLIENT_FILES_ROOT, clientId, typeFolderName(attachment_type));
     const localFilePath = path.join(localTypeDir, original_name);
     if (fs.existsSync(localFilePath)) { try { fs.unlinkSync(localFilePath); } catch (_) {} }
-    if (storage_provider === 'drive' && drive_file_id) {
-      const ctx = await getExpedienteDriveContext(clientId);
-      if (ctx) await deleteDriveFile(ctx.organizacionId, drive_file_id).catch(() => {});
-    } else if (storage_provider === 'dropbox' && dropbox_file_id) {
-      const ctx = await getExpedienteDriveContext(clientId);
-      if (ctx) await deleteDropboxFile(ctx.organizacionId, dropbox_file_id).catch(() => {});
+    // (04/12/2026) La copia de Drive/Dropbox se borra sin esperar: en Vantia ya
+    // no está (antes también se ignoraba si fallaba).
+    if ((storage_provider === 'drive' && drive_file_id) || (storage_provider === 'dropbox' && dropbox_file_id)) {
+      void (async () => {
+        const ctx = await getExpedienteDriveContext(clientId);
+        if (!ctx) return;
+        if (storage_provider === 'drive') await deleteDriveFile(ctx.organizacionId, drive_file_id).catch(() => {});
+        else await deleteDropboxFile(ctx.organizacionId, dropbox_file_id).catch(() => {});
+      })().catch(() => {});
     }
     return { success: true, originalName: original_name };
   } catch (err: any) {
@@ -963,23 +983,28 @@ export const updateFileMetadata = async (req: any, res: Response) => {
     if (typeChanged || nameChanged) {
       moveLocalFile(clientId, oldOriginalName, newOriginalName, oldAttachType, newAttachType);
     }
+    res.json({ success: true, data: result.rows[0] });
+
+    // (04/12/2026) El nombre en Drive/Dropbox se cambia después de contestar:
+    // la pantalla ya no espera a la nube. Si falla, queda anotado como antes
+    // (aviso de la integración); el archivo y su nombre en Vantia no cambian.
     if (nameChanged && storageProvider === 'drive' && driveFileId) {
-      const ctx = await getExpedienteDriveContext(clientId);
-      if (ctx) {
+      void (async () => {
+        const ctx = await getExpedienteDriveContext(clientId);
+        if (!ctx) return;
         try { await renameDriveFile(ctx.organizacionId, driveFileId, newOriginalName); }
         catch (driveErr: any) { await recordDriveError(ctx.organizacionId, driveErr); }
-      }
+      })().catch((e) => console.warn('[adjuntos] renombrar en Drive:', e?.message));
     } else if (nameChanged && storageProvider === 'dropbox' && dropboxFileId) {
-      const ctx = await getExpedienteDriveContext(clientId);
-      if (ctx) {
+      void (async () => {
+        const ctx = await getExpedienteDriveContext(clientId);
+        if (!ctx) return;
         try {
           const folderPath = await ensureDropboxExpedienteFolder(ctx.organizacionId, clientId, ctx.expedienteName);
           await moveOrRenameDropboxFile(ctx.organizacionId, dropboxFileId, folderPath, newOriginalName);
         } catch (dbxErr: any) { await recordDropboxError(ctx.organizacionId, dbxErr); }
-      }
+      })().catch((e) => console.warn('[adjuntos] renombrar en Dropbox:', e?.message));
     }
-
-    res.json({ success: true, data: result.rows[0] });
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }

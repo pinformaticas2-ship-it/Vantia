@@ -424,6 +424,9 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
     try {
       const token = await getToken({ skipCache: true });
       const fd = new FormData();
+      // Nombre y tipo en la misma subida (antes: subir + PUT + recargar la lista).
+      fd.append('document_name', editDocName.trim());
+      fd.append('attachment_type', editAttachmentType);
       fd.append('files', file);
       if (askWhereToUpload) fd.append('provider', uploadProvider);
       const res = await fetch(`/api/files/${entityId}`, {
@@ -433,20 +436,14 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
       });
       if (res.ok) {
         const data = await res.json();
-        const fileId = data.data?.[0]?.id;
-        if (fileId) {
-          // Aplicar nombre y tipo seleccionados
-          await fetch(`/api/files/${entityId}/${fileId}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-            body: JSON.stringify({
-              document_name: editDocName.trim() || null,
-              attachment_type: editAttachmentType,
-            }),
-          });
-        }
-        await loadFiles();
+        // Se ve ya en la lista; la recarga (enlaces para abrir en Word...) va detrás, sin esperar.
+        const nuevos: any[] = data.data || [];
+        setFiles((prev) => [...nuevos, ...prev.filter((f) => !nuevos.some((n) => n.id === f.id))]);
+        void loadFiles(true);
         window.dispatchEvent(new CustomEvent('historial-changed'));
+      } else {
+        const d = await res.json().catch(() => null);
+        aviso.error(d?.error || t("No se pudo subir «{name}».", { name: file.name }));
       }
     } catch (_e) {}
     finally {
@@ -473,33 +470,39 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
     setUploadQueueTotal(0);
     pendingUploadFile.current = null;
     try {
-      const token = await getToken({ skipCache: true });
-      for (let i = 0; i < allFiles.length; i++) {
-        const file = allFiles[i];
+      // Por tandas de hasta 10 archivos en una sola petición cada una (antes: una
+      // subida + un PUT por archivo). Primer archivo: el nombre del modal; el
+      // resto: su nombre; todos con el tipo elegido.
+      // (tandas de hasta 5 archivos o 40 MB, para no mandar peticiones enormes)
+      const tandas: { desde: number; archivos: File[] }[] = [];
+      allFiles.forEach((f, idx) => {
+        const ultima = tandas[tandas.length - 1];
+        const peso = ultima ? ultima.archivos.reduce((s, x) => s + x.size, 0) : 0;
+        if (!ultima || ultima.archivos.length >= 5 || peso + f.size > 40 * 1024 * 1024) tandas.push({ desde: idx, archivos: [f] });
+        else ultima.archivos.push(f);
+      });
+      const fallidos: string[] = [];
+      for (const { desde: i, archivos: tanda } of tandas) {
+        const token = await getToken({ skipCache: true });
         const fd = new FormData();
-        fd.append('files', file);
+        fd.append('attachment_type', editAttachmentType);
+        tanda.forEach((_, k) => fd.append('document_name', i + k === 0 ? editDocName.trim() : ''));
+        for (const file of tanda) fd.append('files', file);
         if (askWhereToUpload) fd.append('provider', uploadProvider);
         const res = await fetch(`/api/files/${entityId}`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${token}` },
           body: fd,
-        });
-        if (res.ok) {
+        }).catch(() => null);
+        if (res?.ok) {
           const data = await res.json();
-          const fileId = data.data?.[0]?.id;
-          if (fileId) {
-            // Primer archivo: usa los metadatos del modal; el resto: nombre automático + mismo tipo
-            const docName = i === 0 ? (editDocName.trim() || null) : null;
-            await fetch(`/api/files/${entityId}/${fileId}`, {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-              body: JSON.stringify({ document_name: docName, attachment_type: editAttachmentType }),
-            });
-          }
+          const nuevos: any[] = data.data || [];
+          setFiles((prev) => [...nuevos, ...prev.filter((f) => !nuevos.some((n) => n.id === f.id))]);
           window.dispatchEvent(new CustomEvent('historial-changed'));
-        }
+        } else fallidos.push(...tanda.map((f) => f.name));
       }
-      await loadFiles();
+      if (fallidos.length) aviso.error(t("No se pudieron subir: {lista}", { lista: fallidos.join(', ') }));
+      void loadFiles(true);
     } catch (_e) {}
     finally {
       setSavingMetadata(false);
@@ -520,15 +523,23 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
 
   // ── Borrar archivo ───────────────────────────────────────────
   const handleDelete = async (fileId: string) => {
-    const token = await getToken({ skipCache: true });
-    await fetch(`/api/files/${entityId}/${fileId}`, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    // Desaparece de la lista al momento; si el servidor no lo borra, vuelve.
+    const antes = files.find((f) => f.id === fileId);
     setFiles(prev => prev.filter(f => f.id !== fileId));
     revokePreviewEntry(fileId);
     if (preview?.fileId === fileId) setPreview(null);
-    window.dispatchEvent(new CustomEvent('historial-changed'));
+    try {
+      const token = await getToken({ skipCache: true });
+      const res = await fetch(`/api/files/${entityId}/${fileId}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok && res.status !== 404) throw new Error((await res.json().catch(() => null))?.error);
+      window.dispatchEvent(new CustomEvent('historial-changed'));
+    } catch (e: any) {
+      if (antes) setFiles(prev => (prev.some((f) => f.id === fileId) ? prev : [antes, ...prev]));
+      aviso.error(e?.message || t("No se pudo borrar el archivo."));
+    }
   };
 
   const openWithApp = useCallback(async (f: any) => {
@@ -683,19 +694,16 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
   const adjuntarGenerado = async (archivo: File) => {
     const token = await getToken({ skipCache: true });
     const fd = new FormData();
+    // Nombre y tipo en la misma subida (antes: subir + PUT + recargar).
+    fd.append('document_name', archivo.name.replace(/\.[^/.]+$/, ''));
+    fd.append('attachment_type', 'Sin clasificar');
     fd.append('files', archivo);
     const res = await fetch(`/api/files/${entityId}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd });
     if (!res.ok) throw new Error(t("No se pudo adjuntar el documento."));
     const data = await res.json().catch(() => null);
-    const fileId = data?.data?.[0]?.id;
-    if (fileId) {
-      await fetch(`/api/files/${entityId}/${fileId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ document_name: archivo.name.replace(/\.[^/.]+$/, ''), attachment_type: 'Sin clasificar' }),
-      }).catch(() => {});
-    }
-    await loadFiles();
+    const nuevos: any[] = data?.data || [];
+    setFiles((prev) => [...nuevos, ...prev.filter((f) => !nuevos.some((n) => n.id === f.id))]);
+    void loadFiles(true);
     setShowTemplates(false);
   };
 
@@ -713,6 +721,9 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
       const finalFileName = editDocName.trim() ? `${editDocName}.${pendingTemplate.fileName.split('.').pop()}` : pendingTemplate.fileName;
       const file = new File([blob], finalFileName, { type: blob.type });
       const fd = new FormData();
+      // Nombre y tipo en la misma subida (antes: subir + PUT + recargar).
+      fd.append('document_name', editDocName.trim());
+      fd.append('attachment_type', editAttachmentType);
       fd.append('files', file);
       const uploadRes = await fetch(`/api/files/${entityId}`, {
         method: 'POST',
@@ -721,24 +732,9 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
       });
       if (uploadRes.ok) {
         const data = await uploadRes.json();
-        const fileId = data.data?.[0]?.id;
-        if (fileId) {
-          // Actualizar metadatos si se proporcionó nombre diferente
-          if (editDocName.trim() || editAttachmentType !== 'Sin clasificar') {
-            await fetch(`/api/files/${entityId}/${fileId}`, {
-              method: 'PUT',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`,
-              },
-              body: JSON.stringify({
-                document_name: editDocName.trim() || null,
-                attachment_type: editAttachmentType,
-              }),
-            });
-          }
-          await loadFiles();
-        }
+        const nuevos: any[] = data.data || [];
+        setFiles((prev) => [...nuevos, ...prev.filter((f) => !nuevos.some((n) => n.id === f.id))]);
+        void loadFiles(true);
         setShowTemplates(false); // Cerrar modal de plantillas
         setEditingFile(null); // Cerrar modal de edición
         setPendingTemplate(null);
@@ -753,27 +749,37 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
   // ── Guardar metadatos del archivo (nombre y tipo) ──────────────
   const saveFileMetadata = async () => {
     if (!editingFile) return;
-    setSavingMetadata(true);
+    // El cambio se ve al momento (mismas reglas que el servidor: nombre + la
+    // extensión de siempre); si el servidor no lo guarda, se recarga la lista.
+    const id = editingFile.id;
+    const nombre = editDocName;
+    const tipo = editAttachmentType;
+    setFiles((prev) => prev.map((f) => {
+      if (f.id !== id) return f;
+      const ext = (f.original_name || '').match(/\.[^.]+$/)?.[0] || '';
+      return { ...f, document_name: nombre || null, attachment_type: tipo || 'Sin clasificar', original_name: nombre ? `${nombre}${ext}` : f.original_name };
+    }));
+    previewCache.current.delete(id); // invalidar caché (nombre puede haber cambiado)
+    setEditingFile(null);
     try {
       const token = await getToken({ skipCache: true });
-      const res = await fetch(`/api/files/${entityId}/${editingFile.id}`, {
+      const res = await fetch(`/api/files/${entityId}/${id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          document_name: editDocName,
-          attachment_type: editAttachmentType,
+          document_name: nombre,
+          attachment_type: tipo,
         }),
       });
-      if (res.ok) {
-        previewCache.current.delete(editingFile.id); // invalidar caché (nombre puede haber cambiado)
-        await loadFiles(); // Recargar lista
-        setEditingFile(null);
-      }
-    } catch (_e) {}
-    finally { setSavingMetadata(false); }
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error);
+      void loadFiles(true);
+    } catch (e: any) {
+      aviso.error(e?.message || t("No se pudo guardar el cambio del archivo."));
+      void loadFiles(true);
+    }
   };
 
   return (

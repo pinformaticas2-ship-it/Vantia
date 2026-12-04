@@ -276,6 +276,9 @@ export default function AdjuntosModal({
     try {
       const token = await getToken({ skipCache: true });
       const fd = new FormData();
+      // Nombre y tipo en la misma subida (antes: subir + PUT + recargar la lista).
+      fd.append("document_name", editDocName.trim());
+      fd.append("attachment_type", editAttachmentType);
       fd.append("files", file);
       const res = await fetch(`/api/files/${entityId}`, {
         method: "POST",
@@ -285,17 +288,9 @@ export default function AdjuntosModal({
       if (res.ok) {
         const data = await res.json();
         const fileId = data.data?.[0]?.id;
-        if (fileId) {
-          await fetch(`/api/files/${entityId}/${fileId}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-            body: JSON.stringify({
-              document_name: editDocName.trim() || null,
-              attachment_type: editAttachmentType,
-            }),
-          });
-        }
-        await loadFiles();
+        const nuevos: any[] = data.data || [];
+        setFiles((prev) => [...nuevos, ...prev.filter((f) => !nuevos.some((n) => n.id === f.id))]);
+        void loadFiles(true);
         window.dispatchEvent(new CustomEvent("historial-changed"));
         const isWord  = file.type.includes("wordprocessingml") || file.name.match(/\.docx?$/i);
         const isExcel = file.type.includes("spreadsheet") || file.type.includes("excel") || file.name.match(/\.xlsx?$|\.xlsm$|\.xlsb$/i);
@@ -481,18 +476,16 @@ export default function AdjuntosModal({
   const adjuntarGenerado = async (archivo: File) => {
     const token = await getToken({ skipCache: true });
     const fd = new FormData();
+    // Nombre y tipo en la misma subida (antes: subir + PUT + recargar).
+    fd.append("document_name", archivo.name.replace(/\.[^/.]+$/, ""));
+    fd.append("attachment_type", "Sin clasificar");
     fd.append("files", archivo);
     const res = await fetch(`/api/files/${entityId}`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: fd });
     if (!res.ok) throw new Error(t("No se pudo adjuntar el documento."));
     const data = await res.json().catch(() => null);
-    const fileId = data?.data?.[0]?.id;
-    if (fileId) {
-      await fetch(`/api/files/${entityId}/${fileId}`, {
-        method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ document_name: archivo.name.replace(/.[^/.]+$/, ""), attachment_type: "Sin clasificar" }),
-      }).catch(() => {});
-    }
-    await loadFiles();
+    const nuevos: any[] = data?.data || [];
+    setFiles((prev) => [...nuevos, ...prev.filter((f) => !nuevos.some((n) => n.id === f.id))]);
+    void loadFiles(true);
     setShowTemplates(false);
   };
 
@@ -519,6 +512,9 @@ export default function AdjuntosModal({
         : pendingTemplate.fileName;
       const file = new File([blob], finalFileName, { type: blob.type });
       const fd = new FormData();
+      // Nombre y tipo en la misma subida (antes: subir + PUT + recargar).
+      fd.append("document_name", editDocName.trim());
+      fd.append("attachment_type", editAttachmentType);
       fd.append("files", file);
       const uploadRes = await fetch(`/api/files/${entityId}`, {
         method: "POST",
@@ -527,17 +523,9 @@ export default function AdjuntosModal({
       });
       if (uploadRes.ok) {
         const data = await uploadRes.json();
-        const fileId = data.data?.[0]?.id;
-        if (fileId) {
-          if (editDocName.trim() || editAttachmentType !== "Sin clasificar") {
-            await fetch(`/api/files/${entityId}/${fileId}`, {
-              method: "PUT",
-              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-              body: JSON.stringify({ document_name: editDocName.trim() || null, attachment_type: editAttachmentType }),
-            });
-          }
-          await loadFiles();
-        }
+        const nuevos: any[] = data.data || [];
+        setFiles((prev) => [...nuevos, ...prev.filter((f) => !nuevos.some((n) => n.id === f.id))]);
+        void loadFiles(true);
         setShowTemplates(false);
         setEditingFile(null);
         setPendingTemplate(null);
@@ -549,26 +537,33 @@ export default function AdjuntosModal({
   // ── Save metadata ──────────────────────────────────────────
   const saveFileMetadata = async () => {
     if (!editingFile) return;
-    setSavingMetadata(true);
+    // El cambio se ve al momento (nombre + la extensión de siempre, como el
+    // servidor); si no se guarda, aviso y se recarga la lista.
+    const id = editingFile.id;
+    const nombre = editDocName;
+    const tipo = editAttachmentType;
+    setFiles((prev) => prev.map((f) => {
+      if (f.id !== id) return f;
+      const ext = (f.original_name || "").match(/\.[^.]+$/)?.[0] || "";
+      return { ...f, document_name: nombre || null, attachment_type: tipo || "Sin clasificar", original_name: nombre ? `${nombre}${ext}` : f.original_name };
+    }));
+    previewCache.current.delete(id);
+    setEditingFile(null);
     try {
       const token = await getToken({ skipCache: true });
-      const res = await fetch(`/api/files/${entityId}/${editingFile.id}`, {
+      const res = await fetch(`/api/files/${entityId}/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ document_name: editDocName, attachment_type: editAttachmentType }),
+        body: JSON.stringify({ document_name: nombre, attachment_type: tipo }),
       });
-      if (res.ok) {
-        previewCache.current.delete(editingFile.id);
-        await loadFiles();
-        setEditingFile(null);
-      } else {
+      if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
         setErrorMsg(t("Error al guardar: {v}", { v: errData?.error || `HTTP ${res.status}` }));
       }
     } catch (e: any) {
       setErrorMsg(t("Error al guardar: {v}", { v: e?.message || "Error de conexión" }));
     }
-    finally { setSavingMetadata(false); }
+    void loadFiles(true);
   };
 
   // ── Render ─────────────────────────────────────────────────

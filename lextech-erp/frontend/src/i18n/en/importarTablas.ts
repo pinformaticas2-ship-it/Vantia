@@ -25,3 +25,11 @@ registrarEn({
   'Subir 1 archivo': 'Upload 1 file', 'Subir {n} archivos': 'Upload {n} files', 'No subir nada': 'Upload nothing',
   'este expediente': 'this case', 'este cliente': 'this client',
 });
+
+// Adjuntos más rápidos (FilesTabPanel / AdjuntosModal)
+registrarEn({
+  'No se pudo subir «{name}».': 'Could not upload “{name}”.',
+  'No se pudieron subir: {lista}': 'Could not upload: {lista}',
+  'No se pudo borrar el archivo.': 'Could not delete the file.',
+  'No se pudo guardar el cambio del archivo.': 'Could not save the change to the file.',
+});
