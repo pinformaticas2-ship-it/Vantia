@@ -18,6 +18,7 @@ import { useOrganizacion } from "../lib/useOrganizacion";
 import { DriveLogo, DropboxLogo } from "./StorageStatusIcons";
 import { aviso } from "../lib/avisos";
 import SelectorPlantillas from './SelectorPlantillas';
+import AvisoRepetidos, { buscarRepetidos, type Repetido } from './AvisoRepetidos';
 import OnlyOfficeEditor, { isOnlyOfficeCompatible, useOnlyOfficeEnabled } from './OnlyOfficeEditor';
 import { t, tn } from '../lib/i18n';
 
@@ -392,12 +393,20 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
   }, [askWhereToUpload, defaultUploadProvider]);
 
   // ── Interceptar selección: mostrar modal en lugar de subir directo ──
-  const enqueueFiles = useCallback((fileList: FileList | File[]) => {
-    const arr = Array.from(fileList);
+  // Archivos repetidos (ya subidos o elegidos dos veces): se pregunta antes (AvisoRepetidos).
+  const [repetidos, setRepetidos] = useState<{ archivos: File[]; lista: Repetido[] } | null>(null);
+  const seguirSubida = useCallback((arr: File[]) => {
     if (!arr.length) return;
     const [first, ...rest] = arr;
     openNextUploadModal(first, rest, arr.length);
   }, [openNextUploadModal]);
+  const enqueueFiles = useCallback((fileList: FileList | File[]) => {
+    const arr = Array.from(fileList);
+    if (!arr.length) return;
+    const lista = buscarRepetidos(arr, files);
+    if (lista.length) { setRepetidos({ archivos: arr, lista }); return; }
+    seguirSubida(arr);
+  }, [seguirSubida, files]);
 
   // ── Pegar desde el portapapeles interno del ERP ──────────────
   const pasteFromErpClipboard = useCallback(() => {
@@ -1188,6 +1197,13 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
           </div>
         )}
       </div>
+
+      {repetidos && (
+        <AvisoRepetidos repetidos={repetidos.lista} total={repetidos.archivos.length}
+          donde={entityType === 'expediente' ? t("este expediente") : t("este cliente")}
+          onCancelar={() => setRepetidos(null)}
+          onDecidir={(omitir) => { const quedan = repetidos.archivos.filter((f) => !omitir.has(f)); setRepetidos(null); seguirSubida(quedan); }} />
+      )}
 
       {/* Plantillas: la misma ventana en todo Vantia (SelectorPlantillas) */}
       {showTemplates && (

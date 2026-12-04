@@ -1,5 +1,6 @@
 ﻿import React, { useState, useRef, useCallback, useEffect } from "react";
 import SelectorPlantillas from './SelectorPlantillas';
+import AvisoRepetidos, { buscarRepetidos, type Repetido } from './AvisoRepetidos';
 import { createPortal } from "react-dom";
 import { useAuth } from "@clerk/clerk-react";
 import { Spinner } from "./Spinner";
@@ -253,12 +254,20 @@ export default function AdjuntosModal({
     setEditingFile({ id: "PENDING_UPLOAD", document_name: baseName, attachment_type: inheritedType });
   }, [sidebarSection]);
 
-  const enqueueFiles = useCallback((fileList: FileList | File[]) => {
-    const arr = Array.from(fileList);
+  // Archivos repetidos (ya subidos o elegidos dos veces): se pregunta antes (AvisoRepetidos).
+  const [repetidos, setRepetidos] = useState<{ archivos: File[]; lista: Repetido[] } | null>(null);
+  const seguirSubida = useCallback((arr: File[]) => {
     if (!arr.length) return;
     const [first, ...rest] = arr;
     openNextUploadModal(first, rest, arr.length);
   }, [openNextUploadModal]);
+  const enqueueFiles = useCallback((fileList: FileList | File[]) => {
+    const arr = Array.from(fileList);
+    if (!arr.length) return;
+    const lista = buscarRepetidos(arr, files);
+    if (lista.length) { setRepetidos({ archivos: arr, lista }); return; }
+    seguirSubida(arr);
+  }, [seguirSubida, files]);
 
   const uploadSingleFile = async () => {
     const file = pendingUploadFile.current;
@@ -1224,6 +1233,13 @@ export default function AdjuntosModal({
         </div>
 
       </div>
+
+      {repetidos && (
+        <AvisoRepetidos repetidos={repetidos.lista} total={repetidos.archivos.length}
+          donde={entityType === "cliente" ? t("este cliente") : t("este expediente")}
+          onCancelar={() => setRepetidos(null)}
+          onDecidir={(omitir) => { const quedan = repetidos.archivos.filter((f) => !omitir.has(f)); setRepetidos(null); seguirSubida(quedan); }} />
+      )}
 
       {/* ── Plantillas: la misma ventana en todo Vantia ── */}
       {showTemplates && (
