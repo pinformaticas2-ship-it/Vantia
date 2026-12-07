@@ -87,7 +87,23 @@ type ScanMeta = {
   usedAi?: boolean;
   model?: string | null;
   detectedFields?: Array<{ key: string; value: string; source?: string }>;
+  comprobaciones?: Array<{ clave: string; ok: boolean; texto: string; fecha?: string }>;
+  mrzVerificada?: boolean;
 } | null;
+
+// Comprobaciones del propio documento (MRZ, letra…): el texto se arma aquí para poder traducirlo.
+function textoComprobacion(c: { clave: string; ok: boolean; texto: string; fecha?: string }): string {
+  const fecha = c.fecha || "";
+  switch (c.clave) {
+    case "letra": return c.ok ? t("La letra del DNI/NIE es correcta") : t("No se ha podido leer un DNI/NIE con letra válida");
+    case "mrz": return c.ok ? t("Zona MRZ del reverso verificada (dígitos de control)") : t("La zona MRZ no se ha leído entera: revisa los datos");
+    case "coincide": return c.ok ? t("El número coincide en anverso y reverso") : t("El número del anverso y el del reverso no coinciden");
+    case "vigente": return (c.ok ? t("Documento en vigor hasta el {fecha}") : t("Documento caducado el {fecha}")).replace("{fecha}", fecha);
+    case "fecha": return c.ok ? t("Fecha de nacimiento válida") : t("Falta la fecha de nacimiento");
+    case "nombre": return c.ok ? t("Nombre y apellidos leídos") : t("Falta el nombre o los apellidos");
+    default: return t(c.texto);
+  }
+}
 
 const DEFAULT_OCR_OVERWRITABLE_VALUES = new Set(["", "DNI", "Española", "España"]);
 const OCR_FIELD_LABELS: Record<string, string> = {
@@ -919,7 +935,7 @@ export default function ClientForm() {
             </span>
           </div>
 
-          <div className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(340px,0.85fr)]">
+          <div className="mt-5 grid items-start gap-4 xl:grid-cols-[minmax(0,1.3fr)_minmax(340px,0.85fr)]">
             <div className="grid gap-4 md:grid-cols-2">
               <button
                 type="button"
@@ -937,7 +953,7 @@ export default function ClientForm() {
               >
                 {dniFrontImage ? (
                   <>
-                    <img src={dniFrontImage} alt={t("DNI anverso")} className="absolute inset-0 h-full w-full object-cover" />
+                    <img src={dniFrontImage} alt={t("DNI anverso")} className="absolute inset-0 h-full w-full object-contain p-3 pt-12" />
                     {scanning && <EscaneoDni cara="anverso" />}
                     <div className="absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/70 via-black/35 to-transparent px-4 py-4">
                       <span className="rounded-full border border-white/15 bg-black/45 px-3 py-1 text-[11px] font-semibold text-white">{t("Anverso")}</span>
@@ -972,7 +988,7 @@ export default function ClientForm() {
               >
                 {dniBackImage ? (
                   <>
-                    <img src={dniBackImage} alt={t("DNI reverso")} className="absolute inset-0 h-full w-full object-cover" />
+                    <img src={dniBackImage} alt={t("DNI reverso")} className="absolute inset-0 h-full w-full object-contain p-3 pt-12" />
                     {scanning && <EscaneoDni cara="reverso" />}
                     <div className="absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/70 via-black/35 to-transparent px-4 py-4">
                       <span className="rounded-full border border-white/15 bg-black/45 px-3 py-1 text-[11px] font-semibold text-white">{t("Reverso")}</span>
@@ -1019,11 +1035,18 @@ export default function ClientForm() {
                       <span className="text-emerald-700/90">{t("Detectados")}{" "}{scanMeta.fieldCount}{t(", pero algunos ya tenían valor.")}</span>
                     )}
                     {typeof scanMeta?.confidence === "number" && (
-                      <span className="text-emerald-700/90">{t("Confianza OCR")}{" "}{scanMeta.confidence}%</span>
+                      <span className="text-emerald-700/90">{t("Fiabilidad")}{" "}{scanMeta.confidence}%</span>
                     )}
                   </div>
-                  {scanMeta?.model && (
-                    <div className="text-[11px] text-emerald-700/90">{t("Modelo usado:")}{" "}{scanMeta.model}</div>
+                  {Array.isArray(scanMeta?.comprobaciones) && scanMeta.comprobaciones.length > 0 && (
+                    <ul className="space-y-1">
+                      {scanMeta.comprobaciones.map((c) => (
+                        <li key={c.clave} className={`flex items-start gap-1.5 ${c.ok ? "text-emerald-800" : "text-amber-700"}`}>
+                          {c.ok ? <CheckCircle2 size={12} className="mt-0.5 shrink-0" /> : <AlertTriangle size={12} className="mt-0.5 shrink-0" />}
+                          <span>{textoComprobacion(c)}</span>
+                        </li>
+                      ))}
+                    </ul>
                   )}
                   {Array.isArray(scanMeta?.detectedFields) && scanMeta.detectedFields.length > 0 && (
                     <div className="flex flex-wrap gap-2">

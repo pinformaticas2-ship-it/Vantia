@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import OpenAI from 'openai';
+import { leerMrz, conciliar, cpCuadraConProvincia, type Mrz } from '../services/dniValidacion';
 
 type DniScanData = {
   first_name: string | null;
@@ -203,6 +204,10 @@ function parseDateCandidate(raw: string | null | undefined) {
   // Aplica corrección OCR antes de parsear
   const fixed = fixOcrDateDigits(raw);
   const compact = fixed.replace(/\s+/g, '');
+
+  // AAAA-MM-DD (lo que devuelve la IA)
+  const iso = raw.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (iso) return toIsoDate(iso[3], iso[2], iso[1]);
 
   let match = compact.match(/^(\d{2})[\/.\-](\d{2})[\/.\-](\d{4})$/);
   if (match) return toIsoDate(match[1], match[2], match[3]);
@@ -900,7 +905,7 @@ async function runTesseractBirthDateScan(filePath: string) {
 async function runGeminiScan(
   files: UploadedOcrFile[],
   ocrText = '',
-): Promise<{ data: Partial<DniScanData>; model: string } | null> {
+): Promise<{ data: Partial<DniScanData>; model: string; mrz?: string[] | null } | null> {
   const genAI = getGenAI();
   if (!genAI || !files.length) return null;
 
@@ -920,7 +925,8 @@ Devuelve SOLO JSON válido con este formato exacto:
   "gender": null,
   "nationality": null,
   "expedition_country": null,
-  "document_type": null
+  "document_type": null,
+  "mrz": []
 }
 
 Reglas:
@@ -934,6 +940,9 @@ Reglas:
 - nif_cif: Para DNI es el número DNI (12345678Z). Para NIE y TIE es el NIE (X1234567P, Y..., Z...). Para Pasaporte es el número de pasaporte (ej. ZAB000221).
 - address_country y expedition_country pueden ser "España".
 - No inventes datos.
+- mrz: si en el reverso hay zona de lectura mecánica (3 líneas de letras, números y «<» al pie), cópiala EXACTA: las 3 líneas completas (cada una tiene exactamente 30 caracteres), una cadena por línea, sin espacios y con todos los «<». Si no se ve, [].
+- El DNI español NO lleva código postal impreso: address_cp solo si aparece escrito un código de 5 dígitos. Nunca lo deduzcas ni pongas 00000.
+- nationality: tal como figure («ESP» o «ESPAÑOLA»).
 - Da prioridad máxima a detectar correctamente: first_name, last_name, document_type, nif_cif, gender y birth_date.
 - DNI/TIE anverso: fecha nacimiento bajo etiqueta "NACIMIENTO" o "BIRTH DATE", formato DD MM AAAA. Devuélvela en YYYY-MM-DD.
 - NIE verde: fecha nacimiento tras "Nacido:" en formato DD/MM/AAAA. El NIE aparece como "NIE XXXXXXXB".
@@ -997,6 +1006,7 @@ ${ocrText.slice(0, 5000)}
             expedition_country: smartTitleCase(parsed.expedition_country),
             document_type: parsed.document_type || null,
           },
+          mrz: Array.isArray(parsed.mrz) ? parsed.mrz.map(String) : null,
         };
       } catch (error: any) {
         console.warn(`[ocr] Gemini OCR no disponible (${modelName}):`, error.message);
@@ -1015,7 +1025,7 @@ ${ocrText.slice(0, 5000)}
 async function runOpenAIScan(
   files: UploadedOcrFile[],
   ocrText = '',
-): Promise<{ data: Partial<DniScanData>; model: string } | null> {
+): Promise<{ data: Partial<DniScanData>; model: string; mrz?: string[] | null } | null> {
   if (!openaiClient || !files.length) return null;
 
   const imageMessages: OpenAI.Chat.ChatCompletionContentPart[] = files.map((file) => ({
@@ -1042,7 +1052,8 @@ Devuelve SOLO JSON válido con este formato exacto:
   "gender": null,
   "nationality": null,
   "expedition_country": null,
-  "document_type": null
+  "document_type": null,
+  "mrz": []
 }
 
 Reglas:
@@ -1057,6 +1068,9 @@ Reglas:
 - nif_cif sin espacios.
 - address_country y expedition_country pueden ser "España".
 - No inventes datos.
+- mrz: si en el reverso hay zona de lectura mecánica (3 líneas de letras, números y «<» al pie), cópiala EXACTA: las 3 líneas completas (cada una tiene exactamente 30 caracteres), una cadena por línea, sin espacios y con todos los «<». Si no se ve, [].
+- El DNI español NO lleva código postal impreso: address_cp solo si aparece escrito un código de 5 dígitos. Nunca lo deduzcas ni pongas 00000.
+- nationality: tal como figure («ESP» o «ESPAÑOLA»).
 - Da prioridad máxima a detectar: first_name, last_name, document_type, nif_cif, gender, birth_date, address_cp.
 - DNI/TIE anverso: birth_date bajo "NACIMIENTO" o "BIRTH DATE", formato DD MM AAAA → YYYY-MM-DD.
 - NIE verde: birth_date tras "Nacido:" (DD/MM/AAAA). NIE como "NIE XXXXXXXB".
@@ -1112,6 +1126,7 @@ ${ocrText.slice(0, 5000)}
           expedition_country: smartTitleCase(parsed.expedition_country),
           document_type: parsed.document_type || null,
         },
+        mrz: Array.isArray(parsed.mrz) ? parsed.mrz.map(String) : null,
       };
     } catch (error: any) {
       const message = String(error?.message || error || '');
@@ -1203,155 +1218,69 @@ export const scanDNI = async (req: any, res: Response) => {
   }
 
   try {
-    const tesseractResults = await Promise.all(uploadedFiles.map((file) => runTesseractScan(file.path)));
+    // Todo a la vez: el OCR clásico de cada cara, el enfocado en la fecha y la
+    // IA (que ve la foto entera). Antes iban uno detrás de otro.
+    const frontFile = uploadedFiles.find(isFrontSideFile);
+    const birthScanFiles = frontFile ? [frontFile] : uploadedFiles;
+    const [tesseractResults, birthFocusedResults, openAiResult, geminiResult] = await Promise.all([
+      Promise.all(uploadedFiles.map((file) => runTesseractScan(file.path).catch(() => ({ text: '', confidence: 0 })))),
+      Promise.all(birthScanFiles.map((f) => runTesseractBirthDateScan(f.path).catch(() => ({ birth_date: null as string | null })))),
+      runOpenAIScan(uploadedFiles).catch(() => null),
+      runGeminiScan(uploadedFiles).catch(() => null),
+    ]);
     const parsedFromImages = tesseractResults.map((result) => parseDNIText(result.text));
-    const mergedTesseract = parsedFromImages.reduce<DniScanData>((acc, current) => mergePriorityIdentity(acc, current), EMPTY_SCAN);
     const frontSideData = parsedFromImages
       .filter((_, index) => isFrontSideFile(uploadedFiles[index]))
       .reduce<DniScanData>((acc, current) => mergePriorityIdentity(acc, current), EMPTY_SCAN);
     const backSideData = parsedFromImages
       .filter((_, index) => isBackSideFile(uploadedFiles[index]))
       .reduce<DniScanData>((acc, current) => mergePriorityIdentity(acc, current), EMPTY_SCAN);
-    const avgConfidence = Math.round(
-      tesseractResults.reduce((sum, current) => sum + current.confidence, 0) / Math.max(tesseractResults.length, 1),
-    );
-    const mergedText = tesseractResults.map((result, index) => {
-      const label = uploadedFiles[index]?.fieldname || path.basename(uploadedFiles[index]?.path || `imagen-${index + 1}`);
-      return `[${label}]\n${result.text}`;
-    }).join('\n\n');
-    // Escaneo enfocado de fecha de nacimiento: preferir anverso marcado, pero si no existe intentar todos los archivos
-    const frontFile = uploadedFiles.find(isFrontSideFile);
-    const birthScanFiles = frontFile ? [frontFile] : uploadedFiles;
-    const birthFocusedResults = await Promise.all(birthScanFiles.map(f => runTesseractBirthDateScan(f.path)));
-    const frontBirthFocused = {
-      birth_date: pickLikelyBirthDate(
-        birthFocusedResults.map(r => r.birth_date).filter((d): d is string => Boolean(d)),
-      ),
-    };
+    const mergedTesseract = parsedFromImages.reduce<DniScanData>((acc, current) => mergePriorityIdentity(acc, current), EMPTY_SCAN);
+    const birthFocused = pickLikelyBirthDate(birthFocusedResults.map((r) => r.birth_date).filter((d): d is string => Boolean(d)));
 
-    const openAiResult = await runOpenAIScan(uploadedFiles, mergedText);
-    const geminiResult = await runGeminiScan(uploadedFiles, mergedText);
-    const visualParsed = mergePriorityIdentity(
-      openAiResult?.data ? mergePriorityIdentity(EMPTY_SCAN, openAiResult.data) : EMPTY_SCAN,
-      geminiResult?.data || {},
-    );
+    // Zona MRZ: la que copia la IA y, si no cuadra, la del OCR clásico.
+    const lineasOcr = tesseractResults.flatMap((r) => r.text.split(/\r?\n/));
+    const candidatasMrz = [geminiResult?.mrz, openAiResult?.mrz, lineasOcr].map((l) => leerMrz(l || [])).filter((m): m is Mrz => Boolean(m));
+    const mrz = candidatasMrz.find((m) => m.verificada) || candidatasMrz[0] || null;
 
-    let extracted = mergePriorityIdentity(mergedTesseract, visualParsed);
-    extracted = {
-      ...EMPTY_SCAN,
-      ...extracted,
-      nif_cif: normalizeNifNie(extracted.nif_cif),
-      birth_date: parseDateCandidate(extracted.birth_date),
-      gender: normalizeGender(extracted.gender),
-      first_name: cleanupName(extracted.first_name),
-      last_name: cleanupName(extracted.last_name),
-      address_town: smartTitleCase(extracted.address_town),
-      address_street: smartTitleCase(extracted.address_street),
-      address_cp: extracted.address_cp ? String(extracted.address_cp).replace(/\D/g, '').slice(0, 5) : null,
-      address_province: smartTitleCase(extracted.address_province),
-      address_country: smartTitleCase(extracted.address_country || 'España'),
-      nationality: smartTitleCase(extracted.nationality),
-      expedition_country: smartTitleCase(extracted.expedition_country || 'España'),
-      document_type: ['DNI', 'NIE', 'TIE', 'Pasaporte'].includes(extracted.document_type || '') ? extracted.document_type : 'DNI',
-    };
-    extracted = {
-      ...extracted,
-      birth_date: pickBest(
-        frontBirthFocused?.birth_date,
-        frontSideData.birth_date,
-        visualParsed.birth_date,
-        extracted.birth_date,
-      ),
-      first_name: pickBest(
-        frontSideData.first_name,
-        visualParsed.first_name,
-        extracted.first_name,
-      ),
-      last_name: pickBest(
-        frontSideData.last_name,
-        visualParsed.last_name,
-        extracted.last_name,
-      ),
-      address_street: pickBest(
-        backSideData.address_street,
-        visualParsed.address_street,
-        extracted.address_street,
-      ),
-      address_town: pickBest(
-        backSideData.address_town,
-        visualParsed.address_town,
-        extracted.address_town,
-      ),
-      address_province: pickBest(
-        backSideData.address_province,
-        visualParsed.address_province,
-        extracted.address_province,
-      ),
-      address_cp: pickBest(
-        backSideData.address_cp,
-        visualParsed.address_cp,
-        extracted.address_cp,
-      ),
-    };
+    // Por orden de fiabilidad: IA (Gemini, OpenAI) y después el OCR clásico,
+    // que solo rellena lo que falte (con fotos borrosas inventa mucho).
+    const conciliado = conciliar([
+      ...(geminiResult?.data ? [{ origen: 'Gemini vision', datos: geminiResult.data }] : []),
+      ...(openAiResult?.data ? [{ origen: 'OpenAI vision', datos: openAiResult.data }] : []),
+      { origen: 'OCR anverso', datos: { ...frontSideData, birth_date: birthFocused || frontSideData.birth_date } },
+      { origen: 'OCR reverso', datos: backSideData },
+      { origen: 'OCR', datos: mergedTesseract },
+    ], mrz);
+    let extracted: DniScanData = { ...EMPTY_SCAN, ...conciliado.datos };
+    const fieldSources: Partial<Record<keyof DniScanData, string>> = { ...conciliado.fuentes };
 
-    // Si no se detectó CP pero sí la población, buscar sugerencias por Nominatim
+    // El DNI no trae el código postal: con la población se buscan los posibles.
     let cpSuggestions: string[] = [];
     if (!extracted.address_cp && extracted.address_town) {
-      cpSuggestions = await fetchPostalCodeSuggestions(extracted.address_town, extracted.address_province);
-      // Si solo hay una opción, rellenar automáticamente
+      cpSuggestions = (await fetchPostalCodeSuggestions(extracted.address_town, extracted.address_province).catch(() => []))
+        .filter((cp) => /^\d{5}$/.test(cp) && (!extracted.address_province || cpCuadraConProvincia(cp, extracted.address_province)));
       if (cpSuggestions.length === 1) {
         extracted = { ...extracted, address_cp: cpSuggestions[0] };
+        fieldSources.address_cp = 'Callejero (único CP de la población)';
       }
     }
-
-    const fieldSources = Object.keys(extracted).reduce<Partial<Record<keyof DniScanData, string>>>((acc, key) => {
-      const typedKey = key as keyof DniScanData;
-      const value = extracted[typedKey];
-      if (!value) return acc;
-      if (typedKey === 'birth_date' && frontBirthFocused?.birth_date && value === frontBirthFocused.birth_date) {
-        acc[typedKey] = 'OCR anverso enfocado';
-        return acc;
-      }
-      if (frontSideData[typedKey] && (typedKey === 'birth_date' || typedKey === 'first_name' || typedKey === 'last_name')) {
-        acc[typedKey] = 'OCR anverso';
-        return acc;
-      }
-      if (backSideData[typedKey] && (typedKey === 'address_street' || typedKey === 'address_town' || typedKey === 'address_cp' || typedKey === 'address_province')) {
-        acc[typedKey] = 'OCR reverso';
-        return acc;
-      }
-      if (openAiResult?.data?.[typedKey]) {
-        acc[typedKey] = 'OpenAI vision';
-        return acc;
-      }
-      if (geminiResult?.data?.[typedKey]) {
-        acc[typedKey] = 'Gemini vision';
-        return acc;
-      }
-      acc[typedKey] = typedKey === 'nif_cif' || typedKey === 'birth_date' || typedKey === 'first_name' || typedKey === 'last_name'
-        ? 'OCR / MRZ'
-        : 'OCR';
-      return acc;
-    }, {});
 
     return res.json({
       success: true,
       data: extracted,
       meta: {
-        source: openAiResult?.data
-          ? geminiResult?.data
-            ? 'OpenAI + Gemini + Tesseract'
-            : 'OpenAI + Tesseract'
-          : geminiResult?.data
-            ? 'Gemini + Tesseract'
-            : 'Tesseract',
-        confidence: avgConfidence,
+        source: [geminiResult?.data && 'Gemini', openAiResult?.data && 'OpenAI', 'Tesseract', mrz?.verificada && 'MRZ'].filter(Boolean).join(' + '),
+        // Cuántas comprobaciones del propio documento se superan (MRZ, letra, fechas…).
+        confidence: conciliado.confianza,
+        comprobaciones: conciliado.comprobaciones,
+        mrzVerificada: Boolean(mrz?.verificada),
         fieldCount: countExtractedFields(extracted),
         usedGemini: Boolean(geminiResult?.data),
         usedAi: Boolean(openAiResult?.data || geminiResult?.data),
         scannedSides: uploadedFiles.length,
         detectedFields: buildDetectedFields(extracted, fieldSources),
-        model: openAiResult?.model || geminiResult?.model || null,
+        model: geminiResult?.model || openAiResult?.model || null,
         address_cp_suggestions: cpSuggestions,
       },
     });
