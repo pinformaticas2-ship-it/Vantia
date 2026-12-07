@@ -32,8 +32,8 @@ import { usePushNotifications, soltarPushDeEsteNavegador } from "../lib/usePushN
 import { useVistasStatus } from "../lib/useVistasStatus";
 import { useAparienciaClerk } from "../lib/preferencias";
 import { suscribirTiempoReal } from "../lib/realtime";
-import { PumpkinShape, isHalloweenActive } from "../components/HalloweenDecor";
-import { GorroAsistente } from "../components/NavidadDecor";
+import { PumpkinShape, isHalloweenActive, HalloweenDecor } from "../components/HalloweenDecor";
+import { GorroAsistente, NavidadDecor } from "../components/NavidadDecor";
 
 // Días entre hoy y una fecha, contados en el calendario de Madrid (antes en
 // la hora local del navegador y con redondeos: de noche decía "Vence hoy"
@@ -3130,6 +3130,9 @@ export default function DashboardLayout() {
 
         {/* Contenido */}
         <div id="dashboard-content" className={`relative z-10 flex-1 min-h-0 erp-content-glow-bg ${isFullPage ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+          {/* Decoración de las fechas señaladas (Navidad, Fin de Año, Reyes, Halloween): en todas las páginas */}
+          <HalloweenDecor />
+          <NavidadDecor />
           <div
             key={getModuleBase(location.pathname)}
             className={

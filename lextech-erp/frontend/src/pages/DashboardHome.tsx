@@ -1,8 +1,7 @@
 import { useEffect, useState, useCallback, useRef, useMemo, ReactNode, useContext } from "react";
 import { SidebarContext } from "../layouts/DashboardLayout";
 import { Spinner } from "../components/Spinner";
-import { HalloweenDecor } from "../components/HalloweenDecor";
-import { NavidadDecor, FiestaCartel } from "../components/NavidadDecor";
+import { FiestaCartel } from "../components/NavidadDecor";
 import { createPortal } from "react-dom";
 import { useUser, useAuth } from "@clerk/clerk-react";
 import {
@@ -1772,8 +1771,6 @@ export default function DashboardHome() {
           onDelete={() => deleteEmailMsg({ id: previewEmailId, is_read: true })}
         />
       )}
-      <HalloweenDecor />
-      <NavidadDecor />
     </div>
   );
 }
