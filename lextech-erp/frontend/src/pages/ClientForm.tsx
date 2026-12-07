@@ -1,6 +1,7 @@
 ﻿import React, { useState, useRef, useCallback, useEffect } from "react";
 import { IDIOMAS, nombreIdioma } from "../lib/idiomas";
 import { Spinner } from "../components/Spinner";
+import EscaneoDni from "../components/EscaneoDni";
 import { useAuth } from "@clerk/clerk-react";
 import { useNavigate, useParams, Link, useSearchParams } from "react-router-dom";
 import { Landmark,
@@ -922,7 +923,7 @@ export default function ClientForm() {
             <div className="grid gap-4 md:grid-cols-2">
               <button
                 type="button"
-                onClick={() => frontInputRef.current?.click()}
+                onClick={() => { if (!scanning) frontInputRef.current?.click(); }}
                 onDrop={handleDrop}
                 onDragOver={e => { e.preventDefault(); setIsDragOver(true); }}
                 onDragLeave={() => setIsDragOver(false)}
@@ -937,6 +938,7 @@ export default function ClientForm() {
                 {dniFrontImage ? (
                   <>
                     <img src={dniFrontImage} alt={t("DNI anverso")} className="absolute inset-0 h-full w-full object-cover" />
+                    {scanning && <EscaneoDni cara="anverso" />}
                     <div className="absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/70 via-black/35 to-transparent px-4 py-4">
                       <span className="rounded-full border border-white/15 bg-black/45 px-3 py-1 text-[11px] font-semibold text-white">{t("Anverso")}</span>
                       <button
@@ -961,7 +963,7 @@ export default function ClientForm() {
 
               <button
                 type="button"
-                onClick={() => backInputRef.current?.click()}
+                onClick={() => { if (!scanning) backInputRef.current?.click(); }}
                 className={`group relative min-h-[260px] overflow-hidden rounded-[28px] border-2 text-left transition-all ${
                   dniBackImage
                     ? "border-slate-200 bg-slate-950"
@@ -971,6 +973,7 @@ export default function ClientForm() {
                 {dniBackImage ? (
                   <>
                     <img src={dniBackImage} alt={t("DNI reverso")} className="absolute inset-0 h-full w-full object-cover" />
+                    {scanning && <EscaneoDni cara="reverso" />}
                     <div className="absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/70 via-black/35 to-transparent px-4 py-4">
                       <span className="rounded-full border border-white/15 bg-black/45 px-3 py-1 text-[11px] font-semibold text-white">{t("Reverso")}</span>
                       <button
@@ -1068,7 +1071,7 @@ export default function ClientForm() {
                           : "bg-[#ab0433] text-white shadow-lg shadow-red-200 hover:bg-[#92042c]"
                       }`}
                     >
-                      {scanning ? <><Loader2 size={15} className="animate-spin" />{" "}{t("Leyendo...")}</> : scanDone ? <><CheckCircle2 size={15} />{" "}{t("Completado")}</> : <><ScanLine size={15} />{" "}{t("Escanear DNI")}</>}
+                      {scanning ? <><ScanLine size={15} className="animate-pulse" />{" "}{t("Escaneando DNI…")}</> : scanDone ? <><CheckCircle2 size={15} />{" "}{t("Completado")}</> : <><ScanLine size={15} />{" "}{t("Escanear DNI")}</>}
                     </button>
                     {!dniBackImage && (
                       <button

@@ -26,4 +26,5 @@ import './instagramBot';
 import './baseDatos';
 import './efectivo';
 import './plantillasAnadir';
+import './escaneoDni';
 import './importarTablas';
