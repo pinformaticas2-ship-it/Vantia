@@ -28,6 +28,10 @@ export interface ConfigPlantillas {
   carpetaPath?: string;        // Dropbox: "/Plantillas"
   carpetaNombre?: string;      // Drive: ruta legible de la carpeta elegida
   carpetaPropia?: boolean;     // Drive: la creó Vantia (se puede subir a ella)
+  /** Ve las plantillas integradas (DocPlant). Solo los despachos que ya existían
+   *  el 07/12/2026 (migración «plantillas_integradas_existentes»): los nuevos
+   *  empiezan sin plantillas. */
+  integradas?: boolean;
   importacion?: { estado: 'importando' | 'hecha' | 'error'; hechos: number; total: number; error?: string; at: string };
 }
 
@@ -65,6 +69,8 @@ async function guardarConfig(organizacionId: string, cambios: Partial<ConfigPlan
 }
 
 export const usaNube = (cfg: ConfigPlantillas) => Boolean(cfg.proveedor && (cfg.carpetaId || cfg.carpetaPath));
+/** Sin carpeta en la nube, ¿ve las integradas? Un despacho nuevo no: empieza de cero. */
+export const usaIntegradas = (cfg: ConfigPlantillas) => !usaNube(cfg) && cfg.integradas === true;
 
 // ── Listado (con caché: se pide al abrir cada ventana de plantillas) ────────
 // Se guarda 5 min; lo que sube o edita Vantia lo invalida (olvidarListado) y
@@ -210,7 +216,12 @@ export async function elegirCarpetaDrive(organizacionId: string, carpetaId: stri
 }
 
 export async function desconectarCarpeta(organizacionId: string) {
-  await pool.query(`UPDATE organizaciones SET plantillas_config = '{}'::jsonb WHERE id = $1`, [organizacionId]);
+  // Se olvida la carpeta, pero no si el despacho tenía las integradas.
+  await pool.query(
+    `UPDATE organizaciones SET plantillas_config = CASE WHEN plantillas_config ? 'integradas'
+       THEN jsonb_build_object('integradas', plantillas_config->'integradas') ELSE '{}'::jsonb END WHERE id = $1`,
+    [organizacionId],
+  );
   olvidarListado(organizacionId);
 }
 

@@ -7,7 +7,7 @@ import AdmZip = require('adm-zip');
 import pool from '../config/database';
 import { logActivity, logActivityForReq } from './activityController';
 import { CLIENT_FILES_ROOT as LOCAL_CLIENT_FILES_ROOT, DATA_ROOT, TEMP_ROOT, UPLOADS_CLIENTS_ROOT as UPLOADS_ROOT } from '../config/paths';
-import { configPlantillas, usaNube, listarPlantillasNube, rutaLocalPlantillaNube } from '../services/plantillasNube';
+import { configPlantillas, usaNube, usaIntegradas, listarPlantillasNube, rutaLocalPlantillaNube } from '../services/plantillasNube';
 import {
   isDriveConnected,
   ensureExpedienteFolder,
@@ -3032,8 +3032,10 @@ export const listTemplates = async (req: any, res: Response) => {
       const folders = [...porCarpeta].map(([name, files]) => ({ name, files: files.sort((a, b) => (a.sub || '').localeCompare(b.sub || '', 'es') || a.name.localeCompare(b.name, 'es')) }));
       return res.json({ success: true, data: [...(await carpetaPropias(req.organizacionId)), ...folders.sort((a, b) => a.name.localeCompare(b.name, 'es'))], origen: cfg.proveedor });
     }
-    const { root, candidates } = getDocPlantRoot();
     const propias = await carpetaPropias(req.organizacionId);
+    // Un despacho nuevo empieza sin plantillas: solo las que añada él.
+    if (!usaIntegradas(cfg)) return res.json({ success: true, data: propias });
+    const { root, candidates } = getDocPlantRoot();
     if (!fs.existsSync(root)) {
       if (propias.length) return res.json({ success: true, data: propias });
       return res.json({ success: true, data: [], warning: `DocPlant no encontrado en: ${root}. Candidatos: ${candidates.join(' | ')}` });
@@ -3214,13 +3216,13 @@ sys.exit(1)
 
 /** Ruta local de una plantilla para esta organización: de su carpeta en la
  *  nube ("nube:<id>", descargada a caché) o, si no tiene carpeta propia, de
- *  las integradas (DocPlant). Con carpeta propia, las integradas ya no valen. */
+ *  las integradas (DocPlant), solo si el despacho las tiene (los nuevos no). */
 export async function rutaPlantillaOrg(organizacionId: string, ref: string | undefined): Promise<string | null> {
   if (!ref) return null;
   if (ref.startsWith('nube:')) return rutaLocalPlantillaNube(organizacionId, ref).catch(() => null);
   // Las añadidas por el despacho valen tenga o no carpeta en la nube.
   if (esRefPropia(ref)) return rutaPropia(organizacionId, ref).catch(() => null);
-  if (usaNube(await configPlantillas(organizacionId))) return null;
+  if (!usaIntegradas(await configPlantillas(organizacionId))) return null;
   return resolverPlantilla(ref);
 }
 

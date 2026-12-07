@@ -14,7 +14,7 @@ import { t } from '../lib/i18n';
 // Drive o Dropbox. Backend: routes/plantillas.ts + services/plantillasNube.ts.
 
 interface Config {
-  origen: 'integradas' | 'drive' | 'dropbox';
+  origen: 'integradas' | 'ninguna' | 'drive' | 'dropbox';
   carpetaUrl: string | null;
   carpetaTexto: string | null;
   total: number | null;
@@ -115,7 +115,7 @@ export default function PlantillasNubeConfig() {
       </section>
     );
   }
-  const enNube = cfg.origen !== 'integradas';
+  const enNube = cfg.origen === 'drive' || cfg.origen === 'dropbox';
   const nubeNombre = cfg.origen === 'drive' ? 'Google Drive' : 'Dropbox';
   const imp = cfg.importacion;
 
@@ -128,7 +128,9 @@ export default function PlantillasNubeConfig() {
           <p className="text-xs text-slate-500 mt-0.5">
             {enNube
               ? <>{t("Se usan las plantillas de la carpeta")}{" "}<b className="text-slate-700">{cfg.carpetaNombre || t("Plantillas")}</b>{" "}{t("de vuestro")}{" "}{nubeNombre}{cfg.total != null && <> · <b className="text-slate-700">{cfg.total}</b>{" "}{t("plantilla")}{cfg.total === 1 ? '' : 's'}</>}.</>
-              : t("Se usan las plantillas integradas de Vantia y las propias del despacho. Si conectáis una carpeta de vuestra nube, se usarán las de esa carpeta en lugar de las integradas.")}
+              : cfg.origen === 'integradas'
+                ? t("Se usan las plantillas integradas de Vantia y las propias del despacho. Si conectáis una carpeta de vuestra nube, se usarán las de esa carpeta en lugar de las integradas.")
+                : t("Se usan las plantillas que añada el despacho. También podéis conectar una carpeta de vuestra nube y usar las de esa carpeta.")}
           </p>
         </div>
       </div>
@@ -219,8 +221,8 @@ export default function PlantillasNubeConfig() {
 
           {cfg.canManage && (
             <button type="button" disabled={!!ocupado} onClick={async () => {
-              if (!(await confirmar({ titulo: t("Dejar de usar la carpeta de la nube"), mensaje: t("Se volverán a usar las plantillas integradas de Vantia. La carpeta y sus archivos no se borran."), confirmar: t("Dejar de usarla") }))) return;
-              void accion('desconectar', '/api/plantillas/desconectar', {}, t('Se vuelven a usar las plantillas integradas'));
+              if (!(await confirmar({ titulo: t("Dejar de usar la carpeta de la nube"), mensaje: cfg.hayIntegradas ? t("Se volverán a usar las plantillas integradas de Vantia. La carpeta y sus archivos no se borran.") : t("Se usarán solo las plantillas propias del despacho. La carpeta y sus archivos no se borran."), confirmar: t("Dejar de usarla") }))) return;
+              void accion('desconectar', '/api/plantillas/desconectar', {}, cfg.hayIntegradas ? t('Se vuelven a usar las plantillas integradas') : t('Carpeta desconectada'));
             }} className="text-xs font-semibold text-slate-500 hover:text-slate-800">{t("Dejar de usar esta carpeta")}</button>
           )}
         </div>

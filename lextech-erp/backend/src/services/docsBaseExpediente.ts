@@ -1,7 +1,8 @@
 import path from 'path';
 import pool from '../config/database';
 import { rutaPlantillaOrg, nombrePlantillaOrg, saveExpedienteAttachmentFromBuffer } from '../controllers/filesController';
-import { configPlantillas, usaNube, listarPlantillasNube } from './plantillasNube';
+import { configPlantillas, usaNube, usaIntegradas, listarPlantillasNube } from './plantillasNube';
+import { listarPropias } from './plantillasPropias';
 import { leerComoDocx, camposDePlantilla, rellenarPlantilla, claveCanonica } from './plantillasWord';
 import { contextoPlantilla, valoresGuardados, esCampoLogo, logoDespacho, configParaPlantilla, resolverValor } from './plantillasDatos';
 
@@ -55,7 +56,10 @@ const PALABRA_CLAVE: Record<TipoDocBase, RegExp> = {
  *  tiene su carpeta en la nube, la de mismo nombre allí (o la más parecida). */
 export async function elegirPlantilla(organizacionId: string, tipo: TipoDocBase, exp: any): Promise<string | null> {
   const integrada = plantillaPara(tipo, exp);
-  if (!usaNube(await configPlantillas(organizacionId))) return integrada;
+  const cfg = await configPlantillas(organizacionId);
+  if (usaIntegradas(cfg)) return integrada;
+  // Sin integradas (despacho nuevo): la más parecida entre las que haya añadido.
+  if (!usaNube(cfg)) return mejorPlantilla(await listarPropias(organizacionId), tipo, integrada)?.ref || null;
   const lista = await listarPlantillasNube(organizacionId);
   return mejorPlantilla(lista, tipo, integrada)?.ref || null;
 }

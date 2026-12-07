@@ -5,7 +5,7 @@ import { requireAuth } from '../middleware/auth';
 import { getDocPlantRoot } from '../controllers/filesController';
 import { logActivityForReq } from '../controllers/activityController';
 import {
-  configPlantillas, usaNube, listarPlantillasNube, conectarCarpeta, desconectarCarpeta,
+  configPlantillas, usaNube, usaIntegradas, listarPlantillasNube, conectarCarpeta, desconectarCarpeta,
   subirPlantilla, importarIntegradas, proveedoresConectados, olvidarListado, carpetasDrive, elegirCarpetaDrive,
   puedeEscribir, rutaCarpetaSegura, crearCarpetaPlantillas, guardarPlantillaEditada,
 } from '../services/plantillasNube';
@@ -47,7 +47,7 @@ router.get('/config', requireAuth, async (req: any, res: Response) => {
     res.json({
       success: true,
       data: {
-        origen: usaNube(cfg) ? cfg.proveedor : 'integradas',
+        origen: usaNube(cfg) ? cfg.proveedor : usaIntegradas(cfg) ? 'integradas' : 'ninguna',
         carpetaUrl: cfg.proveedor === 'drive' && cfg.carpetaId ? `https://drive.google.com/drive/folders/${cfg.carpetaId}` : null,
         carpetaNombre: cfg.carpetaNombre || null,
         // En una carpeta elegida del Drive (no creada por Vantia) no se puede subir desde aquí.
@@ -60,7 +60,8 @@ router.get('/config', requireAuth, async (req: any, res: Response) => {
         carpetaTexto: cfg.proveedor === 'dropbox' ? 'Dropbox › Aplicaciones › (Vantia) › Plantillas' : null,
         total, error, conectados,
         importacion: cfg.importacion || null,
-        hayIntegradas: fs.existsSync(root),
+        // Solo los despachos que ya existían ven (y pueden copiar) las integradas.
+        hayIntegradas: cfg.integradas === true && fs.existsSync(root),
         canManage: esGestor(req),
       },
     });
@@ -184,6 +185,7 @@ router.delete('/propias/:id', requireAuth, requireModulePermission('expedientes'
 router.post('/importar-integradas', requireAuth, soloGestor, async (req: any, res: Response) => {
   const cfg = await configPlantillas(req.organizacionId);
   if (!usaNube(cfg)) return res.status(400).json({ success: false, error: 'Primero conecta la carpeta de plantillas.' });
+  if (cfg.integradas !== true) return res.status(404).json({ success: false, error: 'No hay plantillas integradas en este servidor.' });
   if (cfg.importacion?.estado === 'importando' && Date.now() - new Date(cfg.importacion.at).getTime() < 60 * 60 * 1000) {
     return res.status(409).json({ success: false, error: 'Ya se están importando.' });
   }
@@ -549,6 +551,7 @@ router.get('/lista', requireAuth, soloGestor, async (req: any, res: Response) =>
       const lista = await listarPlantillasNube(req.organizacionId, req.query.refrescar === '1');
       return res.json({ success: true, data: { origen: cfg.proveedor, carpetaPropias: CARPETA_PROPIAS, plantillas: [...propias, ...lista.map((p) => ({ ref: p.ref, nombre: p.nombre, carpeta: p.carpeta, ext: p.ext }))] } });
     }
+    if (!usaIntegradas(cfg)) return res.json({ success: true, data: { origen: 'ninguna', carpetaPropias: CARPETA_PROPIAS, plantillas: propias } });
     const { root } = getDocPlantRoot();
     const plantillas: { ref: string; nombre: string; carpeta: string; ext: string }[] = [];
     (function recorrer(dir: string, rel: string) {

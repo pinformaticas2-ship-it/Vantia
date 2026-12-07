@@ -3195,6 +3195,16 @@ export async function runMigrations(): Promise<void> {
         applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `);
+    // Plantillas integradas (DocPlant) (07/12/2026): un despacho nuevo empieza sin
+    // plantillas. Los que ya existían las siguen viendo (plantillas_config.integradas).
+    try {
+      const { rows: hecho } = await client.query(`SELECT 1 FROM app_seeds WHERE key = 'plantillas_integradas_existentes'`);
+      if (!hecho.length) {
+        await client.query(`UPDATE organizaciones SET plantillas_config = COALESCE(plantillas_config, '{}'::jsonb) || '{"integradas": true}'::jsonb
+                             WHERE NOT (COALESCE(plantillas_config, '{}'::jsonb) ? 'integradas')`);
+        await client.query(`INSERT INTO app_seeds (key) VALUES ('plantillas_integradas_existentes') ON CONFLICT DO NOTHING`);
+      }
+    } catch (e: any) { console.warn('⚠️  plantillas integradas de los despachos existentes:', e?.message || e); }
     try {
       const { rows: seedHecho } = await client.query(`SELECT 1 FROM app_seeds WHERE key = 'procurador_constantino_gutierrez_avalentia'`);
       const { rows: orgAvalentia } = await client.query(`SELECT 1 FROM organizaciones WHERE nombre ILIKE '%avalentia%' LIMIT 1`);

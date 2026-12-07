@@ -24,6 +24,11 @@ registrarEn({
     'You can also drop Word files onto the list. They are saved in “The firm’s own”: only this firm sees them.',
   'Se usan las plantillas integradas de Vantia y las propias del despacho. Si conectáis una carpeta de vuestra nube, se usarán las de esa carpeta en lugar de las integradas.':
     'Vantia’s built-in templates and the firm’s own are used. If you connect a folder in your cloud, its templates are used instead of the built-in ones.',
+  'Se usan las plantillas que añada el despacho. También podéis conectar una carpeta de vuestra nube y usar las de esa carpeta.':
+    'The templates the firm adds are used. You can also connect a folder in your cloud and use the ones in it.',
+  'Se usarán solo las plantillas propias del despacho. La carpeta y sus archivos no se borran.':
+    'Only the firm’s own templates will be used. The folder and its files are not deleted.',
+  'Carpeta desconectada': 'Folder disconnected',
   'Las mismas que salen al elegir una plantilla. «Añadir plantilla» guarda vuestros Word en «Propias del despacho» (solo las ve este despacho) y con «Variables» eliges con qué se rellena cada dato.':
     'The same ones shown when choosing a template. “Add template” saves your Word files in “The firm’s own” (only this firm sees them), and with “Variables” you choose what fills each field.',
   'Para esta actuación: se rellena con los datos del expediente': 'For this proceeding: it is filled in with the case’s details',
