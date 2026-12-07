@@ -39,6 +39,8 @@ registrarEn({
   'Rellenar con IA': 'Fill in with AI', 'Leyendo el expediente…': 'Reading the case…',
   'Busca en el expediente (datos, actuaciones, notas y documentos) lo que falta y lo rellena para que lo revises':
     'Looks in the case (details, proceedings, notes and documents) for what is missing and fills it in for you to review',
+  'La IA ha rellenado 1 dato con lo que consta en el expediente. Revísalo antes de generar.':
+    'The AI filled in 1 detail from what is in the case. Review it before generating.',
   'La IA ha rellenado {n} datos con lo que consta en el expediente. Revísalos antes de generar.':
     'The AI filled in {n} details from what is in the case. Review them before generating.',
   'La IA no ha encontrado más datos en el expediente (notas, actuaciones y documentos).':

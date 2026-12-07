@@ -126,7 +126,8 @@ export default function RellenarPlantilla({ path, nombre, expedienteId, clienteI
       });
       setDeIA((d) => ({ ...d, ...propuestos }));
       const cuantos = Object.keys(propuestos).length;
-      if (cuantos) aviso.ok(t("La IA ha rellenado {n} datos con lo que consta en el expediente. Revísalos antes de generar.").replace('{n}', String(cuantos)));
+      if (cuantos === 1) aviso.ok(t("La IA ha rellenado 1 dato con lo que consta en el expediente. Revísalo antes de generar."));
+      else if (cuantos) aviso.ok(t("La IA ha rellenado {n} datos con lo que consta en el expediente. Revísalos antes de generar.").replace('{n}', String(cuantos)));
       else aviso.info(t("La IA no ha encontrado más datos en el expediente (notas, actuaciones y documentos)."));
     } catch (e: any) { aviso.error(e?.message ? t(e.message) : t("No se pudo rellenar con la IA.")); }
     finally { setRellenandoIA(false); }
