@@ -447,12 +447,12 @@ export default function ManualPanel() {
       {/* ── 09 Documental ── */}
       <Chapter n="09" title={t("Documental")}>
         <P>{t("Un buscador jurídico integrado, con tres fuentes distintas en la misma pantalla.")}</P>
-        <SubHeading>{t("9.1 BOE")}</SubHeading>
-        <P>{t("Busque por identificador oficial (por ejemplo")}{" "}<code>BOE-A-2020-8099</code>{t(") o por texto libre, con filtros avanzados de título, texto, rango normativo, departamento, materia y años. Cada resultado abre una ficha con el rango, la fecha, el estado de consolidación y las materias de la norma, y su estructura por bloques y artículos, consultables en un modal con el texto íntegro y enlaces al BOE oficial y al PDF.")}</P>
-        <SubHeading>{t("9.2 CENDOJ")}</SubHeading>
-        <P>{t("Busque jurisprudencia por texto libre y filtros avanzados de órgano judicial, tipo de resolución, ponente y año. Los resultados muestran ROJ, ECLI, órgano, ponente y resumen, con enlace directo al portal oficial del CGPJ. Cuando no hay una búsqueda activa, se muestran resoluciones destacadas.")}</P>
-        <SubHeading>{t("9.3 LexNET")}</SubHeading>
-        <P>{t("Panel informativo del estado de la integración con LexNET, el sistema de comunicaciones judiciales electrónicas: indica si está «Preparado» o «Pendiente de configuración» (esta última requiere el certificado digital del despacho), con enlace al portal oficial.")}</P>
+        <SubHeading>{t("9.1 Leyes y normas (BOE)")}</SubHeading>
+        <P>{t("Escriba el nombre de una ley, su número (por ejemplo «Ley 39/2015») o unas palabras clave; las leyes más consultadas se abren con un clic. Cada norma muestra su índice con los títulos y artículos: pulse un artículo para leerlo sin salir de Vantia, o escriba su número para ir directo. Los artículos que han cambiado desde que se publicó la ley aparecen marcados con la fecha del cambio. Desde la norma o desde un artículo puede copiar la cita o guardarla como nota en un expediente.")}</P>
+        <SubHeading>{t("9.2 Sentencias (CENDOJ)")}</SubHeading>
+        <P>{t("El buscador oficial del Poder Judicial no permite búsquedas automáticas, así que Vantia le prepara la búsqueda: escriba lo que busca, pulse «Copiar y abrir el buscador» y pegue el texto en «Texto libre». Cuando encuentre la sentencia que le sirve, anote su referencia (ROJ o ECLI), el tribunal y un resumen en «Guardar una sentencia en un expediente».")}</P>
+        <SubHeading>{t("9.3 Notificaciones judiciales (LexNET)")}</SubHeading>
+        <P>{t("Acceso directo a LexNET, la plataforma del Ministerio de Justicia para recibir notificaciones y presentar escritos, que se usa con el certificado digital del abogado. La pantalla recuerda los pasos: revisar las notificaciones nuevas (el plazo cuenta desde el día siguiente a abrirlas, o se da por notificada a los 3 días hábiles) y pasarlas al expediente con su plazo en la agenda.")}</P>
       </Chapter>
 
       {/* ── 10 Correo ── */}

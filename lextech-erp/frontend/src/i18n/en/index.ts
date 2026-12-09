@@ -30,5 +30,6 @@ import './escaneoDni';
 import './abrirEscritorio';
 import './editorPdf';
 import './nombrarDocumentos';
+import './documental';
 import './importarTablas';
 import './bancos';
