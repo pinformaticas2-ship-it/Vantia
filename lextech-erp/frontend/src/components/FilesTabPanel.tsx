@@ -21,7 +21,8 @@ import SelectorPlantillas from './SelectorPlantillas';
 import AvisoRepetidos, { buscarRepetidos, type Repetido } from './AvisoRepetidos';
 import OnlyOfficeEditor, { isOnlyOfficeCompatible, useOnlyOfficeEnabled } from './OnlyOfficeEditor';
 import { t, tn } from '../lib/i18n';
-import { abrirEnEscritorio, abrirEnOffice } from '../lib/abrirEnEscritorio';
+import { abrirEnEscritorio, abrirEnOffice, conectorConfirmado } from '../lib/abrirEnEscritorio';
+import EditorPdf, { esPdf } from './EditorPdf';
 
 function fileIcon(mime: string, name: string) {
   const n = name.toLowerCase();
@@ -551,7 +552,11 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
         void loadFiles(true);
         return;
       }
-      // El resto (PDF, imágenes…): con el programa del equipo por el conector.
+      // PDF: en el editor de Vantia (sin instalar nada).
+      if (esPdf(f)) { setEditorPdf(f); return; }
+      // El resto: con el programa del equipo por el conector, solo en los
+      // equipos que ya lo tienen; en los demás (despachos externos), se descarga.
+      if (!conectorConfirmado()) { await downloadWithAuth(f.id, f.original_name); return; }
       const tempUrl = await getTempOpenUrl(f.id);
       // Un token por apertura: el conector lo usa también para subir lo guardado.
       openUrlCache.current.delete(f.id);
@@ -563,6 +568,27 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
   }, [downloadWithAuth, entityId, getTempOpenUrl, getToken, loadFiles]);
 
   const openInWord = openWithApp;
+
+  // ── Editor de PDF de Vantia ───────────────────────────────────
+  const [editorPdf, setEditorPdf] = useState<any | null>(null);
+  const cargarPdf = useCallback(async (file: any) => {
+    const token = await getToken({ skipCache: true });
+    const res = await fetch(`/api/files/${entityId}/${file.id}/download`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new Error(t("No se pudo abrir el PDF."));
+    return res.arrayBuffer();
+  }, [entityId, getToken]);
+  const guardarPdf = useCallback(async (file: any, edicion: any, copia: boolean) => {
+    const token = await getToken({ skipCache: true });
+    const res = await fetch(`/api/files/${entityId}/${file.id}/pdf-editar`, {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ edicion, copia }),
+    });
+    const d = await safeJson(res);
+    if (!res.ok || d?.success === false) throw new Error(d?.error || t("No se pudo guardar el PDF."));
+    previewCache.current.delete(file.id);
+    setEditorPdf(null);
+    void loadFiles(true);
+    aviso(copia ? t("PDF guardado como copia en esta ficha.") : t("PDF guardado."));
+  }, [entityId, getToken, loadFiles]);
 
   // ── Vista previa ─────────────────────────────────────────────
   const openPreview = async (f: any) => {
@@ -944,7 +970,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
                                   className={`h-10 w-10 rounded-lg flex items-center justify-center text-lg shrink-0 ${fi.color} ${f.mimetype?.startsWith('image/') ? 'animate-pulse' : ''} cursor-pointer hover:scale-105 transition-transform`}
                                   onClick={(event) => {
                                     if (f.mimetype?.startsWith('image/')) loadThumb(f.id);
-                                    else if (isPdf) showPdfOpenMenu(event, f);
+                                    else if (isPdf) { event.stopPropagation(); setEditorPdf(f); }
                                     else if (canOpenPreview) handleNameClick?.();
                                   }}
                                 >
@@ -954,7 +980,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
                             }
                             <div className="min-w-0">
                               <button
-                                onClick={isPdf ? (event) => showPdfOpenMenu(event, f) : handleNameClick}
+                                onClick={isPdf ? () => setEditorPdf(f) : handleNameClick}
                                 className={`text-sm font-medium text-slate-700 text-left truncate block max-w-[180px] ${canOpenPreview ? "hover:text-red-600 hover:underline cursor-pointer" : ""}`}
                                 title={canWord ? t("Abrir en Word") : canExcel ? t("Abrir en Excel") : isPdf ? t("Abrir PDF") : f.original_name}
                             >
@@ -1044,7 +1070,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
                             <button
                               title={canWord ? t("Abrir en Word") : canExcel ? t("Abrir en Excel") : isPdf ? t("Abrir PDF") : t("Abrir con el programa del equipo")}
                               className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
-                              onClick={isPdf ? (event) => showPdfOpenMenu(event, f) : () => openWithApp(f)}
+                              onClick={isPdf ? () => setEditorPdf(f) : () => openWithApp(f)}
                             >
                               <ExternalLink size={14} />
                             </button>
@@ -1228,6 +1254,19 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
           subtitle={richPreview.file.document_name && richPreview.file.document_name !== richPreview.file.original_name ? richPreview.file.document_name : undefined}
           onDownload={() => downloadWithAuth(richPreview.file.id, richPreview.file.original_name)}
           onClose={() => setRichPreview(null)}
+        />
+      )}
+
+      {editorPdf && (
+        <EditorPdf
+          nombre={editorPdf.original_name || 'documento.pdf'}
+          cargar={() => cargarPdf(editorPdf)}
+          guardar={(edicion, copia) => guardarPdf(editorPdf, edicion, copia)}
+          puedeCopia
+          descargar={() => void downloadWithAuth(editorPdf.id, editorPdf.original_name)}
+          abrirNavegador={() => void openPdfInBrowser(editorPdf)}
+          abrirEscritorio={conectorConfirmado() ? () => void openPdfWithPdfStudio(editorPdf) : undefined}
+          onCerrar={() => setEditorPdf(null)}
         />
       )}
 

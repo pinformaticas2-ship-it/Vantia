@@ -95,7 +95,8 @@ import { PlazosYAgenda, Comunicaciones } from "../components/expediente/Cronolog
 import { ConflictoAviso, ClienteRapido } from "../components/expediente/PartesExtras";
 import { apiFetch } from "../lib/api";
 import { t, t as tr, tn } from '../lib/i18n';
-import { abrirEnEscritorio, abrirEnOffice } from '../lib/abrirEnEscritorio';
+import { abrirEnEscritorio, abrirEnOffice, conectorConfirmado } from '../lib/abrirEnEscritorio';
+import EditorPdf, { esPdf } from '../components/EditorPdf';
 
 // ── Google Meet (vía Google Calendar) para el evento rápido del expediente ──
 // Mismas claves que el módulo Agenda (Agenda.tsx) para compartir la sesión
@@ -1763,6 +1764,9 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
         void loadFiles(true);
         return;
       }
+      // PDF: en el editor de Vantia. El resto: conector solo si este equipo lo tiene; si no, se descarga.
+      if (esPdf(file)) { setEditorPdf(file); return; }
+      if (!conectorConfirmado()) { await descargarArchivoTarea(file); return; }
       const tempUrl = await getTempOpenUrl(file.id);
       openUrlCache.current.delete(file.id);
       void loadFiles(true);
@@ -1805,10 +1809,12 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
     }
   }, [descargarArchivoTarea, getTempOpenUrl, showOpeningMessage]);
 
+  // Abrir un PDF: en el editor de Vantia (anotar, rellenar, firmar…), sin instalar nada.
+  const [editorPdf, setEditorPdf] = useState<any | null>(null);
   const showPdfOpenMenu = useCallback((event: React.MouseEvent, file: any) => {
     event.preventDefault();
     event.stopPropagation();
-    setPdfOpenMenu({ file, x: event.clientX, y: event.clientY });
+    setEditorPdf(file);
   }, []);
 
   const openPreview = useCallback(async (file: any) => {
@@ -2378,6 +2384,33 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
         <div className="fixed right-5 top-5 z-[171] rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700 shadow-2xl">
           {openingMessage}
         </div>
+      )}
+
+      {editorPdf && (
+        <EditorPdf
+          nombre={editorPdf.original_name || "documento.pdf"}
+          cargar={async () => {
+            const token = await getToken({ skipCache: true });
+            const res = await fetch(`/api/tasks/${taskId}/files/${editorPdf.id}/download`, { headers: { Authorization: `Bearer ${token}` } });
+            if (!res.ok) throw new Error(t("No se pudo abrir el PDF."));
+            return res.arrayBuffer();
+          }}
+          guardar={async (edicion) => {
+            const token = await getToken({ skipCache: true });
+            const res = await fetch(`/api/tasks/${taskId}/files/${editorPdf.id}/pdf-editar`, {
+              method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ edicion }),
+            });
+            const d = await safeJson(res);
+            if (!res.ok || d?.success === false) throw new Error(d?.error || t("No se pudo guardar el PDF."));
+            previewCache.current.delete(editorPdf.id);
+            setEditorPdf(null);
+            void loadFiles(true);
+          }}
+          descargar={() => void descargarArchivoTarea(editorPdf)}
+          abrirNavegador={() => void openPdfInBrowser(editorPdf)}
+          abrirEscritorio={conectorConfirmado() ? () => void openPdfWithPdfStudio(editorPdf) : undefined}
+          onCerrar={() => setEditorPdf(null)}
+        />
       )}
 
       {pdfOpenMenu && typeof document !== "undefined" && createPortal(

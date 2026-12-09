@@ -28,4 +28,5 @@ import './efectivo';
 import './plantillasAnadir';
 import './escaneoDni';
 import './abrirEscritorio';
+import './editorPdf';
 import './importarTablas';

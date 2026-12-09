@@ -73,9 +73,9 @@ export function baseBackend(req: Request): string {
 }
 
 // ── El archivo detrás del token ─────────────────────────────────────────────
-interface Archivo { ruta: string; nombre: string; mime: string; tam: number; mtime: Date }
+export interface Archivo { ruta: string; nombre: string; mime: string; tam: number; mtime: Date }
 
-async function archivoDe(o: DavObjetivo): Promise<Archivo | null> {
+export async function archivoDe(o: DavObjetivo): Promise<Archivo | null> {
   if (o.k === 'c') {
     const { rows } = await pool.query(
       `SELECT cf.stored_name, cf.original_name, cf.mimetype, cf.client_id, cf.storage_provider, cf.drive_file_id, cf.dropbox_file_id
@@ -102,16 +102,16 @@ async function archivoDe(o: DavObjetivo): Promise<Archivo | null> {
   return { ruta, nombre: r.original_name, mime: r.mimetype || 'application/octet-stream', tam: st.size, mtime: st.mtime };
 }
 
-async function guardar(o: DavObjetivo, cuerpo: Buffer): Promise<number> {
+export async function guardar(o: DavObjetivo, cuerpo: Buffer, origen = 'Office de escritorio'): Promise<number> {
   if (o.k === 'c') {
-    const r = await overwriteClientFileContent(o.f, o.p, cuerpo, { userId: o.u, userName: await nombreDe(o.u), label: 'Office de escritorio' });
+    const r = await overwriteClientFileContent(o.f, o.p, cuerpo, { userId: o.u, userName: await nombreDe(o.u), label: origen });
     return r.status;
   }
   const a = await archivoDe(o);
   if (!a) return 404;
   fs.writeFileSync(a.ruta, cuerpo);
   await pool.query(`UPDATE task_files SET size_bytes = $1, updated_at = NOW() WHERE id = $2 AND task_id = $3`, [cuerpo.length, o.f, o.p]);
-  await logActivity(o.u, await nombreDe(o.u), `Adjunto actualizado desde Office de escritorio: ${a.nombre}`, 'TASK', o.p, a.nombre, { eventType: 'UPDATE' }).catch(() => {});
+  await logActivity(o.u, await nombreDe(o.u), `Adjunto actualizado desde ${origen}: ${a.nombre}`, 'TASK', o.p, a.nombre, { eventType: 'UPDATE' }).catch(() => {});
   return 200;
 }
 

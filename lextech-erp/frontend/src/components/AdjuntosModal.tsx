@@ -12,7 +12,8 @@ import {
   ChevronLeft, LayoutList, Grid3X3, Folder, AlertTriangle,
 } from "lucide-react";
 import { safeJson, resolveApiUrl } from "../lib/api";
-import { abrirEnEscritorio, abrirEnOffice } from "../lib/abrirEnEscritorio";
+import { abrirEnEscritorio, abrirEnOffice, conectorConfirmado } from "../lib/abrirEnEscritorio";
+import EditorPdf, { esPdf } from "./EditorPdf";
 import { UndoToast } from "./UndoToast";
 import { useUndoDelete } from "../lib/useUndoDelete";
 import { Modal } from "./Modal";
@@ -360,6 +361,9 @@ export default function AdjuntosModal({
         await abrirEnOffice({ esquema: office.esquema, url: office.url, nombre: f.original_name || "documento", descargar: () => downloadWithAuth(f.id, f.original_name) });
         return;
       }
+      // PDF: en el editor de Vantia. El resto: conector solo si este equipo lo tiene; si no, se descarga.
+      if (esPdf(f)) { setEditorPdf(f); return; }
+      if (!conectorConfirmado()) { await downloadWithAuth(f.id, f.original_name); return; }
       const res = await fetch(`/api/files/${entityId}/${f.id}/temp-token`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
       const data = await safeJson(res);
       if (!res.ok || !data?.token) throw new Error(data?.error || t("No se pudo generar el acceso temporal."));
@@ -370,6 +374,9 @@ export default function AdjuntosModal({
       setErrorMsg(e?.message || t("No se pudo abrir el archivo."));
     }
   }, [entityId, getToken, downloadWithAuth]);
+
+  // ── Editor de PDF de Vantia ────────────────────────────────
+  const [editorPdf, setEditorPdf] = useState<any | null>(null);
 
   // ── Open PDF in browser ────────────────────────────────────
   const openInBrowser = useCallback(async (f: any) => {
@@ -827,8 +834,8 @@ export default function AdjuntosModal({
 
           {/* Herramientas PDF */}
           <button
-            onClick={() => selectedFile && openInBrowser(selectedFile)}
-            disabled={!selectedFile || selectedFile?.mimetype !== "application/pdf"}
+            onClick={() => selectedFile && setEditorPdf(selectedFile)}
+            disabled={!selectedFile || !esPdf(selectedFile)}
             className="flex flex-col items-center gap-0.5 px-3 py-1.5 text-[10px] font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors min-w-[72px] uppercase tracking-wide disabled:opacity-30"
           >
             <FileOutput size={15} className="text-red-600" />{t("Herram. PDF")}</button>
@@ -1358,6 +1365,32 @@ export default function AdjuntosModal({
 
   const overlays = (
     <>
+      {editorPdf && (
+        <EditorPdf
+          nombre={editorPdf.original_name || "documento.pdf"}
+          cargar={async () => {
+            const token = await getToken({ skipCache: true });
+            const res = await fetch(`/api/files/${entityId}/${editorPdf.id}/download`, { headers: { Authorization: `Bearer ${token}` } });
+            if (!res.ok) throw new Error(t("No se pudo abrir el PDF."));
+            return res.arrayBuffer();
+          }}
+          guardar={async (edicion, copia) => {
+            const token = await getToken({ skipCache: true });
+            const res = await fetch(`/api/files/${entityId}/${editorPdf.id}/pdf-editar`, {
+              method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ edicion, copia }),
+            });
+            const d = await safeJson(res);
+            if (!res.ok || d?.success === false) throw new Error(d?.error || t("No se pudo guardar el PDF."));
+            setEditorPdf(null);
+            void loadFiles();
+          }}
+          puedeCopia
+          descargar={() => void downloadWithAuth(editorPdf.id, editorPdf.original_name)}
+          abrirNavegador={() => void openInBrowser(editorPdf)}
+          onCerrar={() => setEditorPdf(null)}
+        />
+      )}
+
       {pdfTool && (
         <PdfToolModal entityId={entityId} files={files} initialFileIds={pdfTool}
           onClose={() => setPdfTool(null)} onDone={() => { void loadFiles(true); }} />

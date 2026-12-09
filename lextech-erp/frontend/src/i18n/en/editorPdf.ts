@@ -1,0 +1,33 @@
+// Editor de PDF de Vantia (09/12/2026): EditorPdf y su uso en documentos, tareas y adjuntos.
+import { registrarEn } from '../../lib/i18n';
+
+registrarEn({
+  'Abrir en el navegador': 'Open in the browser',
+  'Cambiar firma': 'Change signature',
+  'Campos del formulario': 'Form fields',
+  'Cerrar sin guardar': 'Close without saving',
+  'Dibujar': 'Draw',
+  'El PDF está protegido con contraseña.': 'The PDF is password protected.',
+  'Escribe aquí': 'Type here',
+  'Firma con el ratón o con el dedo. Después pulsa en el PDF donde quieras ponerla.': 'Sign with the mouse or your finger. Then click where you want to place it on the PDF.',
+  'Girada: se guarda así': 'Rotated: it will be saved like this',
+  'Girar la página': 'Rotate the page',
+  'Guardar como copia': 'Save as a copy',
+  'Hay cambios sin guardar en el PDF. Si cierras, se pierden.': 'There are unsaved changes in the PDF. If you close, they will be lost.',
+  'Lo que escribas aquí se guarda en los campos del PDF.': 'What you type here is saved into the PDF fields.',
+  'Marca': 'Tick',
+  'Navegador': 'Browser',
+  'No se pudo abrir el PDF.': 'The PDF could not be opened.',
+  'No se pudo guardar el PDF.': 'The PDF could not be saved.',
+  'No se pueden quitar todas las páginas.': 'You cannot remove every page.',
+  'PDF guardado como copia en esta ficha.': 'PDF saved as a copy in this record.',
+  'PDF guardado.': 'PDF saved.',
+  'Página': 'Page',
+  'Quitar la página': 'Remove the page',
+  'Quitar lo seleccionado (Supr)': 'Remove the selection (Del)',
+  'Recuperar la página': 'Restore the page',
+  'Se quitará al guardar': 'It will be removed when saving',
+  'Usar esta firma': 'Use this signature',
+  'cambios sin guardar': 'unsaved changes',
+  'páginas': 'pages',
+});
