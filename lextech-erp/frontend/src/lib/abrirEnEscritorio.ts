@@ -79,3 +79,46 @@ export function abrirEnEscritorio(o: AbrirEnEscritorio): Promise<boolean> {
 
 /** URL del instalador del conector (una vez por equipo, sin permisos de administrador). */
 export const URL_INSTALADOR_CONECTOR = '/api/files/setup/vantia-protocol.ps1';
+
+// ── Word, Excel y PowerPoint: sin conector (09/12/2026) ─────────────────────
+// Office abre de serie «ms-word:ofe|u|<url>» y guarda en esa misma dirección
+// (WebDAV del backend, services/officeDav). No hay que instalar nada: como
+// mucho, la primera vez el navegador pregunta si abrir Word.
+export interface AbrirEnOffice {
+  esquema: 'ms-word' | 'ms-excel' | 'ms-powerpoint';
+  url: string;
+  nombre: string;
+  descargar?: () => void | Promise<void>;
+}
+const NOMBRE_APP: Record<AbrirEnOffice['esquema'], string> = { 'ms-word': 'Word', 'ms-excel': 'Excel', 'ms-powerpoint': 'PowerPoint' };
+
+export function abrirEnOffice(o: AbrirEnOffice): Promise<boolean> {
+  return new Promise((resolve) => {
+    let hecho = false;
+    const alPerderFoco = () => {
+      if (!hecho) { hecho = true; quitar(); resolve(true); return; }
+      quitar(); window.dispatchEvent(new Event(EVENTO_CONECTOR_OK));
+    };
+    const quitar = () => {
+      window.removeEventListener('blur', alPerderFoco);
+      document.removeEventListener('visibilitychange', alPerderFoco);
+      clearTimeout(espera); clearTimeout(tarde);
+    };
+    window.addEventListener('blur', alPerderFoco);
+    document.addEventListener('visibilitychange', alPerderFoco);
+    // Si Office no sale (no instalado, o el navegador aún pregunta), se avisa.
+    const espera = window.setTimeout(() => {
+      if (hecho) return;
+      hecho = true;
+      window.dispatchEvent(new CustomEvent(EVENTO_FALTA_CONECTOR, { detail: { nombre: o.nombre, descargar: o.descargar, office: NOMBRE_APP[o.esquema] } }));
+      resolve(false);
+    }, 9000);
+    const tarde = window.setTimeout(quitar, 20000);
+    const a = document.createElement('a');
+    a.href = `${o.esquema}:ofe|u|${o.url}`;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  });
+}

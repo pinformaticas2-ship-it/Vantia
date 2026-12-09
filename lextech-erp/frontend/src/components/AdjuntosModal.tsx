@@ -12,7 +12,7 @@ import {
   ChevronLeft, LayoutList, Grid3X3, Folder, AlertTriangle,
 } from "lucide-react";
 import { safeJson, resolveApiUrl } from "../lib/api";
-import { abrirEnEscritorio } from "../lib/abrirEnEscritorio";
+import { abrirEnEscritorio, abrirEnOffice } from "../lib/abrirEnEscritorio";
 import { UndoToast } from "./UndoToast";
 import { useUndoDelete } from "../lib/useUndoDelete";
 import { Modal } from "./Modal";
@@ -353,6 +353,13 @@ export default function AdjuntosModal({
   const openInWord = useCallback(async (f: any) => {
     try {
       const token = await getToken({ skipCache: true });
+      // Word/Excel/PowerPoint: enlace propio de Office, sin conector (services/officeDav).
+      const ro = await fetch(`/api/files/${entityId}/${f.id}/office`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+      const office = await safeJson(ro);
+      if (ro.ok && office?.esquema && office?.url) {
+        await abrirEnOffice({ esquema: office.esquema, url: office.url, nombre: f.original_name || "documento", descargar: () => downloadWithAuth(f.id, f.original_name) });
+        return;
+      }
       const res = await fetch(`/api/files/${entityId}/${f.id}/temp-token`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
       const data = await safeJson(res);
       if (!res.ok || !data?.token) throw new Error(data?.error || t("No se pudo generar el acceso temporal."));

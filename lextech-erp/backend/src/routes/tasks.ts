@@ -1,3 +1,4 @@
+import { emitirDavTarea } from '../services/officeDav';
 import express, { Router } from 'express';
 import multer from 'multer';
 import path from 'path';
@@ -88,6 +89,7 @@ router.get('/:id/files/:fileId/preview-html', requireAuth, previewTaskWordAsHtml
 router.get('/:id/files/:fileId/preview-excel', requireAuth, previewTaskExcelAsHtml);
 router.get('/:id/files/:fileId/download', requireAuth, downloadTaskFile);
 router.post('/:id/files/:fileId/temp-token', requireAuth, createTaskFileTempToken);
+router.post('/:id/files/:fileId/office', requireAuth, emitirDavTarea);
 router.delete('/:id/files/:fileId', requireAuth, deleteTaskFile);
 router.put('/:id',                  requireAuth, updateTask);
 router.patch('/:id/estado',         requireAuth, patchTaskEstado);

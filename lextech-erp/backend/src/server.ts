@@ -1,3 +1,4 @@
+import officeDavRouter from './services/officeDav';
 import express from 'express';
 import path from 'path';
 import helmet from 'helmet';
@@ -121,6 +122,10 @@ process.on('uncaughtException', (error) => {
 // --- MIDDLEWARES GLOBALES ---
 // CORS debe ir PRIMERO — antes de Clerk y cualquier auth.
 // Los preflight OPTIONS no llevan token y Clerk los bloquearía si va antes.
+// Word/Excel/PowerPoint de escritorio abren y guardan aquí por WebDAV (services/officeDav).
+// Antes de CORS: el cors() contestaría él solo a los OPTIONS de Office.
+app.use('/api/dav', officeDavRouter);
+
 app.use(cors({
   origin: (origin, callback) => {
     if (isCorsAllowed(origin)) {

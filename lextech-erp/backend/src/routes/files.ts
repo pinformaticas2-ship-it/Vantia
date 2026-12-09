@@ -6,6 +6,7 @@ import fs from 'fs';
 const uuidv4 = () => crypto.randomUUID();
 import { requireAuth } from '../middleware/auth';
 import { requireFilesPermission } from '../middleware/requireFilesPermission';
+import { emitirDavCliente } from '../services/officeDav';
 import { listFiles, uploadFiles, downloadFile, deleteFile, UPLOADS_ROOT, listTemplates, downloadTemplate, downloadMergedTemplate, downloadBlank, createBlankDocument, updateFileMetadata, openFileLocally, previewDocxAsHtml, previewExcelAsHtml, previewTemplateAsHtml, testPreviewImages, previewWordAsPdf, previewTemplateAsPdf, createTempToken, downloadByToken, launchWithOffice, officeBridgePage, syncClientFileByToken } from '../controllers/filesController';
 import { getFileAsPdf, runPdfTool } from '../controllers/pdfToolController';
 import { traducirArchivo } from '../controllers/traduccionesController';
@@ -83,6 +84,8 @@ router.get('/:clientId/:fileId/preview-html',       ...filesGate, previewDocxAsH
 router.get('/:clientId/:fileId/preview-excel',      ...filesGate, previewExcelAsHtml);
 router.get('/:clientId/:fileId/download',           ...filesGate, downloadFile);
 router.post('/:clientId/:fileId/temp-token',        ...filesGate, createTempToken);
+// Abrir en Word/Excel/PowerPoint de escritorio sin instalar nada (WebDAV, services/officeDav).
+router.post('/:clientId/:fileId/office',            ...filesGate, emitirDavCliente);
 router.delete('/:clientId/:fileId',                 ...filesGate, deleteFile);
 
 export default router;

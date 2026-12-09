@@ -95,7 +95,7 @@ import { PlazosYAgenda, Comunicaciones } from "../components/expediente/Cronolog
 import { ConflictoAviso, ClienteRapido } from "../components/expediente/PartesExtras";
 import { apiFetch } from "../lib/api";
 import { t, t as tr, tn } from '../lib/i18n';
-import { abrirEnEscritorio } from '../lib/abrirEnEscritorio';
+import { abrirEnEscritorio, abrirEnOffice } from '../lib/abrirEnEscritorio';
 
 // ── Google Meet (vía Google Calendar) para el evento rápido del expediente ──
 // Mismas claves que el módulo Agenda (Agenda.tsx) para compartir la sesión
@@ -1754,6 +1754,15 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
   // por el conector de Vantia; si no está instalado, se avisa (no se descarga a ciegas).
   const openWithApp = useCallback(async (file: any) => {
     try {
+      // Word/Excel/PowerPoint: enlace propio de Office, sin conector (services/officeDav).
+      const token = await getToken({ skipCache: true });
+      const ro = await fetch(`/api/tasks/${taskId}/files/${file.id}/office`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+      const office = await safeJson(ro);
+      if (ro.ok && office?.esquema && office?.url) {
+        await abrirEnOffice({ esquema: office.esquema, url: office.url, nombre: file.original_name || "documento", descargar: () => descargarArchivoTarea(file) });
+        void loadFiles(true);
+        return;
+      }
       const tempUrl = await getTempOpenUrl(file.id);
       openUrlCache.current.delete(file.id);
       void loadFiles(true);
@@ -1761,7 +1770,7 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
     } catch (e: any) {
       setError(e?.message || t("No se pudo abrir el archivo."));
     }
-  }, [descargarArchivoTarea, getTempOpenUrl, loadFiles]);
+  }, [descargarArchivoTarea, getTempOpenUrl, getToken, loadFiles, taskId]);
 
   const openPdfInBrowser = useCallback(async (file: any) => {
     try {

@@ -21,7 +21,7 @@ import SelectorPlantillas from './SelectorPlantillas';
 import AvisoRepetidos, { buscarRepetidos, type Repetido } from './AvisoRepetidos';
 import OnlyOfficeEditor, { isOnlyOfficeCompatible, useOnlyOfficeEnabled } from './OnlyOfficeEditor';
 import { t, tn } from '../lib/i18n';
-import { abrirEnEscritorio } from '../lib/abrirEnEscritorio';
+import { abrirEnEscritorio, abrirEnOffice } from '../lib/abrirEnEscritorio';
 
 function fileIcon(mime: string, name: string) {
   const n = name.toLowerCase();
@@ -541,6 +541,17 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
 
   const openWithApp = useCallback(async (f: any) => {
     try {
+      // Word, Excel y PowerPoint: con el enlace propio de Office, que abre y
+      // guarda directamente en Vantia sin instalar nada (backend: services/officeDav).
+      const token = await getToken({ skipCache: true });
+      const ro = await fetch(`/api/files/${entityId}/${f.id}/office`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+      const office = await safeJson(ro);
+      if (ro.ok && office?.esquema && office?.url) {
+        await abrirEnOffice({ esquema: office.esquema, url: office.url, nombre: f.original_name || 'documento', descargar: () => downloadWithAuth(f.id, f.original_name) });
+        void loadFiles(true);
+        return;
+      }
+      // El resto (PDF, imágenes…): con el programa del equipo por el conector.
       const tempUrl = await getTempOpenUrl(f.id);
       // Un token por apertura: el conector lo usa también para subir lo guardado.
       openUrlCache.current.delete(f.id);
@@ -549,7 +560,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
     } catch (e: any) {
       aviso(e?.message || t("No se pudo abrir el archivo."));
     }
-  }, [downloadWithAuth, getTempOpenUrl, loadFiles]);
+  }, [downloadWithAuth, entityId, getTempOpenUrl, getToken, loadFiles]);
 
   const openInWord = openWithApp;
 

@@ -9,7 +9,8 @@ import { EVENTO_FALTA_CONECTOR, EVENTO_CONECTOR_OK, URL_INSTALADOR_CONECTOR, mar
 // Sale cuando se pulsa «Abrir» (Word, Excel, PDF…) y el navegador no ha podido
 // lanzar el conector de Vantia. Va montado una vez en el layout.
 
-interface Detalle { nombre: string; descargar?: () => void | Promise<void> }
+/** office: «Word», «Excel»… cuando lo que no se ha abierto es Office (no hace falta conector). */
+interface Detalle { nombre: string; descargar?: () => void | Promise<void>; office?: string }
 
 export default function AvisoConectorEscritorio() {
   const [detalle, setDetalle] = useState<Detalle | null>(null);
@@ -29,11 +30,21 @@ export default function AvisoConectorEscritorio() {
         <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-4">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600"><MonitorDown size={20} /></span>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold text-slate-900">{t("Abrir en el programa del equipo")}</p>
+            <p className="text-sm font-bold text-slate-900">{detalle.office ? t("Abrir en {app}").replace("{app}", detalle.office) : t("Abrir en el programa del equipo")}</p>
             <p className="mt-0.5 truncate text-xs text-slate-500">{detalle.nombre}</p>
           </div>
           <button type="button" onClick={cerrar} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label={t("Cerrar")}><X size={16} /></button>
         </div>
+        {detalle.office ? (
+          <div className="space-y-3 px-5 py-4 text-sm text-slate-600">
+            <p>{t("No se ha abierto {app}. No hace falta instalar nada de Vantia: basta con tener Microsoft Office en este equipo.").replace("{app}", detalle.office)}</p>
+            <ul className="list-disc space-y-1.5 pl-5 text-[13px]">
+              <li>{t("Si el navegador pregunta si abrir {app}, pulsa «Abrir» y marca «Permitir siempre».").replace("{app}", detalle.office)}</li>
+              <li>{t("Si no tienes Office, descarga el archivo y ábrelo con tu programa.")}</li>
+            </ul>
+            <p className="text-xs text-slate-500">{t("Al pulsar Guardar en {app}, el documento se guarda directamente en Vantia.").replace("{app}", detalle.office)}</p>
+          </div>
+        ) : (
         <div className="space-y-3 px-5 py-4 text-sm text-slate-600">
           <p>{t("Para abrir los documentos con Word, Excel, PDF Studio o el programa que uséis, este equipo necesita el conector de Vantia. Se instala una sola vez y no pide permisos de administrador.")}</p>
           <ol className="space-y-1.5 text-[13px]">
@@ -43,18 +54,19 @@ export default function AvisoConectorEscritorio() {
           </ol>
           <p className="text-xs text-slate-500">{t("Lo que guardes en el programa se sube solo a Vantia.")}</p>
         </div>
+        )}
         <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 bg-slate-50 px-5 py-3">
-          <a href={resolveApiUrl(URL_INSTALADOR_CONECTOR)} download="vantia-setup.ps1"
+          {!detalle.office && <a href={resolveApiUrl(URL_INSTALADOR_CONECTOR)} download="vantia-setup.ps1"
             className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-700">
-            <Download size={14} />{t("Descargar instalador")}</a>
+            <Download size={14} />{t("Descargar instalador")}</a>}
           {detalle.descargar && (
             <button type="button" onClick={() => { const d = detalle.descargar; cerrar(); void d?.(); }}
               className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">
               {t("Descargar el archivo")}</button>
           )}
-          <button type="button" onClick={() => { marcarConector(true); cerrar(); }}
+          {!detalle.office && <button type="button" onClick={() => { marcarConector(true); cerrar(); }}
             className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-800">
-            <CheckCircle2 size={13} />{t("Ya lo tengo instalado")}</button>
+            <CheckCircle2 size={13} />{t("Ya lo tengo instalado")}</button>}
         </div>
       </div>
     </div>,

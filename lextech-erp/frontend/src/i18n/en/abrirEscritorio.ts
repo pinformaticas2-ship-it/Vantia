@@ -16,4 +16,9 @@ registrarEn({
   'Descargar instalador': 'Download installer',
   'Descargar el archivo': 'Download the file',
   'Ya lo tengo instalado': 'It is already installed',
+  'Abrir en {app}': 'Open in {app}',
+  'No se ha abierto {app}. No hace falta instalar nada de Vantia: basta con tener Microsoft Office en este equipo.': '{app} did not open. You do not need to install anything from Vantia: Microsoft Office on this computer is enough.',
+  'Si el navegador pregunta si abrir {app}, pulsa «Abrir» y marca «Permitir siempre».': 'If the browser asks whether to open {app}, click “Open” and tick “Always allow”.',
+  'Si no tienes Office, descarga el archivo y ábrelo con tu programa.': 'If you do not have Office, download the file and open it with your app.',
+  'Al pulsar Guardar en {app}, el documento se guarda directamente en Vantia.': 'When you click Save in {app}, the document is saved straight into Vantia.',
 });
