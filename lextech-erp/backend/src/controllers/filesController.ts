@@ -183,6 +183,50 @@ async function tryUploadFileToCloud(
 }
 
 /**
+ * Lo mismo que tryUploadFileToCloud para varios adjuntos recién subidos a la
+ * vez (04/12/2026): el expediente, la nube elegida y su carpeta se resuelven
+ * una sola vez, los archivos van de 4 en 4 y el aviso de error de la
+ * integración se anota o se limpia una vez al final. Rellena en cada fila
+ * storage_provider y drive_file_id / dropbox_file_id.
+ */
+async function subirTodosALaNube(clientId: string, rows: any[], clientDir: string, requestedProvider?: string | null): Promise<void> {
+  if (!rows.length) return;
+  const ctx = await getExpedienteDriveContext(clientId);
+  if (!ctx) return;
+  const provider = await resolveUploadProvider(ctx.organizacionId, requestedProvider);
+  if (provider === 'local') return;
+  const anotarError = (e: any) => (provider === 'drive' ? recordDriveError(ctx.organizacionId, e) : recordDropboxError(ctx.organizacionId, e));
+  let carpeta: string;
+  try {
+    carpeta = provider === 'drive'
+      ? await ensureExpedienteFolder(ctx.organizacionId, clientId, ctx.expedienteName)
+      : await ensureDropboxExpedienteFolder(ctx.organizacionId, clientId, ctx.expedienteName);
+  } catch (e: any) { await anotarError(e); return; }
+  let ultimoError: any = null;
+  let algunaBien = false;
+  const subirUno = async (row: any) => {
+    try {
+      const buffer = await fs.promises.readFile(path.join(clientDir, row.stored_name));
+      const uploaded = provider === 'drive'
+        ? await uploadFileToDrive(ctx.organizacionId, carpeta, row.original_name, buffer, row.mimetype)
+        : await uploadFileToDropbox(ctx.organizacionId, carpeta, row.original_name, buffer, row.mimetype);
+      await pool.query(
+        provider === 'drive'
+          ? `UPDATE client_files SET storage_provider = 'drive', drive_file_id = $1 WHERE id = $2`
+          : `UPDATE client_files SET storage_provider = 'dropbox', dropbox_file_id = $1 WHERE id = $2`,
+        [uploaded.id, row.id],
+      );
+      row.storage_provider = provider;
+      if (provider === 'drive') row.drive_file_id = uploaded.id; else row.dropbox_file_id = uploaded.id;
+      algunaBien = true;
+    } catch (e: any) { ultimoError = e; }
+  };
+  for (let k = 0; k < rows.length; k += 4) await Promise.all(rows.slice(k, k + 4).map(subirUno));
+  if (ultimoError) await anotarError(ultimoError);
+  else if (algunaBien) await (provider === 'drive' ? clearDriveError(ctx.organizacionId) : clearDropboxError(ctx.organizacionId));
+}
+
+/**
  * Asegura que la subcarpeta local del cliente para un tipo concreto existe.
  * Estructura:  {LOCAL_CLIENT_FILES_ROOT}/{clientId}/{attachmentType}/
  */
@@ -392,9 +436,8 @@ export const uploadFiles = async (req: any, res: Response) => {
   const tipoSubida = String(req.body?.attachment_type ?? '').trim().slice(0, 100) || null;
 
   try {
-    const inserted: any[] = [];
     const clientDir = ensureClientDir(clientId);
-    for (const [i, file] of files.entries()) {
+    const filas = files.map((file, i) => {
       // Multer recibe el nombre en Latin-1 (comportamiento por defecto del navegador en FormData).
       // Hay que recodificarlo a UTF-8 para que los acentos y caracteres especiales se guarden correctamente.
       const decodedName = Buffer.from(file.originalname, 'latin1').toString('utf8');
@@ -402,39 +445,35 @@ export const uploadFiles = async (req: any, res: Response) => {
       // Igual que el PUT de metadatos: el nombre del documento + la extensión del archivo.
       const nombreDoc = nombresDoc[i] || null;
       const finalName = nombreDoc ? `${nombreDoc}${path.extname(baseFileName)}` : baseFileName;
-      const result = await pool.query(
-        `INSERT INTO client_files (client_id, original_name, stored_name, mimetype, size_bytes, created_by, document_name, attachment_type)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8, 'Sin clasificar')) RETURNING *`,
-        [clientId, finalName, file.filename, file.mimetype, file.size, userId, nombreDoc, tipoSubida]
-      );
-      inserted.push(result.rows[0]);
+      return [clientId, finalName, file.filename, file.mimetype, file.size, userId, nombreDoc, tipoSubida];
+    });
+    // Todos en una sola consulta (cada viaje a la base de datos cuenta).
+    const valores = filas.map((_, i) => `($${i * 8 + 1}, $${i * 8 + 2}, $${i * 8 + 3}, $${i * 8 + 4}, $${i * 8 + 5}, $${i * 8 + 6}, $${i * 8 + 7}, COALESCE($${i * 8 + 8}, 'Sin clasificar'))`).join(', ');
+    const { rows } = await pool.query(
+      `INSERT INTO client_files (client_id, original_name, stored_name, mimetype, size_bytes, created_by, document_name, attachment_type)
+       VALUES ${valores} RETURNING *`,
+      filas.flat(),
+    );
+    // En el orden en que llegaron los archivos.
+    const inserted: any[] = files.map((f) => rows.find((r: any) => r.stored_name === f.filename)).filter(Boolean);
 
+    for (const row of inserted) {
       // Sincronizar archivo a subcarpeta local del tipo (por defecto "Sin clasificar")
-      const sourceFile = path.join(clientDir, file.filename);
-      syncFileToLocal(clientId, finalName, sourceFile, tipoSubida || 'Sin clasificar');
-
-      // Registrar en historial
-      logActivityForReq(req, `Archivo subido: ${finalName}`, 'CLIENT', clientId);
+      syncFileToLocal(clientId, row.original_name, path.join(clientDir, row.stored_name), tipoSubida || 'Sin clasificar');
     }
 
     // Si es un adjunto de expediente y el despacho tiene alguna nube
     // conectada, se sube también ahí -- el disco local se conserva igual
     // como caché de trabajo para esta misma sesión del contenedor. Se espera a
-    // que estén en la nube antes de contestar (así no se pierde ninguno si el
-    // servidor se reinicia), pero varios a la vez: el primero solo (crea la
-    // carpeta del expediente si hace falta) y el resto de 3 en 3.
-    const aLaNube = async (row: any) => {
-      const uploaded = await tryUploadFileToCloud(clientId, row.id, row.original_name, row.mimetype, path.join(clientDir, row.stored_name), requestedProvider);
-      if (uploaded) {
-        row.storage_provider = uploaded.provider;
-        if (uploaded.provider === 'drive') row.drive_file_id = uploaded.id;
-        else row.dropbox_file_id = uploaded.id;
-      }
-    };
-    if (inserted.length) await aLaNube(inserted[0]);
-    for (let k = 1; k < inserted.length; k += 3) await Promise.all(inserted.slice(k, k + 3).map(aLaNube));
+    // que estén en la nube antes de contestar (el disco de Railway se borra en
+    // cada despliegue: así no se pierde ninguno). El expediente, la nube y la
+    // carpeta se miran una vez para todos, y se suben de 4 en 4.
+    await subirTodosALaNube(clientId, inserted, clientDir, requestedProvider);
 
     res.status(201).json({ success: true, data: inserted });
+    // Registrar en historial (uno por archivo, como siempre), ya contestado:
+    // así no compite por la base de datos mientras se sube.
+    for (const row of inserted) logActivityForReq(req, `Archivo subido: ${row.original_name}`, 'CLIENT', clientId);
   } catch (err: any) {
     res.status(500).json({ success: false, error: err.message });
   }

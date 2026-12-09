@@ -16,9 +16,10 @@ import { FilePreviewModal, isVideoFile, isAudioFile } from "./FilePreviewModal";
 import PdfToolModal, { isPdfToolCompatible } from "./PdfToolModal";
 import { useOrganizacion } from "../lib/useOrganizacion";
 import { DriveLogo, DropboxLogo } from "./StorageStatusIcons";
-import { aviso } from "../lib/avisos";
+import { aviso, confirmar } from "../lib/avisos";
 import SelectorPlantillas from './SelectorPlantillas';
 import AvisoRepetidos, { buscarRepetidos, type Repetido } from './AvisoRepetidos';
+import PanelSubida, { subirConProgreso, type ArchivoEnSubida, type EstadoSubida } from './PanelSubida';
 import OnlyOfficeEditor, { isOnlyOfficeCompatible, useOnlyOfficeEnabled } from './OnlyOfficeEditor';
 import { t, tn } from '../lib/i18n';
 import { abrirEnEscritorio, abrirEnOffice, conectorConfirmado } from '../lib/abrirEnEscritorio';
@@ -116,6 +117,8 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
   // Modal para editar nombre y tipo de adjunto
   const [editingFile, setEditingFile] = useState<{ id: string; document_name: string; attachment_type: string } | null>(null);
   const [editDocName, setEditDocName] = useState('');
+  // Varios archivos a la vez: el nombre de cada uno, todos en la misma ventana.
+  const [nombresSubida, setNombresSubida] = useState<string[]>([]);
   const [editAttachmentType, setEditAttachmentType] = useState('Sin clasificar');
   const [savingMetadata, setSavingMetadata] = useState(false);
   const [pdfOpenMenu, setPdfOpenMenu] = useState<{ file: any; x: number; y: number } | null>(null);
@@ -384,6 +387,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
     setUploadQueueTotal(total);
     const baseName = file.name.replace(/\.[^/.]+$/, '');
     setEditDocName(baseName);
+    setNombresSubida([file, ...queue].map((x) => x.name.replace(/\.[^/.]+$/, '')));
     if (!keepType) setEditAttachmentType('Sin clasificar');
     if (askWhereToUpload) setUploadProvider(defaultUploadProvider);
     setEditingFile({ id: 'PENDING_UPLOAD', document_name: baseName, attachment_type: 'Sin clasificar' });
@@ -393,6 +397,8 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
   // ── Interceptar selección: mostrar modal en lugar de subir directo ──
   // Archivos repetidos (ya subidos o elegidos dos veces): se pregunta antes (AvisoRepetidos).
   const [repetidos, setRepetidos] = useState<{ archivos: File[]; lista: Repetido[] } | null>(null);
+  // Progreso de «Adjuntar todos» (PanelSubida).
+  const [subida, setSubida] = useState<EstadoSubida | null>(null);
   const seguirSubida = useCallback((arr: File[]) => {
     if (!arr.length) return;
     const [first, ...rest] = arr;
@@ -463,50 +469,68 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
     const firstFile = pendingUploadFile.current;
     if (!firstFile) return;
     const allFiles = [firstFile, ...uploadQueue];
-    setSavingMetadata(true);
+    // Lo elegido en la ventana, antes de cerrarla.
+    const nombrePrimero = editDocName.trim();
+    const nombres = allFiles.map((_, k) => (k === 0 ? nombrePrimero : (nombresSubida[k] || '').trim()));
+    const tipo = editAttachmentType;
+    const proveedor = askWhereToUpload ? uploadProvider : null;
     setUploadQueue([]);
     setUploadQueueTotal(0);
     pendingUploadFile.current = null;
-    try {
-      // Por tandas de hasta 10 archivos en una sola petición cada una (antes: una
-      // subida + un PUT por archivo). Primer archivo: el nombre del modal; el
-      // resto: su nombre; todos con el tipo elegido.
-      // (tandas de hasta 5 archivos o 40 MB, para no mandar peticiones enormes)
-      const tandas: { desde: number; archivos: File[] }[] = [];
-      allFiles.forEach((f, idx) => {
-        const ultima = tandas[tandas.length - 1];
-        const peso = ultima ? ultima.archivos.reduce((s, x) => s + x.size, 0) : 0;
-        if (!ultima || ultima.archivos.length >= 5 || peso + f.size > 40 * 1024 * 1024) tandas.push({ desde: idx, archivos: [f] });
-        else ultima.archivos.push(f);
-      });
-      const fallidos: string[] = [];
-      for (const { desde: i, archivos: tanda } of tandas) {
+    // La ventana se cierra ya: el progreso se ve en el panel de abajo a la
+    // derecha (PanelSubida), con cada archivo y una barra.
+    setEditingFile(null);
+    const totalBytes = Math.max(1, allFiles.reduce((s, f) => s + f.size, 0));
+    const estados: ArchivoEnSubida[] = allFiles.map((f) => ({ nombre: f.name, tamano: f.size, estado: 'espera' }));
+    const pintar = (progreso: number, terminada = false) => setSubida({ archivos: estados.map((e) => ({ ...e })), progreso, terminada });
+    pintar(0);
+    // Por tandas de hasta 5 archivos o 40 MB, cada una en una sola petición.
+    // Primer archivo: el nombre de la ventana; el resto: su nombre; todos con el tipo elegido.
+    const tandas: { desde: number; archivos: File[] }[] = [];
+    allFiles.forEach((f, idx) => {
+      const ultima = tandas[tandas.length - 1];
+      const peso = ultima ? ultima.archivos.reduce((s, x) => s + x.size, 0) : 0;
+      if (!ultima || ultima.archivos.length >= 5 || peso + f.size > 40 * 1024 * 1024) tandas.push({ desde: idx, archivos: [f] });
+      else ultima.archivos.push(f);
+    });
+    // Lo enviado de cada tanda (para la barra, aunque vayan dos a la vez).
+    const enviados = tandas.map(() => 0);
+    const progreso = () => enviados.reduce((a, b) => a + b, 0) / totalBytes;
+    const subirTanda = async (nt: number) => {
+      const { desde: i, archivos: tanda } = tandas[nt];
+      tanda.forEach((_, k) => { estados[i + k].estado = 'subiendo'; });
+      pintar(progreso());
+      const pesoTanda = tanda.reduce((s, f) => s + f.size, 0);
+      let r: { ok: boolean; status: number; datos: any };
+      try {
         const token = await getToken({ skipCache: true });
         const fd = new FormData();
-        fd.append('attachment_type', editAttachmentType);
-        tanda.forEach((_, k) => fd.append('document_name', i + k === 0 ? editDocName.trim() : ''));
+        fd.append('attachment_type', tipo);
+        tanda.forEach((_, k) => fd.append('document_name', nombres[i + k] || ''));
         for (const file of tanda) fd.append('files', file);
-        if (askWhereToUpload) fd.append('provider', uploadProvider);
-        const res = await fetch(`/api/files/${entityId}`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-          body: fd,
-        }).catch(() => null);
-        if (res?.ok) {
-          const data = await res.json();
-          const nuevos: any[] = data.data || [];
-          setFiles((prev) => [...nuevos, ...prev.filter((f) => !nuevos.some((n) => n.id === f.id))]);
-          window.dispatchEvent(new CustomEvent('historial-changed'));
-        } else fallidos.push(...tanda.map((f) => f.name));
+        if (proveedor) fd.append('provider', proveedor);
+        r = await subirConProgreso(`/api/files/${entityId}`, fd, token || '', (n) => { enviados[nt] = Math.min(n, pesoTanda); pintar(progreso()); });
+      } catch (e: any) { r = { ok: false, status: 0, datos: { error: e?.message } }; }
+      if (r.ok) {
+        const nuevos: any[] = r.datos?.data || [];
+        setFiles((prev) => [...nuevos, ...prev.filter((f) => !nuevos.some((n) => n.id === f.id))]);
+        tanda.forEach((_, k) => { estados[i + k].estado = 'ok'; });
+        window.dispatchEvent(new CustomEvent('historial-changed'));
+      } else {
+        const msg = r.datos?.error || (r.status ? `HTTP ${r.status}` : t("Error de conexión"));
+        tanda.forEach((_, k) => { estados[i + k].estado = 'error'; estados[i + k].error = msg; });
       }
-      if (fallidos.length) aviso.error(t("No se pudieron subir: {lista}", { lista: fallidos.join(', ') }));
-      void loadFiles(true);
-    } catch (_e) {}
-    finally {
-      setSavingMetadata(false);
-      setEditingFile(null);
-    }
+      enviados[nt] = pesoTanda;
+      pintar(progreso());
+    };
+    // La primera sola (si el expediente aún no tiene carpeta en Drive/Dropbox,
+    // la crea ella: dos a la vez crearían dos); el resto, de dos en dos.
+    if (tandas.length) await subirTanda(0);
+    for (let k = 1; k < tandas.length; k += 2) await Promise.all([k, k + 1].filter((x) => x < tandas.length).map(subirTanda));
+    pintar(1, true);
+    void loadFiles(true);
   };
+
 
   const onDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault(); setIsDragOver(false);
@@ -521,8 +545,16 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
 
   // ── Borrar archivo ───────────────────────────────────────────
   const handleDelete = async (fileId: string) => {
-    // Desaparece de la lista al momento; si el servidor no lo borra, vuelve.
+    // Siempre se pregunta antes (en la ventana de adjuntos de las listas ya era así).
     const antes = files.find((f) => f.id === fileId);
+    const nombre = antes?.document_name || antes?.original_name || t("este documento");
+    if (!(await confirmar({
+      titulo: t("¿Eliminar el documento?"),
+      mensaje: t("Se eliminará «{nombre}» de Vantia (y de Drive o Dropbox si está allí). No se puede deshacer.", { nombre }),
+      confirmar: t("Eliminar"),
+      peligro: true,
+    }))) return;
+    // Desaparece de la lista al momento; si el servidor no lo borra, vuelve.
     setFiles(prev => prev.filter(f => f.id !== fileId));
     revokePreviewEntry(fileId);
     if (preview?.fileId === fileId) setPreview(null);
@@ -1280,6 +1312,8 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
         )}
       </div>
 
+      {subida && <PanelSubida subida={subida} onCerrar={() => setSubida(null)} />}
+
       {repetidos && (
         <AvisoRepetidos repetidos={repetidos.lista} total={repetidos.archivos.length}
           donde={entityType === 'expediente' ? t("este expediente") : t("este cliente")}
@@ -1411,10 +1445,10 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
                     : editingFile.id === 'PENDING_TEMPLATE'
                     ? t("Usar plantilla")
                     : editingFile.id === 'PENDING_UPLOAD'
-                    ? t("Adjuntar archivo")
+                    ? (uploadQueue.length > 0 ? t("Adjuntar {n} archivos", { n: uploadQueue.length + 1 }) : t("Adjuntar archivo"))
                     : t("Editar documento")}
                 </h2>
-                {editingFile.id === 'PENDING_UPLOAD' && uploadQueueTotal > 1 && (
+                {editingFile.id === 'PENDING_UPLOAD' && uploadQueueTotal > 1 && uploadQueue.length === 0 && (
                   <p className="text-[11px] text-slate-400 mt-0.5">{t("Archivo")}{" "}{uploadQueueTotal - uploadQueue.length}{" "}{t("de")}{" "}{uploadQueueTotal}
                   </p>
                 )}
@@ -1434,7 +1468,32 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
 
             {/* Contenido */}
             <div className="p-6 space-y-4">
-              {/* Nombre del documento */}
+              {/* Varios archivos: todos los nombres aquí (Tab pasa al siguiente, Enter adjunta) */}
+              {editingFile.id === 'PENDING_UPLOAD' && uploadQueue.length > 0 ? (
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1.5">{t("Nombre de cada documento")}</label>
+                  <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+                    {[pendingUploadFile.current, ...uploadQueue].map((archivo, k) => archivo && (
+                      <div key={k} className="flex items-center gap-2">
+                        <span className="w-5 shrink-0 text-right text-[11px] font-semibold tabular-nums text-slate-400">{k + 1}</span>
+                        <div className="min-w-0 flex-1">
+                          <input
+                            type="text"
+                            autoFocus={k === 0}
+                            value={k === 0 ? editDocName : (nombresSubida[k] ?? '')}
+                            onChange={(e) => (k === 0 ? setEditDocName(e.target.value) : setNombresSubida((p) => { const n = [...p]; n[k] = e.target.value; return n; }))}
+                            onFocus={(e) => e.currentTarget.select()}
+                            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void uploadAllFiles(); } }}
+                            className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500"
+                          />
+                          <p className="truncate text-[10px] text-slate-400" title={archivo.name}>{archivo.name}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-slate-400">{t("Tab pasa al siguiente. Enter los adjunta todos.")}</p>
+                </div>
+              ) : (
               <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1.5">{t("Nombre del documento")}</label>
                 <input
@@ -1442,6 +1501,12 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
                   value={editDocName}
                   onChange={(e) => setEditDocName(e.target.value)}
                   placeholder={t("Ej: 1. - Consentimiento")}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter' || savingMetadata) return;
+                    e.preventDefault();
+                    if (editingFile.id === 'PENDING_UPLOAD') void uploadSingleFile();
+                    else if (editingFile.id !== 'NEW_BLANK' && editingFile.id !== 'PENDING_TEMPLATE' && editDocName.trim()) void saveFileMetadata();
+                  }}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-red-500 focus:ring-1 focus:ring-red-500"
                   autoFocus
                 />
@@ -1450,6 +1515,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
                   </p>
                 )}
               </div>
+              )}
 
               {/* Tipo de adjunto */}
               <div>
@@ -1506,9 +1572,9 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
                 <button
                   onClick={uploadAllFiles}
                   disabled={savingMetadata}
-                  className="w-full px-4 py-2.5 text-sm font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
+                  className="w-full px-4 py-2.5 text-sm font-bold text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
                 >
-                  {savingMetadata ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}{t("Adjuntar todos (")}{uploadQueue.length + 1}{" "}{t("archivos) — tipo:")}{" "}{editAttachmentType}
+                  {savingMetadata ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}{t("Adjuntar los {n} con estos nombres", { n: uploadQueue.length + 1 })}{" · "}{editAttachmentType}
                 </button>
               )}
               <div className="flex gap-2">
@@ -1523,7 +1589,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
                 >
                   {editingFile.id === 'PENDING_UPLOAD' && uploadQueueTotal > 1 ? t("Cancelar todo") : t("Cancelar")}
                 </button>
-                <button
+                {!(editingFile.id === 'PENDING_UPLOAD' && uploadQueue.length > 0) && <button
                   onClick={() => {
                     if (editingFile.id === 'NEW_BLANK') createBlankDoc();
                     else if (editingFile.id === 'PENDING_TEMPLATE') downloadDocPlantTemplate();
@@ -1542,7 +1608,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
                     : editingFile.id === 'PENDING_UPLOAD'
                     ? (uploadQueue.length > 0 ? t("Solo este ({v}/{uploadQueueTotal})", { v: uploadQueueTotal - uploadQueue.length, uploadQueueTotal: uploadQueueTotal }) : t("Adjuntar"))
                     : t("Guardar")}
-                </button>
+                </button>}
               </div>
             </div>
           </div>
