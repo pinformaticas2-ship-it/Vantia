@@ -3905,6 +3905,64 @@ export async function runMigrations(): Promise<void> {
       console.warn('⚠️  recibos en efectivo:', e?.message || e);
     }
 
+    // ── Movimientos bancarios en Vantia (09/12/2026) ─────────────────────
+    // Las cuentas son las de Tesorería (billing_bank_accounts). Los movimientos
+    // entran importando el extracto (Norma 43 o Excel/CSV) y, más adelante,
+    // por un agregador PSD2 (origen = 'psd2'). «huella» evita duplicados al
+    // volver a importar el mismo periodo.
+    try {
+      for (const sql of [
+        `ALTER TABLE billing_bank_accounts ADD COLUMN IF NOT EXISTS n43_cuenta VARCHAR(20)`,
+        `ALTER TABLE billing_bank_accounts ADD COLUMN IF NOT EXISTS saldo_fecha DATE`,
+        `ALTER TABLE billing_bank_accounts ADD COLUMN IF NOT EXISTS origen VARCHAR(20) NOT NULL DEFAULT 'manual'`,
+        `ALTER TABLE billing_bank_accounts ADD COLUMN IF NOT EXISTS proveedor VARCHAR(40)`,
+        `ALTER TABLE billing_bank_accounts ADD COLUMN IF NOT EXISTS proveedor_cuenta_id VARCHAR(200)`,
+        `CREATE TABLE IF NOT EXISTS bank_importaciones (
+           id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+           organizacion_id  UUID NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+           archivo          VARCHAR(300),
+           formato          VARCHAR(20) NOT NULL,
+           nuevos           INTEGER NOT NULL DEFAULT 0,
+           duplicados       INTEGER NOT NULL DEFAULT 0,
+           created_by       VARCHAR(150),
+           created_by_nombre VARCHAR(200),
+           created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+        `CREATE TABLE IF NOT EXISTS bank_movimientos (
+           id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+           organizacion_id  UUID NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+           cuenta_id        UUID NOT NULL REFERENCES billing_bank_accounts(id) ON DELETE CASCADE,
+           importacion_id   UUID REFERENCES bank_importaciones(id) ON DELETE SET NULL,
+           origen           VARCHAR(20) NOT NULL DEFAULT 'n43',
+           fecha            DATE NOT NULL,
+           fecha_valor      DATE,
+           concepto         TEXT NOT NULL DEFAULT '',
+           concepto_comun   VARCHAR(4),
+           referencia1      VARCHAR(40),
+           referencia2      VARCHAR(40),
+           documento        VARCHAR(20),
+           importe          NUMERIC(14,2) NOT NULL,
+           saldo            NUMERIC(14,2),
+           huella           VARCHAR(64) NOT NULL,
+           estado           VARCHAR(12) NOT NULL DEFAULT 'pendiente',
+           categoria        VARCHAR(60),
+           expediente_id    UUID REFERENCES expedientes(id) ON DELETE SET NULL,
+           factura_id       UUID REFERENCES facturacion_facturas(id) ON DELETE SET NULL,
+           apunte_id        UUID,
+           notas            TEXT,
+           gestionado_por   VARCHAR(200),
+           gestionado_at    TIMESTAMPTZ,
+           created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+           UNIQUE (cuenta_id, huella))`,
+        `CREATE INDEX IF NOT EXISTS idx_bank_mov_org_fecha ON bank_movimientos (organizacion_id, fecha DESC)`,
+        `CREATE INDEX IF NOT EXISTS idx_bank_mov_cuenta ON bank_movimientos (cuenta_id, fecha DESC)`,
+        `CREATE INDEX IF NOT EXISTS idx_bank_mov_expediente ON bank_movimientos (expediente_id) WHERE expediente_id IS NOT NULL`,
+      ]) {
+        await client.query(sql);
+      }
+    } catch (e: any) {
+      console.warn('⚠️  movimientos bancarios:', e?.message || e);
+    }
+
     // ── Permisos en schema public (requerido en PostgreSQL 15+) ────
     for (const grant of [
       `GRANT USAGE ON SCHEMA public TO admin`,

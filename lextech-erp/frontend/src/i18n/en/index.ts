@@ -31,3 +31,4 @@ import './abrirEscritorio';
 import './editorPdf';
 import './nombrarDocumentos';
 import './importarTablas';
+import './bancos';

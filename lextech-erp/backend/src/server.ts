@@ -54,6 +54,7 @@ import { startPurgaTrazabilidad } from './controllers/privacidadController';
 import soporteRoutes        from './routes/soporte';
 import plaudRoutes          from './routes/plaud';
 import vistasRoutes         from './routes/vistas';
+import bancosRoutes         from './routes/bancos';
 import { syncAllQuipuUsers } from './controllers/quipuController';
 import { syncAllOrganizacionesDriveChanges } from './utils/googleDriveSync';
 import { clerkMiddleware } from '@clerk/express';
@@ -157,7 +158,8 @@ app.use(exigirOrganizacion);
 // hasta ~25 MB de adjuntos, como Gmail. El resto de rutas, 10 MB.
 const jsonNormal = express.json({ limit: '10mb' });
 const jsonCorreo = express.json({ limit: '35mb' });
-app.use((req, res, next) => (req.path === '/api/email/send' ? jsonCorreo : jsonNormal)(req, res, next));
+// Importar un extracto bancario largo (Excel de un año) también va por el grande.
+app.use((req, res, next) => (req.path === '/api/email/send' || req.path === '/api/bancos/importar' ? jsonCorreo : jsonNormal)(req, res, next));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // ── Cache control: evitar datos stale en el navegador ────────
@@ -317,6 +319,7 @@ app.use('/api/plantillas',        plantillasRoutes);
 app.use('/api/soporte',           soporteRoutes);
 app.use('/api/plaud',             plaudRoutes);
 app.use('/api/vistas',            vistasRoutes);
+app.use('/api/bancos',            bancosRoutes);
 
 // Health check básico
 app.get('/health', (_req, res) => {

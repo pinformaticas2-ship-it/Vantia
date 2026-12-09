@@ -41,6 +41,7 @@ import { confirmar } from "../lib/avisos";
 import { ReciboAcciones, ReciboBadge, type ReciboEstado } from "../components/ReciboProcurador";
 import { useOrganizacion } from "../lib/useOrganizacion";
 import { t } from '../lib/i18n';
+import MovimientosBancarios from "../components/bancos/MovimientosBancarios";
 
 type FilterPeriod = "year" | "q1" | "q2" | "q3" | "q4" | "jan" | "feb" | "mar" | "apr" | "may" | "jun" | "jul" | "aug" | "sep" | "oct" | "nov" | "dec";
 type TabKey = "dashboard" | "analitica" | "facturas" | "gastos" | "presupuestos" | "contacts" | "bank_accounts" | "receipts" | "config";
@@ -1704,7 +1705,7 @@ function FacturacionContent() {
     presupuestos:  { crumb: "Presupuestos",   title: "Presupuestos", desc: "Presupuestos enviados a clientes." },
     receipts:      { crumb: "Pagos y Cobros", title: "Pagos y Cobros", desc: "Cobros pendientes y realizados." },
     contacts:      { crumb: "Contactos",      title: "Contactos", desc: "Contactos de facturación sincronizados con Quipu." },
-    bank_accounts: { crumb: "Cuentas",        title: "Cuentas bancarias", desc: "Cuentas bancarias conectadas para cobros y pagos." },
+    bank_accounts: { crumb: "Cuentas",        title: "Cuentas bancarias", desc: "Saldos y movimientos de las cuentas del despacho: importa el extracto del banco y asigna cada movimiento a su expediente o factura." },
     config:        { crumb: "Conexión Quipu", title: "Conexión con Quipu", desc: "Configura la integración con Quipu." },
   };
 
@@ -3510,9 +3511,8 @@ function BankAccountsTab({
   const totalBalance = manualAccounts.reduce((s, a) => s + a.balance, 0) + accounts.reduce((s, a) => s + a.balance, 0);
   const hasAnyAccount = manualAccounts.length > 0 || accounts.length > 0;
 
-  if (!connected) {
-    return <div className="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-8 text-center text-sm text-amber-700">{t("Conecta Quipu para ver cuentas bancarias.")}</div>;
-  }
+  // Sin Quipu: los movimientos se importan del extracto del banco (09/12/2026).
+  if (!connected) return <MovimientosBancarios />;
 
   return (
     <div className="space-y-4">
@@ -3764,6 +3764,10 @@ function BankAccountsTab({
           </div>
         </div>
       )}
+      {/* Movimientos importados del extracto del banco, además de los de Quipu */}
+      <div className="border-t border-slate-200 pt-6">
+        <MovimientosBancarios />
+      </div>
     </div>
   );
 }
