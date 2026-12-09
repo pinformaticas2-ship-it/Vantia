@@ -29,4 +29,5 @@ import './plantillasAnadir';
 import './escaneoDni';
 import './abrirEscritorio';
 import './editorPdf';
+import './nombrarDocumentos';
 import './importarTablas';

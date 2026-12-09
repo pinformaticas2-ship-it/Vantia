@@ -1,4 +1,5 @@
 import express, { Router } from 'express';
+import pool from '../config/database';
 import multer from 'multer';
 import path from 'path';
 import crypto from 'crypto';
@@ -67,6 +68,20 @@ router.get('/test-preview',           requireAuth, testPreviewImages);
 // subir/descargar/borrar archivos de cualquier cliente o expediente de
 // cualquier organización con solo saber el id.
 const filesGate = [requireAuth, requireFilesPermission];
+
+// Aislamiento (09/12/2026): un archivo solo se toca a través de SU cliente o
+// expediente. filesGate comprueba que el :clientId es del despacho; esto, que
+// el :fileId es de ese :clientId. Antes, con el id de un archivo de otro
+// despacho y un cliente propio se podía pedir su enlace temporal y descargarlo.
+router.param('fileId', async (req, res, next, fileId) => {
+  const clientId = (req.params as any).clientId;
+  if (!clientId) return next();
+  try {
+    const { rows } = await pool.query('SELECT 1 FROM client_files WHERE id::text = $1 AND client_id::text = $2 LIMIT 1', [String(fileId), String(clientId)]);
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Archivo no encontrado.' });
+    next();
+  } catch (e) { next(e); }
+});
 
 router.post('/:clientId/create-blank',              ...filesGate, createBlankDocument);
 // Herramienta PDF: fusionar y retocar páginas (controllers/pdfToolController.ts)

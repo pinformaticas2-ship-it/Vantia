@@ -764,6 +764,43 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
     }
   };
 
+  // ── Nombrar rápido en la lista (09/12/2026) ──────────────────
+  // Clic en el nombre → se escribe ahí mismo. Enter guarda, Esc cancela y Tab
+  // guarda y pasa al siguiente documento: se nombran diez seguidos sin abrir
+  // ninguna ventana. Se ve al momento; el servidor guarda por detrás.
+  const [renombrando, setRenombrando] = useState<string | null>(null);
+  const [nombreRapido, setNombreRapido] = useState('');
+  // El que se está escribiendo ahora (el campo anterior puede perder el foco después de pasar al siguiente).
+  const renombrandoRef = useRef<string | null>(null);
+  const empezarRenombrar = (f: any) => { renombrandoRef.current = f.id; setRenombrando(f.id); setNombreRapido(f.document_name || ''); };
+  const guardarNombreRapido = async (f: any, nombre: string) => {
+    const limpio = nombre.trim();
+    if (!limpio || limpio === (f.document_name || '')) return;
+    const ext = (f.original_name || '').match(/\.[^.]+$/)?.[0] || '';
+    setFiles((prev) => prev.map((x) => (x.id !== f.id ? x : { ...x, document_name: limpio, original_name: `${limpio}${ext}` })));
+    previewCache.current.delete(f.id);
+    try {
+      const token = await getToken({ skipCache: true });
+      const res = await fetch(`/api/files/${entityId}/${f.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ document_name: limpio, attachment_type: f.attachment_type || 'Sin clasificar' }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error);
+    } catch (e: any) {
+      aviso.error(e?.message || t("No se pudo guardar el cambio del archivo."));
+      void loadFiles(true);
+    }
+  };
+  const terminarRenombrar = (f: any, paso: 1 | -1 | 0) => {
+    if (renombrandoRef.current !== f.id) return;
+    renombrandoRef.current = null;
+    void guardarNombreRapido(f, nombreRapido);
+    const i = files.findIndex((x: any) => x.id === f.id);
+    const otro = paso ? files[i + paso] : null;
+    if (otro) empezarRenombrar(otro); else setRenombrando(null);
+  };
+
   // ── Guardar metadatos del archivo (nombre y tipo) ──────────────
   const saveFileMetadata = async () => {
     if (!editingFile) return;
@@ -993,7 +1030,28 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
                           </div>
                         </td>
                         <td className="px-4 py-3 text-xs text-slate-600 hidden lg:table-cell max-w-[150px] truncate" title={f.document_name || t("Sin nombre")}>
-                          {f.document_name || <span className="text-slate-400 italic">{t("Sin nombre")}</span>}
+                          {renombrando === f.id ? (
+                            <input
+                              autoFocus
+                              value={nombreRapido}
+                              onChange={(e) => setNombreRapido(e.target.value)}
+                              onFocus={(e) => e.currentTarget.select()}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') { e.preventDefault(); terminarRenombrar(f, 0); }
+                                else if (e.key === 'Escape') { e.preventDefault(); renombrandoRef.current = null; setRenombrando(null); }
+                                else if (e.key === 'Tab') { e.preventDefault(); terminarRenombrar(f, e.shiftKey ? -1 : 1); }
+                              }}
+                              onBlur={() => terminarRenombrar(f, 0)}
+                              placeholder={t("Nombre del documento")}
+                              className="w-full rounded-md border border-red-300 bg-white px-1.5 py-1 text-xs text-slate-800 outline-none ring-2 ring-red-100"
+                            />
+                          ) : (
+                            <button type="button" onClick={() => empezarRenombrar(f)}
+                              title={t("Clic para poner o cambiar el nombre (Tab pasa al siguiente)")}
+                              className="block max-w-full truncate text-left decoration-dotted underline-offset-2 hover:text-red-600 hover:underline">
+                              {f.document_name || <span className="text-slate-400 italic">{t("Sin nombre")}</span>}
+                            </button>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-xs text-slate-600 hidden md:table-cell">
                           <span className={`px-2 py-1 rounded text-[10px] font-medium ${fi.color}`}>
