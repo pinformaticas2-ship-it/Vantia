@@ -27,4 +27,5 @@ import './baseDatos';
 import './efectivo';
 import './plantillasAnadir';
 import './escaneoDni';
+import './abrirEscritorio';
 import './importarTablas';

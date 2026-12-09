@@ -95,6 +95,7 @@ import { PlazosYAgenda, Comunicaciones } from "../components/expediente/Cronolog
 import { ConflictoAviso, ClienteRapido } from "../components/expediente/PartesExtras";
 import { apiFetch } from "../lib/api";
 import { t, t as tr, tn } from '../lib/i18n';
+import { abrirEnEscritorio } from '../lib/abrirEnEscritorio';
 
 // ── Google Meet (vía Google Calendar) para el evento rápido del expediente ──
 // Mismas claves que el módulo Agenda (Agenda.tsx) para compartir la sesión
@@ -1714,42 +1715,6 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
     } catch (_) { loadingThumbIds.current.delete(fileId); }
   }, [getToken, taskId]);
 
-  const openWithApp = useCallback(async (file: any) => {
-    const ext = (file.original_name || '').split('.').pop()?.toLowerCase() ?? '';
-    const wordExts = ['doc','docx','odt','rtf','dot','dotx'];
-    const excelExts = ['xls','xlsx','xlsm','xlsb','ods','csv'];
-    const pptExts = ['ppt','pptx','odp'];
-    const isOffice = wordExts.includes(ext) || excelExts.includes(ext) || pptExts.includes(ext);
-
-    if (isOffice) {
-      const tempUrl = openUrlCache.current.get(file.id);
-      openUrlCache.current.delete(file.id);
-      void loadFiles(true);
-
-      if (tempUrl) {
-        const b64 = encodeVantiaPayload({
-          url: tempUrl,
-          syncUrl: `${tempUrl}/sync`,
-          name: file.original_name || `documento.${ext || 'bin'}`,
-        });
-        window.location.href = `vantia:${b64}`;
-        return;
-      }
-    }
-
-    const token = await getToken({ skipCache: true });
-    const res = await fetch(`/api/tasks/${taskId}/files/${file.id}/download`, { headers: { Authorization: `Bearer ${token}` } });
-    if (!res.ok) return;
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = file.original_name || "archivo";
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  }, [getToken, loadFiles, taskId]);
 
   const getTempOpenUrl = useCallback(async (fileId: string) => {
     const cached = openUrlCache.current.get(fileId);
@@ -1770,6 +1735,33 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
     openUrlCache.current.set(fileId, absoluteUrl);
     return absoluteUrl;
   }, [getToken, taskId]);
+
+  const descargarArchivoTarea = useCallback(async (file: any) => {
+    const token = await getToken({ skipCache: true });
+    const res = await fetch(`/api/tasks/${taskId}/files/${file.id}/download`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) return;
+    const url = URL.createObjectURL(await res.blob());
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = file.original_name || "archivo";
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }, [getToken, taskId]);
+
+  // «Abrir»: cualquier archivo con el programa del equipo (Word, Excel, PDF…),
+  // por el conector de Vantia; si no está instalado, se avisa (no se descarga a ciegas).
+  const openWithApp = useCallback(async (file: any) => {
+    try {
+      const tempUrl = await getTempOpenUrl(file.id);
+      openUrlCache.current.delete(file.id);
+      void loadFiles(true);
+      await abrirEnEscritorio({ url: tempUrl, nombre: file.original_name || "documento", descargar: () => descargarArchivoTarea(file) });
+    } catch (e: any) {
+      setError(e?.message || t("No se pudo abrir el archivo."));
+    }
+  }, [descargarArchivoTarea, getTempOpenUrl, loadFiles]);
 
   const openPdfInBrowser = useCallback(async (file: any) => {
     try {
@@ -1795,18 +1787,14 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
     try {
       showOpeningMessage("Abriendo con PDF Studio...");
       const tempUrl = await getTempOpenUrl(file.id);
-      const b64 = encodeVantiaPayload({
-        url: tempUrl,
-        syncUrl: `${tempUrl}/sync`,
-        name: file.original_name || "documento.pdf",
-        preferredApp: "pdfstudio",
-      });
-      window.location.href = `vantia:${b64}`;
+      openUrlCache.current.delete(file.id);
+      await abrirEnEscritorio({ url: tempUrl, nombre: file.original_name || "documento.pdf", app: "pdfstudio", descargar: () => descargarArchivoTarea(file) });
+      setOpeningMessage(null);
     } catch (error: any) {
       setOpeningMessage(null);
       setError(error?.message || t("No se pudo abrir el PDF en PDF Studio."));
     }
-  }, [getTempOpenUrl, showOpeningMessage]);
+  }, [descargarArchivoTarea, getTempOpenUrl, showOpeningMessage]);
 
   const showPdfOpenMenu = useCallback((event: React.MouseEvent, file: any) => {
     event.preventDefault();
@@ -2396,6 +2384,13 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
             }}
             className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100"
           >{t("Abrir en navegador")}</button>
+          <button
+            onClick={() => {
+              void openWithApp(pdfOpenMenu.file);
+              setPdfOpenMenu(null);
+            }}
+            className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100"
+          >{t("Abrir con el programa del equipo")}</button>
           <button
             onClick={() => {
               void openPdfWithPdfStudio(pdfOpenMenu.file);

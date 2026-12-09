@@ -11,7 +11,8 @@ import {
   Star, Mail, MessageCircle, FileOutput, Table2, Settings2, Combine,
   ChevronLeft, LayoutList, Grid3X3, Folder, AlertTriangle,
 } from "lucide-react";
-import { safeJson } from "../lib/api";
+import { safeJson, resolveApiUrl } from "../lib/api";
+import { abrirEnEscritorio } from "../lib/abrirEnEscritorio";
 import { UndoToast } from "./UndoToast";
 import { useUndoDelete } from "../lib/useUndoDelete";
 import { Modal } from "./Modal";
@@ -347,21 +348,21 @@ export default function AdjuntosModal({
   };
 
   // ── Open in Word/Excel ─────────────────────────────────────
+  // «Abrir»: con el programa del equipo (Word, Excel, PDF…) por el conector de
+  // Vantia; lo guardado se sube solo. Antes «open-local» lo abría en el servidor.
   const openInWord = useCallback(async (f: any) => {
-    const token = await getToken({ skipCache: true });
     try {
-      const res = await fetch(`/api/files/${entityId}/${f.id}/open-local`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        setErrorMsg(err?.error || t("No se pudo abrir el documento en local"));
-      }
-    } catch (_err) {
-      setErrorMsg(t("No se pudo abrir el documento en local"));
+      const token = await getToken({ skipCache: true });
+      const res = await fetch(`/api/files/${entityId}/${f.id}/temp-token`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+      const data = await safeJson(res);
+      if (!res.ok || !data?.token) throw new Error(data?.error || t("No se pudo generar el acceso temporal."));
+      const resolved = resolveApiUrl(`/api/files/dl/${data.token}`);
+      const url = /^https?:\/\//i.test(resolved) ? resolved : `${window.location.origin}${resolved}`;
+      await abrirEnEscritorio({ url, nombre: f.original_name || "documento", descargar: () => downloadWithAuth(f.id, f.original_name) });
+    } catch (e: any) {
+      setErrorMsg(e?.message || t("No se pudo abrir el archivo."));
     }
-  }, [entityId, getToken]);
+  }, [entityId, getToken, downloadWithAuth]);
 
   // ── Open PDF in browser ────────────────────────────────────
   const openInBrowser = useCallback(async (f: any) => {
@@ -1093,8 +1094,8 @@ export default function AdjuntosModal({
                                   <Combine size={13} />
                                 </button>
                               )}
-                              {(canWord || canExcel) && (
-                                <button title={canWord ? t("Abrir en Word") : t("Abrir en Excel")}
+                              {(
+                                <button title={canWord ? t("Abrir en Word") : canExcel ? t("Abrir en Excel") : t("Abrir con el programa del equipo")}
                                   className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
                                   onClick={() => openInWord(f)}>
                                   <ExternalLink size={13} />

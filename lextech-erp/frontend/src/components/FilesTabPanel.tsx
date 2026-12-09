@@ -21,6 +21,7 @@ import SelectorPlantillas from './SelectorPlantillas';
 import AvisoRepetidos, { buscarRepetidos, type Repetido } from './AvisoRepetidos';
 import OnlyOfficeEditor, { isOnlyOfficeCompatible, useOnlyOfficeEnabled } from './OnlyOfficeEditor';
 import { t, tn } from '../lib/i18n';
+import { abrirEnEscritorio } from '../lib/abrirEnEscritorio';
 
 function fileIcon(mime: string, name: string) {
   const n = name.toLowerCase();
@@ -330,18 +331,14 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
     try {
       showOpeningMessage('Abriendo con PDF Studio...');
       const tempUrl = await getTempOpenUrl(file.id);
-      const b64 = encodeVantiaPayload({
-        url: tempUrl,
-        syncUrl: `${tempUrl}/sync`,
-        name: file.original_name || 'documento.pdf',
-        preferredApp: 'pdfstudio',
-      });
-      window.location.href = `vantia:${b64}`;
+      openUrlCache.current.delete(file.id);
+      await abrirEnEscritorio({ url: tempUrl, nombre: file.original_name || 'documento.pdf', app: 'pdfstudio', descargar: () => downloadWithAuth(file.id, file.original_name) });
+      setOpeningMessage(null);
     } catch (error: any) {
       setOpeningMessage(null);
       aviso(error?.message || t("No se pudo abrir el PDF en PDF Studio."));
     }
-  }, [getTempOpenUrl, showOpeningMessage]);
+  }, [getTempOpenUrl, showOpeningMessage, downloadWithAuth]);
 
   const showPdfOpenMenu = useCallback((event: React.MouseEvent, file: any) => {
     event.preventDefault();
@@ -543,32 +540,16 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
   };
 
   const openWithApp = useCallback(async (f: any) => {
-    const ext = (f.original_name || '').split('.').pop()?.toLowerCase() ?? '';
-    const wordExts  = ['doc','docx','odt','rtf','dot','dotx'];
-    const excelExts = ['xls','xlsx','xlsm','xlsb','ods','csv'];
-    const pptExts   = ['ppt','pptx','odp'];
-    const isOffice  = wordExts.includes(ext) || excelExts.includes(ext) || pptExts.includes(ext);
-
-    if (isOffice) {
-      const tempUrl = openUrlCache.current.get(f.id);
+    try {
+      const tempUrl = await getTempOpenUrl(f.id);
+      // Un token por apertura: el conector lo usa también para subir lo guardado.
       openUrlCache.current.delete(f.id);
       void loadFiles(true);
-
-      if (tempUrl) {
-        const b64 = encodeVantiaPayload({
-          url: tempUrl,
-          syncUrl: `${tempUrl}/sync`,
-          name: f.original_name || `documento.${ext || 'bin'}`,
-        });
-        window.location.href = `vantia:${b64}`;
-        return;
-      }
-      await downloadWithAuth(f.id, f.original_name);
-      return;
+      await abrirEnEscritorio({ url: tempUrl, nombre: f.original_name || 'documento', descargar: () => downloadWithAuth(f.id, f.original_name) });
+    } catch (e: any) {
+      aviso(e?.message || t("No se pudo abrir el archivo."));
     }
-
-    await downloadWithAuth(f.id, f.original_name);
-  }, [downloadWithAuth, loadFiles]);
+  }, [downloadWithAuth, getTempOpenUrl, loadFiles]);
 
   const openInWord = openWithApp;
 
@@ -1050,7 +1031,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
                             )}
                             {/* Abrir / descargar */}
                             <button
-                              title={canWord ? t("Abrir en Word") : canExcel ? t("Abrir en Excel") : isPdf ? t("Abrir PDF") : t("Descargar")}
+                              title={canWord ? t("Abrir en Word") : canExcel ? t("Abrir en Excel") : isPdf ? t("Abrir PDF") : t("Abrir con el programa del equipo")}
                               className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
                               onClick={isPdf ? (event) => showPdfOpenMenu(event, f) : () => openWithApp(f)}
                             >
@@ -1252,6 +1233,13 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
             }}
             className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100"
           >{t("Abrir en navegador")}</button>
+          <button
+            onClick={() => {
+              void openWithApp(pdfOpenMenu.file);
+              setPdfOpenMenu(null);
+            }}
+            className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100"
+          >{t("Abrir con el programa del equipo")}</button>
           <button
             onClick={() => {
               void openPdfWithPdfStudio(pdfOpenMenu.file);

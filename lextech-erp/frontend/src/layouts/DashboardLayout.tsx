@@ -34,6 +34,7 @@ import { useAparienciaClerk } from "../lib/preferencias";
 import { suscribirTiempoReal } from "../lib/realtime";
 import { PumpkinShape, isHalloweenActive, HalloweenDecor } from "../components/HalloweenDecor";
 import { GorroAsistente, NavidadDecor } from "../components/NavidadDecor";
+import AvisoConectorEscritorio from "../components/AvisoConectorEscritorio";
 
 // Días entre hoy y una fecha, contados en el calendario de Madrid (antes en
 // la hora local del navegador y con redondeos: de noche decía "Vence hoy"
@@ -3133,6 +3134,8 @@ export default function DashboardLayout() {
           {/* Decoración de las fechas señaladas (Navidad, Fin de Año, Reyes, Halloween): en todas las páginas */}
           <HalloweenDecor />
           <NavidadDecor />
+          {/* Aviso si falta el conector para abrir archivos con el programa del equipo */}
+          <AvisoConectorEscritorio />
           <div
             key={getModuleBase(location.pathname)}
             className={
