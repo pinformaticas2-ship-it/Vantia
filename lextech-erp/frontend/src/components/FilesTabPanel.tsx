@@ -808,6 +808,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
     const ext = (f.original_name || '').match(/\.[^.]+$/)?.[0] || '';
     setFiles((prev) => prev.map((x) => (x.id !== f.id ? x : {
       ...x, document_name: nombre || null, attachment_type: tipo, original_name: nombre ? `${nombre}${ext}` : x.original_name,
+      updated_at: new Date().toISOString(),
     })));
     previewCache.current.delete(f.id);
     try {
@@ -817,7 +818,11 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ document_name: nombre, attachment_type: tipo }),
       });
-      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error);
+      const datos = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(datos?.error);
+      // La hora buena es la del servidor.
+      const hora = datos?.data?.updated_at;
+      if (hora) setFiles((prev) => prev.map((x) => (x.id === f.id ? { ...x, updated_at: hora } : x)));
     } catch (e: any) {
       aviso.error(e?.message || t("No se pudo guardar el cambio del archivo."));
       void loadFiles(true);
