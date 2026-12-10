@@ -278,8 +278,8 @@ const TAB_ANTIGUA: Record<string, [DetailTabKey, string?]> = {
 };
 const SUBTABS: Record<string, { key: string; label: string }[]> = {
   documentos: [{ key: "generados", label: "Del expediente y firmas" }, { key: "adjuntos", label: "Adjuntos" }, { key: "datos", label: "Datos para documentos" }],
-  plazos: [{ key: "todo", label: "Todo" }, { key: "tareas", label: "Tareas y plazos" }, { key: "agenda", label: "Agenda" }],
-  comunicaciones: [{ key: "todo", label: "Todo" }, { key: "correo", label: "Correo" }, { key: "conversaciones", label: "Conversaciones" }, { key: "notas", label: "Notas" }],
+  plazos: [{ key: "todo", label: "Todo junto" }, { key: "tareas", label: "Tareas y plazos" }, { key: "agenda", label: "Agenda" }],
+  comunicaciones: [{ key: "todo", label: "Todo junto" }, { key: "correo", label: "Correo" }, { key: "conversaciones", label: "Conversaciones" }, { key: "notas", label: "Notas" }],
 };
 
 function SubPestanas({ tab, actual, onChange }: { tab: string; actual: string; onChange: (s: string) => void }) {

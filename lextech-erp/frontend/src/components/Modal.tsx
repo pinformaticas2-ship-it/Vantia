@@ -65,6 +65,8 @@ export function Modal({
       <div className="fixed inset-0 flex items-center justify-center bg-black/30 p-4" style={{ zIndex }} onClick={onClose}>
         <div
           className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+          role="dialog"
+          aria-modal="true"
           onClick={(e) => e.stopPropagation()}
         >
           {(title || icon) && (
@@ -88,6 +90,8 @@ export function Modal({
     <div className="fixed inset-0 flex items-end sm:items-center justify-center bg-black/40 sm:p-4" style={{ zIndex }} onClick={onClose}>
       <div
         className={`flex max-h-[92vh] sm:max-h-[88vh] w-full ${maxWidth} flex-col overflow-hidden bg-white shadow-2xl rounded-t-3xl sm:rounded-3xl border-t sm:border border-slate-200 animate-modal-in`}
+        role="dialog"
+        aria-modal="true"
         onClick={(e) => e.stopPropagation()}
       >
         {(title || icon) && (

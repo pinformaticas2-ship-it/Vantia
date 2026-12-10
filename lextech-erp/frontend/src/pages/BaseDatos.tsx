@@ -10,6 +10,7 @@ import { aviso, confirmar } from '../lib/avisos';
 import { Modal } from '../components/Modal';
 import { useIsMobile } from '../lib/useIsMobile';
 import { t, tn, locale } from '../lib/i18n';
+import { AvisoChoqueFicha, juntar, type Choque, type Valores } from '../components/AvisoChoqueFicha';
 import {
   ARBOL_FICHEROS, ARBOL_PRINCIPAL, CAMPOS_COMUNES, ETIQUETA_CAMPO, TIPOS_FICHA, adivinarColumna, nombreFicha, poblacionDeJuzgado,
   tipoDeColumnaExpedientes, type CampoFicha, type Destino, type TipoFicha,
@@ -207,8 +208,23 @@ function ListaFichas({ tipo, onCambio }: { tipo: TipoFicha; onCambio: () => void
 
 function FichaModal({ tipo, ficha, onCerrar, onGuardado }: { tipo: TipoFicha; ficha: Ficha | null; onCerrar: () => void; onGuardado: () => void }) {
   const pedir = usePedir();
+  const { getToken } = useAuth();
   const def = TIPOS_FICHA[tipo];
-  const [f, setF] = useState<Record<string, any>>(() => ({ address_country: 'España', ...(ficha || {}), extra: { ...(ficha?.extra || {}) } }));
+  const inicial = () => ({ address_country: 'España', ...(ficha || {}), extra: { ...(ficha?.extra || {}) } });
+  const [f, setF] = useState<Record<string, any>>(inicial);
+  // Aviso de choque: cómo estaba la ficha al abrirla y su updated_at
+  const [cargada, setCargada] = useState<Record<string, any>>(inicial);
+  const [esperado, setEsperado] = useState<string | null>(ficha?.updated_at || null);
+  const [choque, setChoque] = useState<Choque | null>(null);
+  const claves = ['first_name', ...(def.persona ? ['last_name'] : []), ...def.campos, ...CAMPOS_COMUNES, 'notes', ...def.extra.map((e) => `extra.${e.clave}`)];
+  const aValores = (x: Record<string, any>): Valores => Object.fromEntries(claves.map((k) => [k, String((k.startsWith('extra.') ? x.extra?.[k.slice(6)] : x[k]) ?? '')]));
+  const deValores = (v: Valores, sobre: Record<string, any>) => {
+    const r: Record<string, any> = { ...sobre, extra: { ...(sobre.extra || {}) } };
+    for (const k of claves) { if (k.startsWith('extra.')) r.extra[k.slice(6)] = v[k]; else r[k] = v[k]; }
+    return r;
+  };
+  const etiquetaDe = (k: string) => k === 'first_name' ? t(def.nombre) : k === 'notes' ? t('Observaciones')
+    : k.startsWith('extra.') ? t(def.extra.find((e) => e.clave === k.slice(6))?.etiqueta || k) : t(ETIQUETA_CAMPO[k as CampoFicha] || k);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
   const set = (k: string, v: string) => setF((p) => ({ ...p, [k]: v }));
@@ -222,11 +238,17 @@ function FichaModal({ tipo, ficha, onCerrar, onGuardado }: { tipo: TipoFicha; fi
     </label>
   );
 
-  const guardar = async () => {
-    if (!String(f.first_name || '').trim()) { setError(t('El nombre es obligatorio')); return; }
+  const guardar = async (valores: Record<string, any> = f, esp: string | null = esperado) => {
+    if (!String(valores.first_name || '').trim()) { setError(t('El nombre es obligatorio')); return; }
     setGuardando(true); setError('');
     try {
-      await pedir(ficha ? `/api/directorio/${ficha.id}` : '/api/directorio', { method: ficha ? 'PUT' : 'POST', body: JSON.stringify({ ...f, tipo }) });
+      const r = await apiFetch(ficha ? `/api/directorio/${ficha.id}` : '/api/directorio', {
+        method: ficha ? 'PUT' : 'POST', getToken,
+        body: JSON.stringify({ ...valores, tipo, ...(ficha && esp ? { expectedUpdatedAt: esp } : {}) }),
+      });
+      // Otra persona la guardó mientras tanto: preguntar en vez de pisar
+      if (r?.conflict) { setChoque({ current: r.current, quien: r.quien, cuando: r.cuando, papelera: r.papelera }); return; }
+      if (r?.success === false) throw new Error(r.error || t('No se pudo completar'));
       aviso.ok(ficha ? t('Ficha guardada.') : t('Ficha creada.'));
       onGuardado(); onCerrar();
     } catch (e: any) { setError(e.message); } finally { setGuardando(false); }
@@ -238,6 +260,18 @@ function FichaModal({ tipo, ficha, onCerrar, onGuardado }: { tipo: TipoFicha; fi
     catch (e: any) { setError(e.message); }
   };
   const Icono = def.icono;
+  const suyos = choque && !choque.papelera ? { address_country: 'España', ...choque.current, extra: { ...(choque.current?.extra || {}) } } : null;
+  const alJuntar = (ganan: 'mios' | 'suyos') => {
+    if (!choque || !suyos) return;
+    const juntos = deValores(juntar(aValores(cargada), aValores(f), aValores(suyos), ganan), suyos);
+    const nueva = choque.current.updated_at || null;
+    setChoque(null); setF(juntos); setCargada(suyos); setEsperado(nueva);
+    void guardar(juntos, nueva);
+  };
+  const alVerSuyos = () => {
+    if (!choque || !suyos) return;
+    setF(suyos); setCargada(suyos); setEsperado(choque.current.updated_at || null); setChoque(null);
+  };
 
   return (
     <Modal open onClose={onCerrar} maxWidth="max-w-2xl" icon={<Icono size={18} />}
@@ -255,6 +289,11 @@ function FichaModal({ tipo, ficha, onCerrar, onGuardado }: { tipo: TipoFicha; fi
         </div>
       )}>
       <div className="space-y-4">
+        {choque && (
+          <AvisoChoqueFicha choque={choque} base={aValores(cargada)} mios={aValores(f)} suyos={suyos ? aValores(suyos) : {}}
+            etiqueta={etiquetaDe} onJuntar={alJuntar} onVerSuyos={alVerSuyos}
+            onCerrar={() => { const p = choque.papelera; setChoque(null); if (p) { onGuardado(); onCerrar(); } }} />
+        )}
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
         <div className={`grid gap-3 ${def.persona ? 'sm:grid-cols-2' : ''}`}>
           <label className="block">

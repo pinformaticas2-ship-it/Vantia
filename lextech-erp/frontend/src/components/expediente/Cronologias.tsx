@@ -3,7 +3,7 @@ import { useAuth } from "@clerk/clerk-react";
 import { Calendar, CheckCircle2, Circle, Loader2, Mail, MessageSquare, Mic, Scale, StickyNote } from "lucide-react";
 import { apiFetch } from "../../lib/api";
 import { aviso } from "../../lib/avisos";
-import { t } from "../../lib/i18n";
+import { t, tn, locale } from "../../lib/i18n";
 
 // ── Vistas unificadas de la ficha (01/12/2026) ──────────────────────────────
 // «Plazos y agenda»: tareas, plazos y citas del expediente en una sola lista
@@ -30,7 +30,9 @@ export function PlazosYAgenda({ expedienteId, agendaEventos, locked, miembros, o
 }) {
   const { getToken } = useAuth();
   const [tareas, setTareas] = useState<any[] | null>(null);
-  const [filtro, setFiltro] = useState<"pendiente" | "todo" | "plazos" | "citas">("pendiente");
+  // Los filtros por tipo repetían las pestañas «Tareas y plazos» / «Agenda»:
+  // aquí solo se elige si se ve también lo ya hecho.
+  const [verHechas, setVerHechas] = useState(false);
 
   const cargar = useCallback(async () => {
     const r = await apiFetch(`/api/tasks/expediente/${expedienteId}`, { getToken }).catch(() => null);
@@ -46,15 +48,13 @@ export function PlazosYAgenda({ expedienteId, agendaEventos, locked, miembros, o
     }));
     const es = (agendaEventos || []).filter((e) => e.expediente_id === expedienteId && !e.task_id).map((e) => ({
       key: `a-${e.id}`, origen: "agenda" as const, id: e.id, titulo: e.title, fecha: diaLocal(e.start_at),
-      hora: e.all_day ? "" : new Date(e.start_at).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }),
+      hora: e.all_day ? "" : new Date(e.start_at).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }),
       tipo: e.type, hecho: e.status === "completado" || e.status === "cancelado", urgente: false, quien: e.user_name || "",
     }));
     let todo = [...ts, ...es];
-    if (filtro === "pendiente") todo = todo.filter((x) => !x.hecho);
-    if (filtro === "plazos") todo = todo.filter((x) => x.origen === "tarea");
-    if (filtro === "citas") todo = todo.filter((x) => x.origen === "agenda");
+    if (!verHechas) todo = todo.filter((x) => !x.hecho);
     return todo.sort((a, b) => (a.fecha || "9999").localeCompare(b.fecha || "9999") || a.hora.localeCompare(b.hora));
-  }, [tareas, agendaEventos, expedienteId, filtro, miembros]);
+  }, [tareas, agendaEventos, expedienteId, verHechas, miembros]);
 
   const hoy = hoyIso();
   const finSemana = (() => { const d = new Date(); d.setDate(d.getDate() + 7); return d.toISOString().slice(0, 10); })();
@@ -71,12 +71,10 @@ export function PlazosYAgenda({ expedienteId, agendaEventos, locked, miembros, o
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("Filtrar")}>
-          {([["pendiente", "Pendiente"], ["todo", "Todo"], ["plazos", "Tareas y plazos"], ["citas", "Citas y señalamientos"]] as const).map(([k, l]) => (
-            <button key={k} type="button" onClick={() => setFiltro(k)} aria-pressed={filtro === k}
-              className={`rounded-full border px-3 py-1 text-xs font-semibold ${filtro === k ? "border-red-600 bg-red-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>{t(l)}</button>
-          ))}
-        </div>
+        <label className="inline-flex cursor-pointer select-none items-center gap-2 text-xs font-semibold text-slate-600">
+          <input type="checkbox" checked={verHechas} onChange={(e) => setVerHechas(e.target.checked)} className="h-3.5 w-3.5 accent-red-600" />
+          {t("Mostrar también lo hecho")}
+        </label>
         {!locked && (
           <div className="flex gap-2">
             <button type="button" onClick={() => onIr("tareas")} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">{t("+ Tarea o plazo")}</button>
@@ -117,7 +115,6 @@ export function PlazosYAgenda({ expedienteId, agendaEventos, locked, miembros, o
 export function Comunicaciones({ expedienteId, onIr }: { expedienteId: string; onIr: (sub: "correo" | "conversaciones" | "notas") => void }) {
   const { getToken } = useAuth();
   const [datos, setDatos] = useState<{ correos: any[]; notas: any[]; convs: any[] } | null>(null);
-  const [filtro, setFiltro] = useState<"todo" | "correo" | "conversaciones" | "notas">("todo");
 
   useEffect(() => {
     (async () => {
@@ -137,8 +134,8 @@ export function Comunicaciones({ expedienteId, onIr }: { expedienteId: string; o
       ...datos.notas.map((n) => ({ k: `n-${n.id}`, tipo: "notas" as const, fecha: n.created_at, titulo: /plaud/i.test(`${n.category} ${n.content?.slice(0, 80)}`) ? t("Grabación de Plaud") : t("Nota"), texto: String(n.content || "").replace(/<[^>]+>/g, " ").slice(0, 280), quien: n.created_by || "", plaud: /plaud/i.test(`${n.category} ${n.content?.slice(0, 80)}`) })),
       ...datos.convs.map((s) => ({ k: `v-${s.id}`, tipo: "conversaciones" as const, fecha: s.iniciado_at || s.created_at, titulo: s.canal_nombre || t("Conversación"), texto: (s.mensajes || []).slice(-1)[0]?.contenido || '', quien: t('{n} mensajes · iniciada por {q}', { n: s.total_mensajes || 0, q: s.iniciado_por_nombre || '' }) })),
     ];
-    return xs.filter((x) => filtro === "todo" || x.tipo === filtro).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
-  }, [datos, filtro]);
+    return xs.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+  }, [datos]);
 
   const ICON = { correo: Mail, notas: StickyNote, conversaciones: MessageSquare };
   const COLOR = { correo: "bg-sky-50 text-sky-600", notas: "bg-amber-50 text-amber-600", conversaciones: "bg-violet-50 text-violet-600" };
@@ -147,14 +144,9 @@ export function Comunicaciones({ expedienteId, onIr }: { expedienteId: string; o
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t("Filtrar")}>
-          {([["todo", "Todo"], ["correo", "Correos"], ["conversaciones", "Conversaciones"], ["notas", "Notas"]] as const).map(([k, l]) => (
-            <button key={k} type="button" onClick={() => setFiltro(k)} aria-pressed={filtro === k}
-              className={`rounded-full border px-3 py-1 text-xs font-semibold ${filtro === k ? "border-red-600 bg-red-600 text-white" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>
-              {t(l)}{k !== "todo" && datos ? ` · ${n(k)}` : ""}
-            </button>
-          ))}
-        </div>
+        <p className="text-xs text-slate-500">
+          {datos ? [tn(n("correo"), "1 correo", "{n} correos"), tn(n("conversaciones"), "1 conversación", "{n} conversaciones"), tn(n("notas"), "1 nota", "{n} notas")].join(" · ") : ""}
+        </p>
         <div className="flex gap-2">
           <button type="button" onClick={() => onIr("correo")} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">{t("Correo")}</button>
           <button type="button" onClick={() => onIr("notas")} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50">{t("+ Nota")}</button>
@@ -173,7 +165,7 @@ export function Comunicaciones({ expedienteId, onIr }: { expedienteId: string; o
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">
                       <span className="text-sm font-semibold text-slate-800 truncate">{x.titulo}</span>
-                      <span className="shrink-0 text-[11px] text-slate-400">{x.fecha ? new Date(x.fecha).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""}</span>
+                      <span className="shrink-0 text-[11px] text-slate-400">{x.fecha ? new Date(x.fecha).toLocaleString(locale(), { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""}</span>
                     </span>
                     {x.quien && <span className="block text-xs text-slate-500 truncate">{x.quien}</span>}
                     {x.texto && <span className="block text-xs text-slate-600 mt-0.5 line-clamp-2">{x.texto}</span>}

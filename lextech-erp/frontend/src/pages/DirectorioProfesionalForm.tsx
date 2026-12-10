@@ -12,6 +12,7 @@ import { loadColegiosAbogados, getProvincias as getProvinciasAbogados, getColegi
 import type { ColegioAbogadosProvinciaData } from "../lib/colegiosAbogadosData";
 import { loadColegiosProcuradores } from "../lib/colegiosProcuradores";
 import { t } from '../lib/i18n';
+import { AvisoChoqueFicha, juntar, type Choque, type Valores } from "../components/AvisoChoqueFicha";
 
 const EMPTY_FORM = {
   first_name: "", last_name: "", nif_cif: "", estado: "Alta",
@@ -20,6 +21,32 @@ const EMPTY_FORM = {
   email: "", website: "", phone_1: "", phone_2: "", phone_3: "", mobile: "", fax: "",
   notes: "",
   cuenta_consignaciones: "", codigo_repre: "", especialidad: "", turno_oficio: false,
+};
+
+// Ficha de la base de datos → valores del formulario
+function aFormulario(p: any): typeof EMPTY_FORM {
+  return {
+    first_name: p.first_name || "", last_name: p.last_name || "", nif_cif: p.nif_cif || "", estado: p.estado || "Alta",
+    colegio: p.colegio || "", num_colegiado: p.num_colegiado || "",
+    despacho: p.despacho || "", address_street: p.address_street || "", address_cp: p.address_cp || "",
+    address_town: p.address_town || "", address_province: p.address_province || "", address_country: p.address_country || "España",
+    email: p.email || "", website: p.website || "",
+    phone_1: p.phone_1 || "", phone_2: p.phone_2 || "", phone_3: p.phone_3 || "", mobile: p.mobile || "", fax: p.fax || "",
+    notes: p.notes || "",
+    cuenta_consignaciones: p.cuenta_consignaciones || "", codigo_repre: p.codigo_repre || "",
+    especialidad: p.especialidad || "", turno_oficio: !!p.turno_oficio,
+  };
+}
+// Para comparar en el aviso de choque, todo como texto
+const aValores = (f: typeof EMPTY_FORM): Valores =>
+  Object.fromEntries(Object.entries(f).map(([k, v]) => [k, typeof v === "boolean" ? (v ? "true" : "false") : String(v ?? "")]));
+const deValores = (v: Valores): typeof EMPTY_FORM => ({ ...aFormulario({ ...v, turno_oficio: v.turno_oficio === "true" }) });
+const ETIQUETAS: Record<string, string> = {
+  first_name: "Nombre", last_name: "Apellidos", nif_cif: "NIF / CIF", estado: "Estado", colegio: "Colegio", num_colegiado: "Nº Colegiado",
+  despacho: "Despacho / Bufete", address_street: "Dirección", address_cp: "Código Postal", address_town: "Población",
+  address_province: "Provincia", address_country: "País", email: "Correo Electrónico", website: "Página web",
+  phone_1: "Teléfono 1", phone_2: "Teléfono 2", phone_3: "Teléfono 3", mobile: "Móvil", fax: "Fax", notes: "Notas",
+  cuenta_consignaciones: "Cuenta de consignaciones", codigo_repre: "Código REPRE", especialidad: "Especialidad", turno_oficio: "Turno de oficio",
 };
 
 const lbl = "text-xs font-bold text-slate-500 uppercase tracking-wider";
@@ -147,6 +174,10 @@ export default function DirectorioProfesionalForm({ tipo, singular }: {
   const [saving, setSaving]       = useState(false);
   const [error, setError]         = useState("");
   const [showSuccess, setShowSuccess] = useState(false);
+  // Aviso de choque: la ficha tal como se abrió y cuándo se guardó por última vez
+  const [cargada, setCargada] = useState<typeof EMPTY_FORM>(EMPTY_FORM);
+  const [baseUpdatedAt, setBaseUpdatedAt] = useState<string | null>(null);
+  const [choque, setChoque] = useState<Choque | null>(null);
 
   useEffect(() => {
     if (!isEdit) return;
@@ -161,17 +192,10 @@ export default function DirectorioProfesionalForm({ tipo, singular }: {
         if (!res.ok) throw new Error(d.error || t("No se pudo cargar el registro"));
         const p = d.data;
         if (!cancelled) {
-          setForm({
-            first_name: p.first_name || "", last_name: p.last_name || "", nif_cif: p.nif_cif || "", estado: p.estado || "Alta",
-            colegio: p.colegio || "", num_colegiado: p.num_colegiado || "",
-            despacho: p.despacho || "", address_street: p.address_street || "", address_cp: p.address_cp || "",
-            address_town: p.address_town || "", address_province: p.address_province || "", address_country: p.address_country || "España",
-            email: p.email || "", website: p.website || "",
-            phone_1: p.phone_1 || "", phone_2: p.phone_2 || "", phone_3: p.phone_3 || "", mobile: p.mobile || "", fax: p.fax || "",
-            notes: p.notes || "",
-            cuenta_consignaciones: p.cuenta_consignaciones || "", codigo_repre: p.codigo_repre || "",
-            especialidad: p.especialidad || "", turno_oficio: !!p.turno_oficio,
-          });
+          const valores = aFormulario(p);
+          setForm(valores);
+          setCargada(valores);
+          setBaseUpdatedAt(p.updated_at || null);
         }
       } catch (e: any) {
         if (!cancelled) setLoadError(e.message || t("No se pudo cargar el registro"));
@@ -187,9 +211,8 @@ export default function DirectorioProfesionalForm({ tipo, singular }: {
     setForm(prev => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form.first_name.trim()) { setError(t("El nombre es obligatorio")); return; }
+  const guardar = async (valores: typeof EMPTY_FORM, esperado: string | null) => {
+    if (!valores.first_name.trim()) { setError(t("El nombre es obligatorio")); return; }
     setSaving(true);
     setError("");
     try {
@@ -197,9 +220,11 @@ export default function DirectorioProfesionalForm({ tipo, singular }: {
       const res = await fetch(isEdit ? `/api/directorio/${id}` : "/api/directorio", {
         method: isEdit ? "PUT" : "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ ...form, tipo }),
+        body: JSON.stringify({ ...valores, tipo, ...(isEdit && esperado ? { expectedUpdatedAt: esperado } : {}) }),
       });
       const d = await safeJson(res);
+      // Otra persona la guardó mientras tanto: preguntar en vez de pisar
+      if (res.status === 409 && d?.conflict) { setChoque({ current: d.current, quien: d.quien, cuando: d.cuando, papelera: d.papelera }); return; }
       if (!res.ok) throw new Error(d.error || t("No se pudo guardar"));
       setShowSuccess(true);
       setTimeout(() => navigate(backTo), 700);
@@ -208,6 +233,22 @@ export default function DirectorioProfesionalForm({ tipo, singular }: {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => { e.preventDefault(); void guardar(form, baseUpdatedAt); };
+
+  // Respuestas al aviso de choque
+  const suyos = choque && !choque.papelera ? aFormulario(choque.current) : null;
+  const alJuntar = (ganan: "mios" | "suyos") => {
+    if (!choque || !suyos) return;
+    const juntos = deValores(juntar(aValores(cargada), aValores(form), aValores(suyos), ganan));
+    const nuevaBase = choque.current.updated_at || null;
+    setChoque(null); setForm(juntos); setCargada(suyos); setBaseUpdatedAt(nuevaBase);
+    void guardar(juntos, nuevaBase);
+  };
+  const alVerSuyos = () => {
+    if (!choque || !suyos) return;
+    setForm(suyos); setCargada(suyos); setBaseUpdatedAt(choque.current.updated_at || null); setChoque(null);
   };
 
   if (loadingData) return (
@@ -231,6 +272,11 @@ export default function DirectorioProfesionalForm({ tipo, singular }: {
 
   return (
     <form onSubmit={handleSubmit} className="h-full flex flex-col overflow-hidden animate-page-in">
+      {choque && (
+        <AvisoChoqueFicha choque={choque} base={aValores(cargada)} mios={aValores(form)} suyos={suyos ? aValores(suyos) : {}}
+          etiqueta={(k) => t(ETIQUETAS[k] || k)} onJuntar={alJuntar} onVerSuyos={alVerSuyos}
+          onCerrar={() => { setChoque(null); if (choque.papelera) navigate(backTo); }} />
+      )}
 
       {/* HEADER */}
       <div className="px-6 sm:px-8 py-5 bg-white border-b border-slate-200 flex-shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4 animate-card-in">

@@ -170,14 +170,52 @@ export const updateProfesional = async (req: any, res: Response) => {
   if (req.body && 'extra' in req.body) { setCols.push('extra'); vals.push(JSON.stringify(readExtra(req.body.extra))); }
   const setClause = setCols.map((c, i) => `${c} = $${i + 1}`).join(', ');
 
+  // Aviso de choque (varias personas a la vez): el formulario manda el
+  // updated_at con el que abrió la ficha. Si ya no coincide, otra persona
+  // guardó mientras tanto y no se pisa en silencio: 409 con la ficha actual
+  // y quién la cambió, para que la pantalla ofrezca juntar o elegir.
+  // La comprobación va en el mismo UPDATE (atómica: sin carrera entre leer y escribir).
+  // «forzar» = el usuario ya vio el aviso y eligió guardar lo suyo.
+  const esperado = req.body?.expectedUpdatedAt ? new Date(req.body.expectedUpdatedAt) : null;
+  const comprobar = esperado && !Number.isNaN(esperado.getTime()) && req.body?.forzar !== true;
+  const params = [...vals, req.params.id, req.organizacionId];
+  let condicion = '';
+  if (comprobar) {
+    params.push(esperado!.toISOString());
+    condicion = ` AND date_trunc('milliseconds', updated_at) = date_trunc('milliseconds', $${params.length}::timestamptz)`;
+  }
+
   try {
     const { rows } = await pool.query(
       `UPDATE directorio_profesionales SET ${setClause}, updated_at = NOW()
-       WHERE id = $${setCols.length + 1} AND organizacion_id = $${setCols.length + 2}
+       WHERE id = $${setCols.length + 1} AND organizacion_id = $${setCols.length + 2} AND deleted_at IS NULL${condicion}
        RETURNING *`,
-      [...vals, req.params.id, req.organizacionId]
+      params
     );
-    if (!rows.length) return res.status(404).json({ success: false, error: 'No encontrado' });
+    if (!rows.length) {
+      const { rows: act } = await pool.query(
+        `SELECT * FROM directorio_profesionales WHERE id = $1 AND organizacion_id = $2`, [req.params.id, req.organizacionId]);
+      if (!act.length) return res.status(404).json({ success: false, error: 'No encontrado' });
+      const actual = act[0];
+      // Quién hizo el último cambio (o quién la mandó a la papelera)
+      const { rows: log } = await pool.query(
+        `SELECT user_name, created_at FROM activity_log
+          WHERE entity_id = $1 AND entity_type = 'DIRECTORIO' ORDER BY created_at DESC LIMIT 1`,
+        [String(req.params.id)],
+      ).catch(() => ({ rows: [] as any[] }));
+      const enPapelera = !!actual.deleted_at;
+      return res.status(409).json({
+        success: false,
+        conflict: true,
+        papelera: enPapelera,
+        current: actual,
+        quien: log[0]?.user_name || null,
+        cuando: enPapelera ? actual.deleted_at : actual.updated_at,
+        error: enPapelera
+          ? 'Otra persona ha mandado esta ficha a la papelera mientras la editabas.'
+          : 'Otra persona ha cambiado esta ficha mientras la editabas.',
+      });
+    }
     const p = rows[0];
     logActivityForReq(req, `${etiqueta(p.tipo)} actualizado: ${p.first_name} ${p.last_name || ''}`.trim(), 'DIRECTORIO', p.id, undefined, 'UPDATE');
     res.json({ success: true, data: p });
