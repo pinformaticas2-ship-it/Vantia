@@ -1979,7 +1979,7 @@ export const confirmVantiaAction = async (req: any, res: Response) => {
     if (action.tipo === 'delete') {
       result = await performDeleteFile(action.expediente_id, action.file_id);
     } else if (action.tipo === 'rename') {
-      result = await performRenameFile(action.expediente_id, action.file_id, action.payload?.newName || '');
+      result = await performRenameFile(action.expediente_id, action.file_id, action.payload?.newName || '', userId);
     } else if (action.tipo === 'move') {
       result = await performMoveFile(action.expediente_id, action.file_id, action.payload?.targetExpedienteId);
     } else if (action.tipo === 'update_expediente') {

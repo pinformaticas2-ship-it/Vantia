@@ -419,6 +419,8 @@ export async function runMigrations(): Promise<void> {
     // Agregar updated_at a client_files si no tiene
     try {
       await client.query(`ALTER TABLE client_files ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();`);
+      // Quién hizo el último cambio (nombre, tipo, contenido). NULL = nadie desde la subida.
+      await client.query(`ALTER TABLE client_files ADD COLUMN IF NOT EXISTS updated_by VARCHAR(150);`);
     } catch (_e: any) {}
 
     // ── Índice trigram para búsquedas ILIKE rápidas ─────────────

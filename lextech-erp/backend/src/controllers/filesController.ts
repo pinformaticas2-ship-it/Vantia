@@ -5,7 +5,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import AdmZip = require('adm-zip');
 import pool from '../config/database';
-import { logActivity, logActivityForReq } from './activityController';
+import { logActivity, logActivityForReq, resolveUserName } from './activityController';
 import { CLIENT_FILES_ROOT as LOCAL_CLIENT_FILES_ROOT, DATA_ROOT, TEMP_ROOT, UPLOADS_CLIENTS_ROOT as UPLOADS_ROOT } from '../config/paths';
 import { configPlantillas, usaNube, usaIntegradas, listarPlantillasNube, rutaLocalPlantillaNube } from '../services/plantillasNube';
 import {
@@ -389,6 +389,14 @@ function moveLocalFile(
   } catch (_) {/* fallo silencioso */}
 }
 
+// id de usuario → nombre visible ('SYSTEM' → «Sistema»). Si Clerk falla, queda el id.
+async function nombresDeUsuarios(ids: unknown[]): Promise<Map<string, string>> {
+  const unicos = [...new Set(ids.filter((x): x is string => typeof x === 'string' && x.length > 0))];
+  const pares = await Promise.all(unicos.map(async (id) =>
+    [id, id === 'SYSTEM' ? 'Sistema' : await resolveUserName(id).catch(() => id)] as const));
+  return new Map(pares);
+}
+
 // ─────────────────────────────────────────────────────────────
 // GET /api/files/:clientId  — lista de archivos del cliente
 // ─────────────────────────────────────────────────────────────
@@ -396,11 +404,15 @@ export const listFiles = async (req: any, res: Response) => {
   const { clientId } = req.params;
   try {
     const result = await pool.query(
-      `SELECT id, original_name, stored_name, mimetype, size_bytes, category, document_name, attachment_type, created_by, created_at, updated_at
+      `SELECT id, original_name, stored_name, mimetype, size_bytes, category, document_name, attachment_type, created_by, created_at, updated_at, updated_by
        FROM client_files WHERE client_id = $1 ORDER BY created_at DESC`,
       [clientId]
     );
-    const rows = result.rows.map((row: any) => {
+    // En la base de datos se guarda el id de Clerk; la pantalla necesita el nombre.
+    // Suelen ser pocas personas distintas y resolveUserName las tiene en caché.
+    const nombres = await nombresDeUsuarios(result.rows.flatMap((r: any) => [r.created_by, r.updated_by]));
+    const rows = result.rows.map((fila: any) => {
+      const row = { ...fila, created_by_name: nombres.get(fila.created_by) ?? null, updated_by_name: nombres.get(fila.updated_by) ?? null };
       if (!isOfficeOpenable(row.original_name, row.mimetype)) return row;
       const token = crypto.randomUUID();
       _tempTokens.set(token, { clientId, fileId: row.id, exp: Date.now() + OFFICE_TEMP_TOKEN_TTL_MS });
@@ -642,9 +654,10 @@ export async function overwriteClientFileContent(
   await pool.query(
     `UPDATE client_files
      SET size_bytes = $1,
-         updated_at = NOW()
+         updated_at = NOW(),
+         updated_by = COALESCE($4, updated_by)
      WHERE id = $2 AND client_id = $3`,
-    [stat.size, fileId, realClientId]
+    [stat.size, fileId, realClientId, origen.userId && origen.userId !== 'SYSTEM' ? origen.userId : null]
   );
 
   // Si el adjunto vive en Drive/Dropbox, se sobrescribe el mismo archivo
@@ -853,7 +866,7 @@ export async function performDeleteFile(clientId: string, fileId: string): Promi
 
 // Renombra un adjunto (conserva la extensión). Igual que performDeleteFile,
 // pensada para usarse también desde Vantia.
-export async function performRenameFile(clientId: string, fileId: string, newName: string): Promise<{ success: boolean; error?: string; oldName?: string; newName?: string }> {
+export async function performRenameFile(clientId: string, fileId: string, newName: string, userId: string | null = null): Promise<{ success: boolean; error?: string; oldName?: string; newName?: string }> {
   try {
     const existing = await pool.query(
       `SELECT original_name, attachment_type, storage_provider, drive_file_id, dropbox_file_id FROM client_files WHERE id = $1 AND client_id = $2`,
@@ -871,8 +884,8 @@ export async function performRenameFile(clientId: string, fileId: string, newNam
     const newOriginalName = `${cleanNew}${ext}`;
 
     await pool.query(
-      `UPDATE client_files SET document_name = $1, original_name = $2, updated_at = NOW() WHERE id = $3 AND client_id = $4`,
-      [cleanNew, newOriginalName, fileId, clientId],
+      `UPDATE client_files SET document_name = $1, original_name = $2, updated_at = NOW(), updated_by = COALESCE($5, updated_by) WHERE id = $3 AND client_id = $4`,
+      [cleanNew, newOriginalName, fileId, clientId, userId],
     );
 
     if (newOriginalName !== oldOriginalName) {
@@ -974,6 +987,7 @@ export const deleteFile = async (req: any, res: Response) => {
 export const updateFileMetadata = async (req: any, res: Response) => {
   const { clientId, fileId } = req.params;
   const { document_name, attachment_type } = req.body;
+  const quien: string | null = req.auth?.userId || null;
 
   try {
     // Leer valores actuales ANTES de actualizar (para mover el fichero local)
@@ -1005,9 +1019,9 @@ export const updateFileMetadata = async (req: any, res: Response) => {
 
     const query = `
       UPDATE client_files
-      SET document_name = $1, attachment_type = $2, updated_at = NOW() ${originalNameUpdate}
+      SET document_name = $1, attachment_type = $2, updated_at = NOW(), updated_by = COALESCE($${params.push(quien)}, updated_by) ${originalNameUpdate}
       WHERE id = $3 AND client_id = $4
-      RETURNING id, document_name, attachment_type, original_name, updated_at
+      RETURNING id, document_name, attachment_type, original_name, updated_at, updated_by
     `;
 
     const result = await pool.query(query, params);
@@ -1022,7 +1036,9 @@ export const updateFileMetadata = async (req: any, res: Response) => {
     if (typeChanged || nameChanged) {
       moveLocalFile(clientId, oldOriginalName, newOriginalName, oldAttachType, newAttachType);
     }
-    res.json({ success: true, data: result.rows[0] });
+    const fila = result.rows[0];
+    const nombres = await nombresDeUsuarios([fila.updated_by]);
+    res.json({ success: true, data: { ...fila, updated_by_name: nombres.get(fila.updated_by) ?? null } });
 
     // (04/12/2026) El nombre en Drive/Dropbox se cambia después de contestar:
     // la pantalla ya no espera a la nube. Si falla, queda anotado como antes

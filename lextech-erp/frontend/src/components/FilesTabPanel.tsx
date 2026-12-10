@@ -822,7 +822,8 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
       if (!res.ok) throw new Error(datos?.error);
       // La hora buena es la del servidor.
       const hora = datos?.data?.updated_at;
-      if (hora) setFiles((prev) => prev.map((x) => (x.id === f.id ? { ...x, updated_at: hora } : x)));
+      const quien = datos?.data?.updated_by_name;
+      if (hora) setFiles((prev) => prev.map((x) => (x.id === f.id ? { ...x, updated_at: hora, ...(quien ? { updated_by_name: quien } : {}) } : x)));
     } catch (e: any) {
       aviso.error(e?.message || t("No se pudo guardar el cambio del archivo."));
       void loadFiles(true);
@@ -1104,7 +1105,10 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
                         </td>
                         <td className="px-4 py-3 text-xs text-slate-400 hidden xl:table-cell">
                           {f.updated_at && f.updated_at !== f.created_at
-                            ? fmtDateTime(f.updated_at)
+                            ? <>
+                                {fmtDateTime(f.updated_at)}
+                                {f.updated_by_name && <span className="block text-[11px] text-slate-500 truncate max-w-[160px]" title={f.updated_by_name}>{f.updated_by_name}</span>}
+                              </>
                             : <span className="text-slate-300">—</span>}
                         </td>
                         <td className="px-4 py-3">

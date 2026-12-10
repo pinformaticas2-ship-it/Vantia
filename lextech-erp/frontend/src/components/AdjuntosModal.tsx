@@ -603,7 +603,8 @@ export default function AdjuntosModal({
       const datos = await res.json().catch(() => null);
       if (!res.ok) throw new Error(datos?.error || `HTTP ${res.status}`);
       const hora = datos?.data?.updated_at;
-      if (hora) setFiles((prev) => prev.map((x) => (x.id === f.id ? { ...x, updated_at: hora } : x)));
+      const quien = datos?.data?.updated_by_name;
+      if (hora) setFiles((prev) => prev.map((x) => (x.id === f.id ? { ...x, updated_at: hora, ...(quien ? { updated_by_name: quien } : {}) } : x)));
     } catch (e: any) {
       setErrorMsg(t("Error al guardar: {v}", { v: e?.message || "Error de conexión" }));
       void loadFiles(true);
@@ -1156,12 +1157,15 @@ export default function AdjuntosModal({
                           {/* Modificado — se actualiza al cambiar nombre o tipo en la fila */}
                           <td className="px-3 py-2.5 text-xs text-slate-400 whitespace-nowrap hidden lg:table-cell">
                             {f.updated_at && f.updated_at !== f.created_at
-                              ? new Date(f.updated_at).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })
+                              ? <>
+                                  {new Date(f.updated_at).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })}
+                                  {f.updated_by_name && <span className="block text-[11px] text-slate-500 truncate max-w-[140px]" title={f.updated_by_name}>{f.updated_by_name}</span>}
+                                </>
                               : <span className="text-slate-300">—</span>}
                           </td>
                           {/* Usuario */}
                           <td className="px-3 py-2.5 text-xs text-slate-400 max-w-[110px] hidden xl:table-cell">
-                            <span className="truncate block">{f.created_by || "—"}</span>
+                            <span className="truncate block" title={f.created_by_name || f.created_by || ""}>{f.created_by_name === "Sistema" ? t("Sistema") : (f.created_by_name || f.created_by || "—")}</span>
                           </td>
                           {/* Acciones — visibles en hover o cuando está seleccionado */}
                           <td className="px-3 py-2.5">
