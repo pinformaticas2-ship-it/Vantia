@@ -227,7 +227,24 @@ export function Arana({ ancla, largo, escala, retraso, recorte, children, zonaAg
     raf.current = requestAnimationFrame(paso);
   };
 
+  // El colgante cae a menudo encima de botones (Configurar, Cambiar, vistas…):
+  // si debajo hay algo que se pueda pulsar, el clic va a eso y no se arrastra.
+  const controlDebajo = (g: SVGGElement, x: number, y: number): HTMLElement | null => {
+    const antes = g.style.pointerEvents;
+    g.style.pointerEvents = "none";
+    const el = document.elementFromPoint(x, y);
+    g.style.pointerEvents = antes;
+    return (el?.closest("button, a[href], input, select, textarea, label, [role=button], [role=tab], [role=menuitem], [tabindex]:not([tabindex='-1'])") as HTMLElement | null) || null;
+  };
+
   const onPointerDown = (e: React.PointerEvent<SVGGElement>) => {
+    const control = controlDebajo(e.currentTarget, e.clientX, e.clientY);
+    if (control) {
+      e.preventDefault();
+      if (/^(INPUT|SELECT|TEXTAREA)$/.test(control.tagName)) control.focus();
+      control.click();
+      return;
+    }
     e.preventDefault();
     if (raf.current) { cancelAnimationFrame(raf.current); raf.current = null; }
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -246,7 +263,14 @@ export function Arana({ ancla, largo, escala, retraso, recorte, children, zonaAg
   };
 
   const onPointerMove = (e: React.PointerEvent<SVGGElement>) => {
-    if (!inicio.current) return;
+    if (!inicio.current) {
+      // Sin arrastrar: si debajo hay un botón, mano de «pulsar» y el dibujo se
+      // vuelve casi transparente para que se vea lo que hay detrás.
+      const hay = !!controlDebajo(e.currentTarget, e.clientX, e.clientY);
+      e.currentTarget.style.cursor = hay ? "pointer" : "";
+      e.currentTarget.style.opacity = hay ? "0.3" : "";
+      return;
+    }
     const nuevo = {
       x: inicio.current.x + e.clientX - inicio.current.px,
       y: inicio.current.y + e.clientY - inicio.current.py,
@@ -296,6 +320,7 @@ export function Arana({ ancla, largo, escala, retraso, recorte, children, zonaAg
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
             onPointerCancel={onPointerUp}
+            onPointerLeave={(e) => { e.currentTarget.style.opacity = ""; e.currentTarget.style.cursor = ""; }}
           >
             {/* Zona para agarrarla más fácil que el propio dibujo */}
             <circle cx="0" cy={zonaAgarre?.cy ?? 2} r={zonaAgarre?.r ?? 24} fill="transparent" stroke="none" />

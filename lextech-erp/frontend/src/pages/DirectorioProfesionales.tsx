@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@clerk/clerk-react";
 import {
@@ -11,6 +11,7 @@ import { ConnectionErrorBanner } from "../components/ConnectionErrorBanner";
 import { safeJson } from "../lib/api";
 import ColumnVisibilityModal from "../components/ColumnVisibilityModal";
 import { t } from '../lib/i18n';
+import { aviso } from "../lib/avisos";
 
 // CONTRARIO: partes contrarias habituales (aseguradoras, bancos...) -- misma
 // tabla y pantalla que procuradores/abogados, sin los campos de colegiación.
@@ -100,6 +101,23 @@ function cellValue(p: Profesional, key: ColumnKey): React.ReactNode {
       );
     case "num_colegiado":
       return p.num_colegiado ? `Nº ${p.num_colegiado}` : <span className="text-slate-300">—</span>;
+    // Correo, teléfonos y web se pueden pulsar directamente desde la lista
+    case "email":
+      return p.email
+        ? <a href={`mailto:${p.email}`} onClick={(e) => e.stopPropagation()} className="text-slate-600 hover:text-red-600 hover:underline">{p.email}</a>
+        : <span className="text-slate-300">—</span>;
+    case "phone_1": case "phone_2": case "phone_3": case "mobile": {
+      const v = p[key];
+      return v
+        ? <a href={`tel:${v.replace(/[^\d+]/g, "")}`} onClick={(e) => e.stopPropagation()} className="text-slate-600 hover:text-red-600 hover:underline">{v}</a>
+        : <span className="text-slate-300">—</span>;
+    }
+    case "website": {
+      const v = p.website;
+      if (!v) return <span className="text-slate-300">—</span>;
+      const url = /^https?:\/\//i.test(v) ? v : `https://${v}`;
+      return <a href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="text-slate-600 hover:text-red-600 hover:underline">{v}</a>;
+    }
     default: {
       const v = (p as any)[key];
       return v ? v : <span className="text-slate-300">—</span>;
@@ -147,7 +165,7 @@ function Th({ label, sortKey, active, dir, onSort, className }: {
       onClick={() => sortKey && onSort?.(sortKey)}
     >
       <span className="flex items-center gap-1">
-        {label}
+        {t(label)}
         {sortKey && (
           <span className={active ? "text-red-500" : "text-slate-200"}>
             {active && dir === "asc" ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
@@ -247,11 +265,11 @@ export default function DirectorioProfesionales({ tipo, title, singular, desc }:
 
   const visibleSet = useMemo(() => new Set(visibleKeys), [visibleKeys]);
   const availableColumnItems = useMemo(
-    () => columnsForTipo.filter(c => !visibleSet.has(c.key)).map(c => ({ key: c.key, label: c.label })),
+    () => columnsForTipo.filter(c => !visibleSet.has(c.key)).map(c => ({ key: c.key, label: t(c.label) })),
     [columnsForTipo, visibleSet]
   );
   const visibleColumnItems = useMemo(
-    () => columnsForTipo.filter(c => visibleSet.has(c.key)).map(c => ({ key: c.key, label: c.label })),
+    () => columnsForTipo.filter(c => visibleSet.has(c.key)).map(c => ({ key: c.key, label: t(c.label) })),
     [columnsForTipo, visibleSet]
   );
   const orderedVisibleColumns = useMemo(
@@ -259,8 +277,15 @@ export default function DirectorioProfesionales({ tipo, title, singular, desc }:
     [columnsForTipo, visibleSet]
   );
 
-  const load = useCallback(async (q = "", spin = false) => {
-    if (spin) setRefreshSpin(true); else setLoading(true);
+  // modo "inicial": pantalla de carga; "buscar": solo el aviso pequeño junto al
+  // buscador (antes cada letra cambiaba toda la pantalla por la de carga y el
+  // buscador perdía el foco: solo se podía escribir una letra); "refrescar": el
+  // botón gira. Solo se aplica la última respuesta (las búsquedas se pisan).
+  const ultimaPeticion = useRef(0);
+  const [buscando, setBuscando] = useState(false);
+  const load = useCallback(async (q = "", modo: "inicial" | "buscar" | "refrescar" = "inicial") => {
+    const id = ++ultimaPeticion.current;
+    if (modo === "refrescar") setRefreshSpin(true); else if (modo === "buscar") setBuscando(true); else setLoading(true);
     setError("");
     try {
       const token = await getToken({ skipCache: true });
@@ -269,37 +294,56 @@ export default function DirectorioProfesionales({ tipo, title, singular, desc }:
       const res = await fetch(`/api/directorio?${params}`, { headers: { Authorization: `Bearer ${token}` } });
       const d = await safeJson(res);
       if (!res.ok) throw new Error(d.error || t("Error {status}", { status: res.status }));
-      setItems(d.data || []);
+      if (id === ultimaPeticion.current) setItems(d.data || []);
     } catch (e: any) {
-      setError(e.message || t("Error al cargar el directorio"));
+      if (id === ultimaPeticion.current) setError(e.message || t("Error al cargar el directorio"));
     } finally {
-      setLoading(false);
-      setRefreshSpin(false);
+      if (id === ultimaPeticion.current) { setLoading(false); setRefreshSpin(false); setBuscando(false); }
     }
   }, [getToken, tipo]);
 
   useEffect(() => { load(); }, [load]);
+  const primeraBusqueda = useRef(true);
   useEffect(() => {
-    const t = setTimeout(() => { load(search); setCurrentPage(1); }, 300);
-    return () => clearTimeout(t);
+    // La carga inicial ya la hace el efecto de arriba: no pedir la lista dos veces
+    if (primeraBusqueda.current) { primeraBusqueda.current = false; return; }
+    const tm = setTimeout(() => { load(search, "buscar"); setCurrentPage(1); }, 300);
+    return () => clearTimeout(tm);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
-  const handleRefresh = () => load(search, true);
+  // Ctrl+F (o Cmd+F) lleva al buscador, como indica la barra de abajo
+  const buscadorRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        buscadorRef.current?.focus();
+        buscadorRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const handleRefresh = () => load(search, "refrescar");
   const handleSort = (k: SortKey) => {
     if (k === sortKey) setSortDir(d => d === "asc" ? "desc" : "asc");
     else { setSortKey(k); setSortDir("asc"); }
   };
 
+  // Filtro por estado (Alta / Baja); se cuenta sobre lo que ha traído la búsqueda
+  const [filtroEstado, setFiltroEstado] = useState<"todos" | "Alta" | "Baja">("todos");
+  const nBaja = useMemo(() => items.filter(i => i.estado === "Baja").length, [items]);
   const sorted = useMemo(() => {
-    const arr = [...items];
+    const arr = items.filter(i => filtroEstado === "todos" || (filtroEstado === "Baja" ? i.estado === "Baja" : i.estado !== "Baja"));
     arr.sort((a, b) => {
       const av = sortKey === "nombre" ? `${a.first_name} ${a.last_name || ""}` : (a.colegio || "");
       const bv = sortKey === "nombre" ? `${b.first_name} ${b.last_name || ""}` : (b.colegio || "");
       return sortDir === "asc" ? av.localeCompare(bv, "es") : bv.localeCompare(av, "es");
     });
     return arr;
-  }, [items, sortKey, sortDir]);
+  }, [items, sortKey, sortDir, filtroEstado]);
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   useEffect(() => { if (currentPage > totalPages) setCurrentPage(1); }, [totalPages, currentPage]);
@@ -312,10 +356,18 @@ export default function DirectorioProfesionales({ tipo, title, singular, desc }:
     setDeleting(true);
     try {
       const token = await getToken({ skipCache: true });
-      await fetch(`/api/directorio/${deleteTarget.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch(`/api/directorio/${deleteTarget.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      // Antes se quitaba de la lista aunque el servidor no lo hubiera borrado
+      if (!res.ok && res.status !== 404) {
+        const d = await safeJson(res).catch(() => ({} as any));
+        throw new Error(d?.error || t("Error {status}", { status: res.status }));
+      }
       setItems(prev => prev.filter(i => i.id !== deleteTarget.id));
       setSelected(prev => prev === deleteTarget.id ? null : prev);
       setDeleteTarget(null);
+      aviso.ok(t("Enviado a la papelera de Base de datos"));
+    } catch (e: any) {
+      aviso.error(e?.message || t("No se pudo eliminar"));
     } finally {
       setDeleting(false);
     }
@@ -377,22 +429,39 @@ export default function DirectorioProfesionales({ tipo, title, singular, desc }:
       </div>
 
       {/* ── FILTROS / BÚSQUEDA ──────────────────────────────────── */}
-      <div className="px-6 py-2 border-b border-slate-200 bg-white flex items-center justify-between gap-3 flex-shrink-0 z-10">
-        <div className="relative">
-          <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder={t("Buscar...")}
-            className="w-56 pl-8 pr-7 py-1.5 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-100 placeholder:text-slate-300"
-          />
-          {search && (
-            <button onClick={() => setSearch("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-300 hover:text-slate-500">
-              <X size={11} />
-            </button>
-          )}
+      <div className="px-6 py-2 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-3 flex-shrink-0 z-10">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative">
+            {buscando
+              ? <Loader2 size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-red-400 animate-spin" />
+              : <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />}
+            <input
+              ref={buscadorRef}
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              onKeyDown={e => { if (e.key === "Escape" && search) { e.preventDefault(); setSearch(""); } }}
+              placeholder={tipo === "CONTRARIO" ? t("Nombre, NIF, correo o teléfono…") : t("Nombre, colegio, nº, correo, teléfono…")}
+              aria-label={t("Buscar")}
+              className="w-72 pl-8 pr-7 py-1.5 text-xs border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-red-400 focus:ring-1 focus:ring-red-100 placeholder:text-slate-300"
+            />
+            {search && (
+              <button onClick={() => { setSearch(""); buscadorRef.current?.focus(); }} title={t("Borrar búsqueda")} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-300 hover:text-slate-500">
+                <X size={11} />
+              </button>
+            )}
+          </div>
+          {/* Estado: Alta / Baja */}
+          <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5" role="group" aria-label={t("Estado")}>
+            {([["todos", t("Todos")], ["Alta", t("Alta")], ["Baja", t("Baja")]] as const).map(([k, lbl]) => (
+              <button key={k} type="button" onClick={() => { setFiltroEstado(k); setCurrentPage(1); }} aria-pressed={filtroEstado === k}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors ${filtroEstado === k ? "bg-white text-red-600 shadow-sm" : "text-slate-500 hover:text-slate-700"}`}>
+                {lbl}{k === "Baja" && nBaja > 0 ? ` (${nBaja})` : ""}
+              </button>
+            ))}
+          </div>
         </div>
         <span className="text-xs text-slate-400 whitespace-nowrap">
+          {sorted.length !== items.length && <span className="text-amber-600 font-semibold">{sorted.length} {t("de")} </span>}
           {items.length} {items.length === 1 ? t("registro") : t("registros")}
         </span>
       </div>
@@ -421,9 +490,12 @@ export default function DirectorioProfesionales({ tipo, title, singular, desc }:
                   <div className="flex flex-col items-center gap-3 text-slate-400">
                     <Icon size={36} className="opacity-15" />
                     <p className="font-medium text-sm">
-                      {search ? t("No hay registros que coincidan con la búsqueda") : t("No hay registros todavía")}
+                      {search || filtroEstado !== "todos" ? t("No hay registros que coincidan con la búsqueda") : t("No hay registros todavía")}
                     </p>
-                    {!search && (
+                    {(search || filtroEstado !== "todos") && (
+                      <button onClick={() => { setSearch(""); setFiltroEstado("todos"); }} className="text-red-600 text-xs font-bold hover:underline">{t("Quitar filtros")}</button>
+                    )}
+                    {!search && filtroEstado === "todos" && (
                       <button onClick={() => navigate(`/dashboard/${base}/new`)} className="text-red-600 text-xs font-bold hover:underline">{t("+ Crear")}{" "}{tipo === "CONTRARIO" ? t("la primera") : t("el primer")} {singular.toLowerCase()}
                       </button>
                     )}
@@ -496,8 +568,8 @@ export default function DirectorioProfesionales({ tipo, title, singular, desc }:
       <ColumnVisibilityModal
         open={showColumnModal}
         title={t("Columnas de {title}", { title: title })}
-        sourceLabel="Disponibles"
-        targetLabel="Visibles"
+        sourceLabel={t("Disponibles")}
+        targetLabel={t("Visibles")}
         availableItems={availableColumnItems}
         visibleItems={visibleColumnItems}
         onMoveToVisible={(keys) => setVisibleKeys(prev => [...prev, ...keys.filter(k => !prev.includes(k as ColumnKey)) as ColumnKey[]])}
@@ -511,7 +583,7 @@ export default function DirectorioProfesionales({ tipo, title, singular, desc }:
         <div className="fixed inset-0 z-[130] flex items-center justify-center bg-slate-950/40 backdrop-blur-sm px-4" onClick={() => setDeleteTarget(null)}>
           <div className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 shadow-2xl p-6" onClick={e => e.stopPropagation()}>
             <h3 className="text-base font-bold text-slate-900">{t("¿Eliminar")}{" "}{singular.toLowerCase()}?</h3>
-            <p className="text-sm text-slate-500 mt-1.5">{t("Se eliminará")}{" "}<strong>{deleteTarget.first_name} {deleteTarget.last_name || ""}</strong>{" "}{t("del directorio. Esta acción no se puede deshacer.")}</p>
+            <p className="text-sm text-slate-500 mt-1.5">{t("Se eliminará")}{" "}<strong>{deleteTarget.first_name} {deleteTarget.last_name || ""}</strong>{" "}{t("del directorio. Irá a la papelera de reciclaje de Base de datos, desde donde se puede recuperar.")}</p>
             <div className="flex items-center justify-end gap-2 mt-5">
               <button onClick={() => setDeleteTarget(null)} className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-100 transition-colors">{t("Cancelar")}</button>
               <button onClick={handleDelete} disabled={deleting} className="peligro inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 text-white text-sm font-bold hover:bg-red-700 disabled:opacity-50 transition-colors">

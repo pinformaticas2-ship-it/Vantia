@@ -5867,7 +5867,22 @@ export default function ExpedienteList() {
       return 0;
     });
     return rows;
-  }, [expedientes, filters, sort, dir]);
+  }, [expedientes, filters, sort, dir, showingArchived]);
+
+  // Si el expediente seleccionado deja de verse (filtro, búsqueda, «Ver
+  // archivados»…), se quita la selección: antes la barra seguía activa y
+  // Baja/Modificar/Duplicar actuaban sobre un expediente que no estaba en pantalla.
+  useEffect(() => {
+    if (selected && !filtered.some(e => e.id === selected)) setSelected(null);
+  }, [filtered, selected]);
+
+  // Esc cierra la ventana de exportar
+  useEffect(() => {
+    if (!showExportModal) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setShowExportModal(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showExportModal]);
 
   // Reset page when filter/sort changes
   useEffect(() => { setCurrentPage(1); }, [filters, sort, dir]);

@@ -914,6 +914,7 @@ export const getExpedienteHistorial = async (req: any, res: Response) => {
     const [
       expRes, actRes, filesRes, notesRes, tasksRes,
       taskFilesRes, facturasRes, presupuestosRes, emailsRes, agendaRes, taskActRes,
+      apuntesRes, notifRes,
     ] = await Promise.all([
       pool.query(
         `SELECT id, anio, num_exp, descripcion, estado, created_at, updated_at, fecha_inicio, fecha_cierre FROM expedientes WHERE id=$1 AND organizacion_id=$2`,
@@ -973,6 +974,17 @@ export const getExpedienteHistorial = async (req: any, res: Response) => {
          ORDER BY al.created_at ASC`,
         [id]
       ),
+      // Libro de apuntes y notificaciones judiciales (antes no salían en el registro)
+      pool.query(
+        `SELECT concepto, tipo, categoria, importe, created_by, created_at
+         FROM expediente_apuntes WHERE expediente_id=$1 ORDER BY created_at ASC`,
+        [id]
+      ).catch(() => ({ rows: [] as any[] })),
+      pool.query(
+        `SELECT titulo, tipo, estado, fecha_recepcion, fecha_limite, created_by, created_at
+         FROM exp_notificaciones WHERE expediente_id=$1 ORDER BY created_at ASC`,
+        [id]
+      ).catch(() => ({ rows: [] as any[] })),
     ]);
 
     if (!expRes.rows.length) return res.status(404).json({ error: 'Expediente no encontrado' });
@@ -1053,6 +1065,28 @@ export const getExpedienteHistorial = async (req: any, res: Response) => {
         title: tf.document_name || tf.original_name,
         user_name: tf.created_by,
         meta: { task_titulo: tf.task_titulo, size_bytes: tf.size_bytes, mimetype: tf.mimetype },
+      });
+    }
+
+    // ── Libro de apuntes ─────────────────────────────────────────────────────
+    for (const a of apuntesRes.rows) {
+      events.push({
+        type: 'apunte',
+        timestamp: a.created_at,
+        title: a.concepto,
+        user_name: a.created_by,
+        meta: { total: a.importe, tipo: a.categoria || a.tipo },
+      });
+    }
+
+    // ── Notificaciones judiciales ────────────────────────────────────────────
+    for (const n of notifRes.rows) {
+      events.push({
+        type: 'notificacion',
+        timestamp: n.created_at,
+        title: n.titulo,
+        user_name: n.created_by,
+        meta: { estado: n.estado, plazo: n.fecha_limite, tipo: n.tipo },
       });
     }
 

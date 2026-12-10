@@ -53,4 +53,12 @@ registrarEn({
   // Servidor
   'Tipo de ficha no válido.': 'Invalid record type.', 'No hay filas que importar.': 'There are no rows to import.',
   'Solo se puede borrar del todo lo que está en la papelera.': 'Only records in the recycle bin can be deleted for good.',
+  'No se pudo completar': 'Could not be completed',
+  // Listas de procuradores, abogados y partes contrarias
+  'Enviado a la papelera de Base de datos': 'Moved to the Database recycle bin',
+  'No se pudo eliminar': 'Could not delete',
+  'Nombre, NIF, correo o teléfono…': 'Name, tax ID, email or phone…',
+  'Nombre, colegio, nº, correo, teléfono…': 'Name, bar, no., email, phone…',
+  'Quitar filtros': 'Clear filters',
+  'del directorio. Irá a la papelera de reciclaje de Base de datos, desde donde se puede recuperar.': 'from the directory. It will go to the Database recycle bin, where it can be restored.',
 });

@@ -94,7 +94,7 @@ import DatosExpediente from "../components/expediente/DatosExpediente";
 import { PlazosYAgenda, Comunicaciones } from "../components/expediente/Cronologias";
 import { ConflictoAviso, ClienteRapido } from "../components/expediente/PartesExtras";
 import { apiFetch } from "../lib/api";
-import { t, t as tr, tn } from '../lib/i18n';
+import { t, t as tr, tn, locale } from '../lib/i18n';
 import { abrirEnEscritorio, abrirEnOffice, conectorConfirmado } from '../lib/abrirEnEscritorio';
 import EditorPdf, { esPdf } from '../components/EditorPdf';
 
@@ -3976,6 +3976,16 @@ const CATEGORIAS_APUNTE: { k: string; l: string; categoria: string; tipo: "cargo
   { k: "otro_abono", l: "Otro abono (ha pagado)", categoria: "otro", tipo: "abono" },
 ];
 const claveApunte = (a: any) => (a.categoria && a.categoria !== "otro" ? a.categoria : a.tipo === "abono" ? "otro_abono" : "otro_cargo");
+// «Qué es» a partir del concepto, mientras no se elija a mano: antes venía
+// siempre «Honorarios» y un «Provisión de fondos» acababa contado como trabajo.
+function claseDesdeConcepto(concepto: string): string | null {
+  const c = concepto.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  if (/provision|pago a cuenta|entrega a cuenta|anticipo|fondos|retainer|deposit|on account/.test(c)) return "provision";
+  if (/suplido|gasto|tasa|arancel|notar|registro|copias?|burofax|envio|mensajer|desplazamiento|procurador|perito|traduc|expense|disbursement|court fee|travel/.test(c)) return "gasto";
+  if (/honorario|minuta|trabajo|redaccion|asistencia|consulta|legal fee|fees/.test(c)) return "honorario";
+  if (/ha pagado|abono|devolucion|cobro|refund|payment received/.test(c)) return "otro_abono";
+  return null;
+}
 
 function TabApuntesEconomicos({ expedienteId, locked = false, onCambio }: { expedienteId: string; locked?: boolean; onCambio?: () => void }) {
   const { getToken } = useAuth();
@@ -4006,7 +4016,8 @@ function TabApuntesEconomicos({ expedienteId, locked = false, onCambio }: { expe
 
   useEffect(() => { load(); }, [load]);
 
-  const resetForm = () => setForm({ concepto: "", clase: "honorario", importe: "", fecha: new Date().toISOString().slice(0, 10), notas: "" });
+  const claseElegida = useRef(false);
+  const resetForm = () => { claseElegida.current = false; setForm({ concepto: "", clase: "honorario", importe: "", fecha: new Date().toISOString().slice(0, 10), notas: "" }); };
 
   const handleSave = async () => {
     if (!form.concepto.trim() || !form.importe) return;
@@ -4080,14 +4091,18 @@ function TabApuntesEconomicos({ expedienteId, locked = false, onCambio }: { expe
                 <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("Concepto *")}</label>
                 <input
                   value={form.concepto}
-                  onChange={e => setForm(f => ({ ...f, concepto: e.target.value }))}
+                  onChange={e => {
+                    const concepto = e.target.value;
+                    const sugerida = !claseElegida.current && !editId ? claseDesdeConcepto(concepto) : null;
+                    setForm(f => ({ ...f, concepto, ...(sugerida ? { clase: sugerida } : {}) }));
+                  }}
                   placeholder={t("Ej: Minuta honorarios, Pago a cuenta...")}
                   className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-1 focus:ring-red-400"
                 />
               </div>
               <div>
                 <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1" htmlFor="apunte-clase">{t("Qué es *")}</label>
-                <select id="apunte-clase" value={form.clase} onChange={e => setForm(f => ({ ...f, clase: e.target.value }))} className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-1 focus:ring-red-400">
+                <select id="apunte-clase" value={form.clase} onChange={e => { claseElegida.current = true; setForm(f => ({ ...f, clase: e.target.value })); }} className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 bg-white focus:outline-none focus:ring-1 focus:ring-red-400">
                   {CATEGORIAS_APUNTE.map((c) => <option key={c.k} value={c.k}>{t(c.l)}</option>)}
                 </select>
               </div>
@@ -4941,6 +4956,14 @@ export default function ExpedienteDetail() {
   const [historialLoading, setHistorialLoading] = useState(false);
   const shouldOpenNuevaActuacion = searchParams.get("newActuacion") === "1";
   const shouldOpenNuevaTarea = searchParams.get("newTarea") === "1";
+  // «+ Tarea o plazo» desde «Plazos y agenda → Todo»: además de cambiar de
+  // pestaña abre el formulario (antes había que pulsar otra vez «Nueva tarea»).
+  const [crearTareaYa, setCrearTareaYa] = useState(false);
+  // Al salir de «Tareas y plazos» se olvida, para no abrir el formulario al volver
+  useEffect(() => {
+    if (crearTareaYa && (tab !== "plazos" || subDe("plazos") !== "tareas")) setCrearTareaYa(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, subs, crearTareaYa]);
   const initialTareaType = searchParams.get("type") || "";
 
   useEffect(() => {
@@ -5430,7 +5453,11 @@ export default function ExpedienteDetail() {
             {tab === "plazos" && subDe("plazos") === "todo" && (
               <PlazosYAgenda expedienteId={id!} agendaEventos={agendaEvents} miembros={miembros}
                 locked={exp?.estado === "cerrado" || exp?.estado === "archivado"} onCambio={alCambiar}
-                onIr={(s) => setSubs((p) => ({ ...p, plazos: s }))} />
+                onIr={(s) => {
+                  setSubs((p) => ({ ...p, plazos: s }));
+                  if (s === "tareas") setCrearTareaYa(true);
+                  if (s === "agenda") setShowAgendaForm(true);
+                }} />
             )}
             {tab === "plazos" && subDe("plazos") === "tareas" && (
               <TabTareas
@@ -5439,7 +5466,7 @@ export default function ExpedienteDetail() {
                 expedienteRef={exp.ref_expediente || `${exp.anio}/${exp.num_exp}`}
                 juzgado={exp.juzgado}
                 numProc={exp.num_autos}
-                initialCreate={shouldOpenNuevaTarea}
+                initialCreate={shouldOpenNuevaTarea || crearTareaYa}
                 initialType={initialTareaType}
                 locked={exp?.estado === "cerrado" || exp?.estado === "archivado"}
               />
@@ -5655,15 +5682,17 @@ export default function ExpedienteDetail() {
                 correo_borrador:         { label: "Borrador correo",     Icon: MessageSquare as HistIcon,iconBg: "bg-slate-100",    iconColor: "text-slate-500",    badge: "bg-slate-50 text-slate-500 border-slate-200"        },
                 agenda:                  { label: "Evento agenda",       Icon: Calendar     as HistIcon, iconBg: "bg-orange-100",   iconColor: "text-orange-600",   badge: "bg-orange-50 text-orange-700 border-orange-200"     },
                 relacionado:             { label: "Exp. relacionado",    Icon: Link2        as HistIcon, iconBg: "bg-cyan-100",     iconColor: "text-cyan-600",     badge: "bg-cyan-50 text-cyan-700 border-cyan-200"           },
+                apunte:                  { label: "Apunte económico",    Icon: Banknote     as HistIcon, iconBg: "bg-lime-100",     iconColor: "text-lime-700",     badge: "bg-lime-50 text-lime-700 border-lime-200"           },
+                notificacion:            { label: "Notificación judicial", Icon: Gavel      as HistIcon, iconBg: "bg-yellow-100",   iconColor: "text-yellow-700",   badge: "bg-yellow-50 text-yellow-700 border-yellow-200"     },
               };
 
-              const fmtFull   = (d: string) => new Date(d).toLocaleString("es-ES", { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
-              const fmtTime   = (d: string) => { const dt = new Date(d); return isNaN(dt.getTime()) ? "" : dt.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }); };
-              const fmtDay    = (d: string) => new Date(d).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-              const fmtMini   = (d: string) => new Date(d).toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
+              const fmtFull   = (d: string) => new Date(d).toLocaleString(locale(), { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+              const fmtTime   = (d: string) => { const dt = new Date(d); return isNaN(dt.getTime()) ? "" : dt.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }); };
+              const fmtDay    = (d: string) => new Date(d).toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+              const fmtMini   = (d: string) => new Date(d).toLocaleDateString(locale(), { day: "2-digit", month: "short", year: "numeric" });
               const fmtBytes  = (b: number) => b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(0)} KB` : `${(b / 1048576).toFixed(1)} MB`;
-              const fmtEuros  = (v: any) => v != null ? Number(v).toLocaleString("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }) : null;
-              const dayKey    = (d: string) => new Date(d).toLocaleDateString("es-ES", { year: "numeric", month: "2-digit", day: "2-digit" });
+              const fmtEuros  = (v: any) => v != null ? Number(v).toLocaleString(locale(), { style: "currency", currency: "EUR", maximumFractionDigits: 0 }) : null;
+              const dayKey    = (d: string) => new Date(d).toLocaleDateString(locale(), { year: "numeric", month: "2-digit", day: "2-digit" });
 
               if (historialLoading) return (
                 <div className="flex items-center justify-center py-16">

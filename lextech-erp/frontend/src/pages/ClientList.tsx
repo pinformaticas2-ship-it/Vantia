@@ -1942,8 +1942,12 @@ export default function ClientList() {
       // Escribiendo en un campo (p. ej. el nombre de un adjunto) no hay atajos.
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) && e.key !== "Escape" && !e.ctrlKey && !e.metaKey) return;
-      if (e.key === "Enter" && selected) navigate(`/dashboard/clientes/${selected}`);
-      if (e.key === "Escape") setSelected(null);
+      // Enter sobre un botón o enlace lo pulsa a él; no abre además la ficha
+      if (e.key === "Enter" && selected && !(el && el.closest("button, a, [role=button], [role=menuitem]"))) navigate(`/dashboard/clientes/${selected}`);
+      if (e.key === "Escape") {
+        if (showExportModal) { setShowExportModal(false); return; }
+        setSelected(null);
+      }
       if ((e.ctrlKey || e.metaKey) && e.key === "f") {
         e.preventDefault();
         firstInputRef.current?.focus();
@@ -1951,7 +1955,7 @@ export default function ClientList() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selected, navigate]);
+  }, [selected, navigate, showExportModal]);
 
   // ── Render: carga ──────────────────────────────────────────
   if (loading) return (

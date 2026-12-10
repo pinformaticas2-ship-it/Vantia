@@ -26,7 +26,7 @@ registrarEn({
   "Representamos a": "We represent", "Propio": "Own", "Propio (clientes)": "Own (clients)", "Contrarios": "Opposing parties",
   "Abogado Propio": "Own lawyer", "Procurador/a de los Tribunales": "Court representative (procurador)",
   "En Juicio": "In court", "En juicio": "In court", "Cierre": "Closing", "Reapertura": "Reopening", "Cerrado": "Closed",
-  "Exp. relacionado": "Related case", "Exp. relacionados": "Related cases", "Historial Expediente": "Case history",
+  "Exp. relacionado": "Related case", "Apunte económico": "Ledger entry", "Notificación judicial": "Court notice", "Exp. relacionados": "Related cases", "Historial Expediente": "Case history",
   "Tareas/Plazos": "Tasks/Deadlines", "Tareas / Plazos": "Tasks / Deadlines", "Tareas-Plazos": "Tasks-Deadlines",
   "Expedientes / Clientes": "Cases / Clients", "Datos": "Details", "Cobros": "Collections", "Contrato": "Contract",
   "Presupuesto": "Quote", "Pago / Factura": "Payment / Invoice", "Imp. Cobros Vencidos Pdtes.": "Overdue outstanding amount",

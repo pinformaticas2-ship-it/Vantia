@@ -82,15 +82,21 @@ export const getProfesionales = async (req: any, res: Response) => {
     const vals: any[] = [tipo, req.organizacionId];
     if (q) {
       vals.push(`%${q}%`);
+      const nTxt = vals.length;
+      // Teléfonos: se comparan solo las cifras («600 12 34» encuentra «600123456»)
+      const cifras = q.replace(/\D/g, '');
+      vals.push(cifras.length >= 3 ? `%${cifras}%` : null);
+      const nTel = vals.length;
+      const tel = (c: string) => `regexp_replace(COALESCE(${c}, ''), '\\D', '', 'g') ILIKE $${nTel}`;
       conds.push(`(
-        unaccent(COALESCE(first_name, '')) ILIKE unaccent($${vals.length})
-        OR unaccent(COALESCE(last_name, '')) ILIKE unaccent($${vals.length})
-        OR unaccent(COALESCE(despacho, '')) ILIKE unaccent($${vals.length})
-        OR unaccent(COALESCE(colegio, '')) ILIKE unaccent($${vals.length})
-        OR unaccent(COALESCE(address_town, '')) ILIKE unaccent($${vals.length})
-        OR COALESCE(num_colegiado, '') ILIKE $${vals.length}
-        OR COALESCE(nif_cif, '') ILIKE $${vals.length}
-        OR COALESCE(email, '') ILIKE $${vals.length}
+        unaccent(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) ILIKE unaccent($${nTxt})
+        OR unaccent(COALESCE(despacho, '')) ILIKE unaccent($${nTxt})
+        OR unaccent(COALESCE(colegio, '')) ILIKE unaccent($${nTxt})
+        OR unaccent(COALESCE(address_town, '')) ILIKE unaccent($${nTxt})
+        OR COALESCE(num_colegiado, '') ILIKE $${nTxt}
+        OR COALESCE(nif_cif, '') ILIKE $${nTxt}
+        OR COALESCE(email, '') ILIKE $${nTxt}
+        OR ($${nTel}::text IS NOT NULL AND (${tel('phone_1')} OR ${tel('phone_2')} OR ${tel('phone_3')} OR ${tel('mobile')}))
       )`);
     }
 
