@@ -1254,6 +1254,13 @@ export default function AdjuntosModal({
                             {f.document_name || f.original_name}
                           </span>
                           <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${fi.color}`}>{fi.label}</span>
+                          {/* Último cambio: fecha y quién (igual que la columna «Modificado» de la lista) */}
+                          {f.updated_at && f.updated_at !== f.created_at && (
+                            <span className="text-[9px] leading-tight text-slate-400 text-center w-full" title={t("Modificado")}>
+                              {new Date(f.updated_at).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })}
+                              {f.updated_by_name && <span className="block truncate text-slate-500" title={f.updated_by_name}>{f.updated_by_name}</span>}
+                            </span>
+                          )}
                         </div>
                       );
                     })}
