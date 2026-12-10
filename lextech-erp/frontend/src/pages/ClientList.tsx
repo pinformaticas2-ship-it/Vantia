@@ -1939,6 +1939,9 @@ export default function ClientList() {
   // ── Teclado ─────────────────────────────────────────────────
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Escribiendo en un campo (p. ej. el nombre de un adjunto) no hay atajos.
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) && e.key !== "Escape" && !e.ctrlKey && !e.metaKey) return;
       if (e.key === "Enter" && selected) navigate(`/dashboard/clientes/${selected}`);
       if (e.key === "Escape") setSelected(null);
       if ((e.ctrlKey || e.metaKey) && e.key === "f") {

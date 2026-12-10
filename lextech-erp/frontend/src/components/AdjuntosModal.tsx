@@ -581,6 +581,42 @@ export default function AdjuntosModal({
     void loadFiles(true);
   };
 
+  // ── Nombre y tipo en la propia fila (10/12/2026) ───────────
+  const TIPOS_ADJUNTO = ["Sin clasificar", "AUTO", "ESCRITO PROCESAL", "FACTURAS", "PODER", "EVIDENCIA"];
+  const guardarCampos = async (f: any, cambios: { document_name?: string; attachment_type?: string }) => {
+    const nombre = cambios.document_name !== undefined ? cambios.document_name.trim() : (f.document_name || "");
+    const tipo = cambios.attachment_type ?? (f.attachment_type || "Sin clasificar");
+    if (nombre === (f.document_name || "") && tipo === (f.attachment_type || "Sin clasificar")) return;
+    const ext = (f.original_name || "").match(/\.[^.]+$/)?.[0] || "";
+    setFiles((prev) => prev.map((x) => (x.id !== f.id ? x : {
+      ...x, document_name: nombre || null, attachment_type: tipo, original_name: nombre ? `${nombre}${ext}` : x.original_name,
+      updated_at: new Date().toISOString(),
+    })));
+    previewCache.current.delete(f.id);
+    try {
+      const token = await getToken({ skipCache: true });
+      const res = await fetch(`/api/files/${entityId}/${f.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ document_name: nombre, attachment_type: tipo }),
+      });
+      const datos = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(datos?.error || `HTTP ${res.status}`);
+      const hora = datos?.data?.updated_at;
+      if (hora) setFiles((prev) => prev.map((x) => (x.id === f.id ? { ...x, updated_at: hora } : x)));
+    } catch (e: any) {
+      setErrorMsg(t("Error al guardar: {v}", { v: e?.message || "Error de conexión" }));
+      void loadFiles(true);
+    }
+  };
+  // Tab / Mayús+Tab saltan de nombre en nombre.
+  const irANombre = (desde: HTMLInputElement, paso: 1 | -1) => {
+    const todos = [...document.querySelectorAll<HTMLInputElement>("input[data-nombre-adj]")];
+    const otro = todos[todos.indexOf(desde) + paso];
+    desde.blur();
+    otro?.focus();
+  };
+
   // ── Render ─────────────────────────────────────────────────
   // Compute filtered files
   const tipoOptions = ["Todos", "Sin clasificar", "AUTO", "ESCRITO PROCESAL", "FACTURAS", "PODER", "EVIDENCIA"];
@@ -1078,14 +1114,41 @@ export default function AdjuntosModal({
                             </div>
                           </td>
                           {/* Nombre documento */}
-                          <td className="px-3 py-2.5 text-xs text-slate-500 max-w-[170px] hidden lg:table-cell">
-                            <span className="truncate block" title={f.document_name}>{f.document_name || <span className="italic text-slate-300">—</span>}</span>
+                          <td className="px-2 py-2 text-xs text-slate-500 min-w-[170px] hidden lg:table-cell" title={f.document_name || ""} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                            <input
+                              key={`${f.id}-${f.document_name || ""}`}
+                              data-nombre-adj=""
+                              defaultValue={f.document_name || ""}
+                              onFocus={(e) => e.currentTarget.select()}
+                              onKeyDown={(e) => {
+                                const el = e.currentTarget;
+                                e.stopPropagation(); // que Enter/Esc no lleguen a los atajos de la lista ni cierren la ventana
+                                if (e.key === "Enter") { e.preventDefault(); el.blur(); }
+                                else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); el.value = f.document_name || ""; el.blur(); }
+                                else if (e.key === "Tab") { e.preventDefault(); irANombre(el, e.shiftKey ? -1 : 1); }
+                              }}
+                              onBlur={(e) => {
+                                const v = e.currentTarget.value.trim();
+                                if (!v) { e.currentTarget.value = f.document_name || ""; return; }
+                                void guardarCampos(f, { document_name: v });
+                              }}
+                              placeholder={t("Escribe el nombre…")}
+                              title={t("Escribe el nombre. Enter guarda, Tab pasa al siguiente.")}
+                              className="w-full truncate rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 outline-none transition-colors placeholder:italic placeholder:text-slate-400 hover:border-slate-300 focus:border-red-300 focus:ring-2 focus:ring-red-100"
+                            />
                           </td>
                           {/* Tipo */}
-                          <td className="px-3 py-2.5 hidden md:table-cell">
-                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${fi.color}`}>
-                              {f.attachment_type || t("Sin clasificar")}
-                            </span>
+                          <td className="px-3 py-2.5 hidden md:table-cell" onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+                            <select
+                              value={f.attachment_type || "Sin clasificar"}
+                              onChange={(e) => void guardarCampos(f, { attachment_type: e.target.value })}
+                              aria-label={t("Tipo de adjunto")}
+                              className={`cursor-pointer rounded border-0 px-1.5 py-1 text-[10px] font-bold outline-none focus:ring-2 focus:ring-red-100 ${fi.color}`}
+                            >
+                              {[...TIPOS_ADJUNTO, ...(f.attachment_type && !TIPOS_ADJUNTO.includes(f.attachment_type) ? [f.attachment_type] : [])].map((tipo) => (
+                                <option key={tipo} value={tipo}>{t(tipo)}</option>
+                              ))}
+                            </select>
                           </td>
                           {/* Tamaño */}
                           <td className="px-3 py-2.5 text-xs text-slate-400 whitespace-nowrap hidden md:table-cell">{fmtSize(f.size_bytes)}</td>
