@@ -19,7 +19,7 @@ import { useUndoDelete } from "../lib/useUndoDelete";
 import { Modal } from "./Modal";
 import PdfToolModal, { isPdfToolCompatible } from "./PdfToolModal";
 import { aviso } from "../lib/avisos";
-import { t, tn } from '../lib/i18n';
+import { t, tn, locale } from '../lib/i18n';
 
 // ── helpers ───────────────────────────────────────────────────
 function fileIcon(mime: string, name: string) {
@@ -1037,6 +1037,7 @@ export default function AdjuntosModal({
                       <th className="px-3 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest hidden lg:table-cell">{t("Nombre Documento")}</th>
                       <th className="px-3 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest hidden md:table-cell">{t("Tipo")}</th>
                       <th className="px-3 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest hidden md:table-cell">{t("Tamaño")}</th>
+                      <th className="px-3 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest hidden lg:table-cell">{t("Modificado")}</th>
                       <th className="px-3 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest hidden xl:table-cell">{t("Usuario")}</th>
                       <th className="px-3 py-2.5 text-[10px] font-bold text-slate-400 uppercase tracking-widest w-24"></th>
                     </tr>
@@ -1044,7 +1045,7 @@ export default function AdjuntosModal({
                   <tbody className="divide-y divide-slate-50">
                     {visibleFiles.length === 0 ? (
                       <tr>
-                        <td colSpan={8}>
+                        <td colSpan={9}>
                           {/* Empty state con zona de drop visual */}
                           <div
                             className="flex flex-col items-center justify-center py-16 text-slate-400 cursor-pointer group"
@@ -1152,6 +1153,12 @@ export default function AdjuntosModal({
                           </td>
                           {/* Tamaño */}
                           <td className="px-3 py-2.5 text-xs text-slate-400 whitespace-nowrap hidden md:table-cell">{fmtSize(f.size_bytes)}</td>
+                          {/* Modificado — se actualiza al cambiar nombre o tipo en la fila */}
+                          <td className="px-3 py-2.5 text-xs text-slate-400 whitespace-nowrap hidden lg:table-cell">
+                            {f.updated_at && f.updated_at !== f.created_at
+                              ? new Date(f.updated_at).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })
+                              : <span className="text-slate-300">—</span>}
+                          </td>
                           {/* Usuario */}
                           <td className="px-3 py-2.5 text-xs text-slate-400 max-w-[110px] hidden xl:table-cell">
                             <span className="truncate block">{f.created_by || "—"}</span>
