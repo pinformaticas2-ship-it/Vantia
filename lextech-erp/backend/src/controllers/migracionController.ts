@@ -550,7 +550,8 @@ export const deshacerLote = async (req: any, res: Response) => {
           await db.query(`DELETE FROM ${tabla} WHERE id::text = ANY($1::text[]) AND organizacion_id = $2`, [ids, org]);
         }
       }
-      await db.query(`UPDATE migracion_lotes SET estado = 'deshecho', deshecho_at = NOW(), deshecho_por = $2 WHERE id = $1`, [lote.id, reqUserName(req)]);
+      const quien = (req.auth?.userId ? await resolveUserName(req.auth.userId).catch(() => null) : null) || reqUserName(req);
+      await db.query(`UPDATE migracion_lotes SET estado = 'deshecho', deshecho_at = NOW(), deshecho_por = $2 WHERE id = $1`, [lote.id, quien]);
       await db.query('COMMIT');
     } catch (e) {
       await db.query('ROLLBACK').catch(() => {});

@@ -3,7 +3,8 @@ import { startDropboxConnect } from '../lib/dropboxConnect';
 import { DriveLogo, DropboxLogo } from '../components/StorageStatusIcons';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, Database, SlidersHorizontal, UserRound } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Database, FileArchive, SlidersHorizontal, UserRound } from 'lucide-react';
+import MigracionesPanel from '../components/MigracionesPanel';
 import { AlertTriangle, Bell, BellOff, BellRing, BookOpen, Building2, Camera, Check, ChevronDown, Cloud, Crown, Facebook, Gavel, History, Info, Instagram, KeyRound, LifeBuoy, Link2, Loader2, Lock, LockKeyhole, MessageCircle, Clock3, Mail as MailIcon, Phone, Palette, Plug, Plus, Settings, ShieldCheck, Sparkles, Trash2, UsersRound, Volume2, X, Zap } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@clerk/clerk-react';
@@ -106,8 +107,8 @@ const PALETTES: {
   },
 ];
 
-const SECCIONES_VALIDAS: string[] = ['apariencia', 'perfil', 'preferencias', 'manual', 'misdatos', 'ayuda', 'notificaciones', 'despacho', 'seguridad', 'integraciones', 'automatizaciones', 'skills', 'trazabilidad', 'privacidad', 'usuarios'];
-type SectionKey = 'apariencia' | 'perfil' | 'preferencias' | 'manual' | 'misdatos' | 'ayuda' | 'notificaciones' | 'despacho' | 'seguridad' | 'integraciones' | 'automatizaciones' | 'skills' | 'trazabilidad' | 'privacidad' | 'usuarios';
+const SECCIONES_VALIDAS: string[] = ['apariencia', 'perfil', 'preferencias', 'manual', 'misdatos', 'ayuda', 'notificaciones', 'despacho', 'seguridad', 'integraciones', 'automatizaciones', 'skills', 'trazabilidad', 'privacidad', 'usuarios', 'migraciones'];
+type SectionKey = 'apariencia' | 'perfil' | 'preferencias' | 'manual' | 'misdatos' | 'ayuda' | 'notificaciones' | 'despacho' | 'seguridad' | 'integraciones' | 'automatizaciones' | 'skills' | 'trazabilidad' | 'privacidad' | 'usuarios' | 'migraciones';
 
 // 14/10/2026: Ajustes en dos grupos -- lo tuyo (Mi cuenta) y lo del despacho.
 const SECCIONES_CUENTA: { key: SectionKey; label: string; icon: any }[] = [
@@ -128,6 +129,7 @@ const SECCIONES_DESPACHO: { key: SectionKey; label: string; icon: any; soloGesto
   { key: 'trazabilidad',    label: t("Trazabilidad"),         icon: History },
   { key: 'privacidad',      label: t("Datos del despacho (RGPD)"),   icon: Database, soloGestor: true },
   { key: 'usuarios',        label: t("Gestión de Usuarios"),  icon: UsersRound, soloGestor: true },
+  { key: 'migraciones',     label: t("Migraciones"),          icon: FileArchive, soloGestor: true },
 ];
 
 const OTHER_SECTIONS: { key: SectionKey; label: string; desc: string; icon: any }[] = [
@@ -2344,6 +2346,8 @@ export default function Configuracion() {
             <PreferenciasTrabajoPanel />
           ) : activeSection === 'privacidad' && esGestor ? (
             <PrivacidadPanel />
+          ) : activeSection === 'migraciones' && esGestor ? (
+            <MigracionesPanel />
           ) : activeSection === 'notificaciones' ? (
             <>
               <CabeceraAjuste icon={Bell} titulo={t('Notificaciones')}
