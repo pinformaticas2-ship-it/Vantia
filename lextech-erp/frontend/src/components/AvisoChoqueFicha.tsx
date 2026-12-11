@@ -130,3 +130,36 @@ export function AvisoChoqueFicha({ choque, base, mios, suyos, etiqueta, onJuntar
     </Modal>
   );
 }
+
+// ── Para fichas con valores de cualquier tipo (clientes, expedientes) ───────
+// Fechas ISO y del formulario, importes «1500.00» y «1500», listas… se
+// comparan por su texto normalizado para no dar choques falsos.
+export function texto(v: unknown): string {
+  if (v == null) return "";
+  if (Array.isArray(v)) return v.map((x) => (x && typeof x === "object" ? Object.values(x).filter(Boolean).join(" ") : String(x ?? ""))).filter(Boolean).join(", ");
+  if (typeof v === "object") return JSON.stringify(v);
+  const s = String(v).trim();
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return s.slice(0, 10);
+  // Importes («1500.00» = «1500»); no códigos largos como el NIG, que perderían cifras
+  if (/^-?\d{1,12}(\.\d+)?$/.test(s)) return String(Number(s));
+  return s;
+}
+export const aTexto = (o: Record<string, any> | null | undefined, claves: string[]): Valores =>
+  Object.fromEntries(claves.map((k) => [k, texto(o?.[k])]));
+
+/** Como juntar(), pero conservando los valores originales (listas, números…). */
+export function juntarObjetos(base: Record<string, any>, mios: Record<string, any>, suyos: Record<string, any>, claves: string[], ganan: "mios" | "suyos") {
+  const tb = aTexto(base, claves), tm = aTexto(mios, claves), ts = aTexto(suyos, claves);
+  const r: Record<string, any> = {};
+  for (const k of claves) {
+    const yo = tm[k] !== tb[k], ellos = ts[k] !== tb[k];
+    r[k] = yo && (!ellos || ganan === "mios" || tm[k] === ts[k]) ? mios[k] : suyos[k];
+  }
+  return r;
+}
+
+/** Hay choque de verdad (y no solo un updated_at distinto) si el otro tocó algo que yo también miro. */
+export const hayCambiosAjenos = (base: Record<string, any>, suyos: Record<string, any>, claves: string[]) => {
+  const tb = aTexto(base, claves), ts = aTexto(suyos, claves);
+  return claves.some((k) => tb[k] !== ts[k]);
+};

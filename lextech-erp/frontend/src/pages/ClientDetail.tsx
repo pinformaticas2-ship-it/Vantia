@@ -28,6 +28,57 @@ import { useAvisoSalida } from "../lib/borradores";
 import { t, t as tr, tn } from '../lib/i18n';
 import { estadoCliente } from '../lib/estadoCliente';
 import { traducirActividad } from "../lib/actividad";
+import { AvisoChoqueFicha, aTexto, juntarObjetos, type Choque } from "../components/AvisoChoqueFicha";
+
+// Cliente de la base de datos → valores del formulario de edición
+const formDesdeCliente = (c: any): Record<string, any> => ({
+    first_name: c.first_name || "",
+    last_name: c.last_name || "",
+    commercial_name: c.commercial_name || "",
+    type: c.type || "CLIENTE",
+    client_status: c.client_status || "Alta",
+    document_type: c.document_type || "DNI",
+    nif_cif: c.nif_cif || "",
+    legal_nature: c.legal_nature || "",
+    gender: c.gender || "",
+    birth_date: c.birth_date ? c.birth_date.slice(0, 10) : "",
+    nationality: c.nationality || "",
+    expedition_country: c.expedition_country || "",
+    address_street: c.address_street || "",
+    address_town: c.address_town || "",
+    address_cp: c.address_cp || "",
+    address_province: c.address_province || "",
+    address_country: c.address_country || "",
+    email: c.email || "",
+    phone_1: c.phone_1 || "",
+    phone_mobile: c.phone_mobile || "",
+    phone_2: c.phone_2 || "",
+    phone_3: c.phone_3 || "",
+    phone_fax: c.phone_fax || "",
+    website: c.website || "",
+    date_alta: c.date_alta ? c.date_alta.slice(0, 10) : "",
+    date_baja: c.date_baja ? c.date_baja.slice(0, 10) : "",
+    lopd: c.lopd || "",
+    commercial_communications: c.commercial_communications || "",
+    idioma: c.idioma || "es",
+    center: c.center || "",
+    iban: c.iban || "",
+    bic: c.bic || "",
+    mandato_numero: c.mandato_numero || "",
+    mandato_fecha: c.mandato_fecha ? String(c.mandato_fecha).slice(0, 10) : "",
+    referencia_cliente: c.referencia_cliente || "",
+  });
+// Nombres de los campos para el aviso de «otra persona lo ha cambiado»
+const ETIQUETAS_CLIENTE: Record<string, string> = {
+  first_name: "Nombre", last_name: "Apellidos", commercial_name: "Nombre comercial", type: "Tipo", client_status: "Estado",
+  document_type: "Tipo de documento", nif_cif: "NIF / CIF", legal_nature: "Naturaleza jurídica", gender: "Sexo",
+  birth_date: "Fecha de nacimiento", nationality: "Nacionalidad", expedition_country: "País de expedición",
+  address_street: "Dirección", address_town: "Población", address_cp: "Código Postal", address_province: "Provincia",
+  address_country: "País", email: "Correo Electrónico", phone_1: "Teléfono 1", phone_mobile: "Móvil", phone_2: "Teléfono 2",
+  phone_3: "Teléfono 3", phone_fax: "Fax", website: "Página web", date_alta: "Fecha de alta", date_baja: "Fecha de baja",
+  lopd: "LOPD", commercial_communications: "Comunicaciones comerciales", idioma: "Idioma", center: "Centro",
+  iban: "IBAN", bic: "BIC", mandato_numero: "Nº de mandato", mandato_fecha: "Fecha del mandato", referencia_cliente: "Referencia del cliente",
+};
 
 // ── helpers ───────────────────────────────────────────────────
 const statusColor: Record<string, string> = {
@@ -2126,48 +2177,18 @@ export default function ClientDetail() {
   // Auto-refrescar datos del cliente: cada 30s, al volver a pestaña
   useAutoRefresh(() => fetchClient(true), { intervalMs: 30_000, enabled: !!id });
 
+  // Cómo estaba el cliente al empezar a editar (se recarga solo cada 30 s:
+  // comparar con el último cargado dejaba pasar en silencio los cambios ajenos).
+  const baseEdicion = useRef<{ form: Record<string, any>; updatedAt: string | null } | null>(null);
+  const [choqueCli, setChoqueCli] = useState<{ choque: Choque; suyos: Record<string, any> } | null>(null);
+
   // Auto-start inline edit when navigated with ?edit=1
   const autoEditRef = useRef(false);
   useEffect(() => {
     if (searchParams.get("edit") !== "1" || !client || autoEditRef.current) return;
     autoEditRef.current = true;
-    setEditForm({
-      first_name: client.first_name || "",
-      last_name: client.last_name || "",
-      commercial_name: client.commercial_name || "",
-      type: client.type || "CLIENTE",
-      client_status: client.client_status || "Alta",
-      document_type: client.document_type || "DNI",
-      nif_cif: client.nif_cif || "",
-      legal_nature: client.legal_nature || "",
-      gender: client.gender || "",
-      birth_date: client.birth_date ? client.birth_date.slice(0, 10) : "",
-      nationality: client.nationality || "",
-      expedition_country: client.expedition_country || "",
-      address_street: client.address_street || "",
-      address_town: client.address_town || "",
-      address_cp: client.address_cp || "",
-      address_province: client.address_province || "",
-      address_country: client.address_country || "",
-      email: client.email || "",
-      phone_1: client.phone_1 || "",
-      phone_mobile: client.phone_mobile || "",
-      phone_2: client.phone_2 || "",
-      phone_3: client.phone_3 || "",
-      phone_fax: client.phone_fax || "",
-      website: client.website || "",
-      date_alta: client.date_alta ? client.date_alta.slice(0, 10) : "",
-      date_baja: client.date_baja ? client.date_baja.slice(0, 10) : "",
-      lopd: client.lopd || "",
-      commercial_communications: client.commercial_communications || "",
-      idioma: client.idioma || "es",
-      center: client.center || "",
-      iban: client.iban || "",
-      bic: client.bic || "",
-      mandato_numero: client.mandato_numero || "",
-      mandato_fecha: client.mandato_fecha ? String(client.mandato_fecha).slice(0, 10) : "",
-      referencia_cliente: client.referencia_cliente || "",
-    });
+    setEditForm(formDesdeCliente(client));
+    baseEdicion.current = { form: formDesdeCliente(client), updatedAt: client.updated_at || null };
     setEditing(true);
     setActiveTab("perfil");
     const next = new URLSearchParams(searchParams);
@@ -2204,74 +2225,33 @@ export default function ClientDetail() {
     : null;
 
   const startEdit = () => {
-    setEditForm({
-      first_name: client.first_name || "",
-      last_name: client.last_name || "",
-      commercial_name: client.commercial_name || "",
-      type: client.type || "CLIENTE",
-      client_status: client.client_status || "Alta",
-      document_type: client.document_type || "DNI",
-      nif_cif: client.nif_cif || "",
-      legal_nature: client.legal_nature || "",
-      gender: client.gender || "",
-      birth_date: client.birth_date ? client.birth_date.slice(0, 10) : "",
-      nationality: client.nationality || "",
-      expedition_country: client.expedition_country || "",
-      address_street: client.address_street || "",
-      address_town: client.address_town || "",
-      address_cp: client.address_cp || "",
-      address_province: client.address_province || "",
-      address_country: client.address_country || "",
-      email: client.email || "",
-      phone_1: client.phone_1 || "",
-      phone_mobile: client.phone_mobile || "",
-      phone_2: client.phone_2 || "",
-      phone_3: client.phone_3 || "",
-      phone_fax: client.phone_fax || "",
-      website: client.website || "",
-      date_alta: client.date_alta ? client.date_alta.slice(0, 10) : "",
-      date_baja: client.date_baja ? client.date_baja.slice(0, 10) : "",
-      lopd: client.lopd || "",
-      commercial_communications: client.commercial_communications || "",
-      idioma: client.idioma || "es",
-      center: client.center || "",
-      iban: client.iban || "",
-      bic: client.bic || "",
-      mandato_numero: client.mandato_numero || "",
-      mandato_fecha: client.mandato_fecha ? String(client.mandato_fecha).slice(0, 10) : "",
-      referencia_cliente: client.referencia_cliente || "",
-    });
+    setEditForm(formDesdeCliente(client));
+    baseEdicion.current = { form: formDesdeCliente(client), updatedAt: client.updated_at || null };
     setEditing(true);
     setActiveTab("perfil");
   };
 
-  const handleSaveClient = async () => {
-    if (!editForm?.first_name?.trim() && !editForm?.commercial_name?.trim()) return;
+  const guardarCliente = async (valores: Record<string, any>, esperado: string | null) => {
+    if (!valores?.first_name?.trim() && !valores?.commercial_name?.trim()) return;
     setSaving(true);
     try {
       const token = await getToken({ skipCache: true });
       const res = await fetch(`/api/entities/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ ...editForm, expectedUpdatedAt: client?.updated_at }),
+        body: JSON.stringify({ ...valores, ...(esperado ? { expectedUpdatedAt: esperado } : {}) }),
       });
       const d = await safeJson(res);
       if (!res.ok) {
-        // Si alguien más guardó un cambio mientras este cliente estaba abierto en
-        // edición, el backend responde 409 con conflict:true en vez de
-        // sobreescribir en silencio -- se ofrece recargar en vez de un simple
-        // "error al guardar" que no explica qué pasó.
+        // Otra persona guardó mientras se editaba: aviso con qué cambió cada uno
         if (res.status === 409 && d.conflict) {
-          if (await confirmar({ titulo: t("Alguien ha cambiado este cliente mientras lo editabas"), mensaje: t("{error}\n\n¿Recargar el cliente ahora? Perderás los cambios que no hayas guardado.", { error: d.error }), confirmar: t("Recargar") })) {
-            setEditing(false);
-            setEditForm(null);
-            await fetchClient();
-          }
+          setChoqueCli({ choque: { current: d.current, quien: d.quien, cuando: d.cuando }, suyos: formDesdeCliente(d.current || {}) });
           return;
         }
         aviso(d.error || t("Error al guardar"));
         return;
       }
+      baseEdicion.current = null;
       setEditing(false);
       setEditForm(null);
       await fetchClient();
@@ -2281,9 +2261,30 @@ export default function ClientDetail() {
       setSaving(false);
     }
   };
+  const handleSaveClient = () => guardarCliente(editForm, baseEdicion.current?.updatedAt ?? client?.updated_at ?? null);
+  const clavesCliente = Object.keys(ETIQUETAS_CLIENTE);
+  const alJuntarCliente = (ganan: "mios" | "suyos") => {
+    if (!choqueCli || !baseEdicion.current) return;
+    const juntos = { ...editForm, ...juntarObjetos(baseEdicion.current.form, editForm, choqueCli.suyos, clavesCliente, ganan) };
+    const nueva = choqueCli.choque.current?.updated_at || null;
+    baseEdicion.current = { form: choqueCli.suyos, updatedAt: nueva };
+    setChoqueCli(null); setEditForm(juntos);
+    void guardarCliente(juntos, nueva);
+  };
+  const alVerSuyosCliente = () => {
+    if (!choqueCli) return;
+    baseEdicion.current = { form: choqueCli.suyos, updatedAt: choqueCli.choque.current?.updated_at || null };
+    setEditForm({ ...editForm, ...choqueCli.suyos }); setChoqueCli(null);
+    void fetchClient(true);
+  };
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
+      {choqueCli && baseEdicion.current && (
+        <AvisoChoqueFicha choque={choqueCli.choque} base={aTexto(baseEdicion.current.form, clavesCliente)} mios={aTexto(editForm, clavesCliente)}
+          suyos={aTexto(choqueCli.suyos, clavesCliente)} etiqueta={(k) => t(ETIQUETAS_CLIENTE[k] || k)}
+          onJuntar={alJuntarCliente} onVerSuyos={alVerSuyosCliente} onCerrar={() => setChoqueCli(null)} />
+      )}
 
       {/* ── Sticky header ── */}
       <div className="anim-fade-up px-6 sm:px-8 py-4 bg-white border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 flex-shrink-0 shadow-sm z-20">

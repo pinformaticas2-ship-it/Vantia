@@ -82,4 +82,9 @@ registrarEn({
   '1 correo': '1 email', '{n} correos': '{n} emails',
   '1 conversación': '1 conversation', '{n} conversaciones': '{n} conversations',
   '1 nota': '1 note', '{n} notas': '{n} notes',
+  // Campos de clientes y expedientes en el aviso de choque
+  'Tipo de documento': 'Document type', 'Fecha de nacimiento': 'Date of birth', 'Fecha de baja': 'Deregistration date',
+  'Idioma': 'Language', 'BIC': 'BIC', 'Nº de mandato': 'Mandate no.', 'Fecha del mandato': 'Mandate date',
+  'NIF de la parte contraria': 'Opposing party tax ID', 'Fecha de inicio': 'Start date', 'Fecha de cierre': 'Closing date',
+  'Fecha de notificación': 'Notification date',
 });

@@ -773,13 +773,23 @@ export const updateExpediente = async (req: any, res: Response) => {
     // manda, se comporta como antes) para no romper otros sitios que llamen
     // a este endpoint sin pasar por el formulario de edición.
     const expectedUpdatedAt = body.expectedUpdatedAt;
+    // Con el expediente actual y quién lo cambió por última vez, para que la
+    // pantalla ofrezca juntar los cambios en vez de pisarlos.
+    const responderChoque = async (actual: any) => {
+      const q = await pool.query(
+        `SELECT user_name FROM activity_log WHERE entity_id = $1 AND entity_type = 'EXPEDIENTE' ORDER BY created_at DESC LIMIT 1`, [String(req.params.id)],
+      ).catch(() => ({ rows: [] as any[] }));
+      return res.status(409).json({
+        error: 'Otra persona ha cambiado este expediente mientras lo editabas.',
+        conflict: true,
+        current: actual,
+        quien: q.rows[0]?.user_name || null,
+        cuando: actual?.updated_at || null,
+      });
+    };
     if (expectedUpdatedAt && before.updated_at &&
         new Date(expectedUpdatedAt).getTime() !== new Date(before.updated_at).getTime()) {
-      return res.status(409).json({
-        error: 'Este expediente se modificó mientras lo tenías abierto. Recarga para ver los cambios antes de guardar.',
-        conflict: true,
-        current: before,
-      });
+      return responderChoque(before);
     }
 
     // Actualización parcial: cualquier campo que el cliente NO mande en el body
@@ -834,7 +844,11 @@ export const updateExpediente = async (req: any, res: Response) => {
          procurador_contrario=$29, abogado_propio=$30, abogado_contrario=$31,
          contrario_nif=$34,
          updated_at=NOW()
-       WHERE id=$32 AND organizacion_id=$33 RETURNING *`,
+       WHERE id=$32 AND organizacion_id=$33
+         -- Los campos que no llegan se rellenan con «before»: solo se escribe si
+         -- nadie ha guardado entre la lectura y aquí (si no, se pisaría su cambio).
+         AND date_trunc('milliseconds', updated_at) IS NOT DISTINCT FROM date_trunc('milliseconds', $35::timestamptz)
+       RETURNING *`,
       [
         nullableText(ref_propia), nullableText(ref_expediente),
         nullableText(descripcion), tipo || 'judicial',
@@ -863,9 +877,18 @@ export const updateExpediente = async (req: any, res: Response) => {
         req.params.id,
         req.organizacionId,
         nullableText(contrario_nif)?.toUpperCase().replace(/[^0-9A-Z]/g, '') || null,
+        before.updated_at ? new Date(before.updated_at).toISOString() : null,
       ]
     );
-    if (!r.rows.length) return res.status(404).json({ error: 'Expediente no encontrado' });
+    if (!r.rows.length) {
+      const otra = await pool.query(`SELECT * FROM expedientes WHERE id=$1 AND organizacion_id=$2`, [req.params.id, req.organizacionId]);
+      if (!otra.rows.length) return res.status(404).json({ error: 'Expediente no encontrado' });
+      // Alguien guardó justo en medio. Si quien llama no vigila choques
+      // (p. ej. un cambio de estado en bloque), se reintenta con lo nuevo;
+      // si los vigila, se le avisa.
+      if (!expectedUpdatedAt && !req._reintentoExp) { req._reintentoExp = true; return updateExpediente(req, res); }
+      return responderChoque(otra.rows[0]);
+    }
     const exp = r.rows[0];
     const label = exp.descripcion ? `${exp.anio}/${exp.num_exp} - ${exp.descripcion}` : `${exp.anio}/${exp.num_exp}`;
     const changeSummary = summarizeExpedienteChanges(before, exp);

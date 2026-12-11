@@ -497,21 +497,13 @@ export const updateEntity = async (req: any, res: Response) => {
   const safeDateBaja  = nullIfEmpty(date_baja);
 
   try {
-    // Aviso de choque: si el frontend manda expectedUpdatedAt (el updated_at
-    // que tenía cargado en pantalla) y ya no coincide con el actual, alguien
-    // más guardó un cambio mientras este usuario editaba -- se rechaza el
-    // guardado en vez de sobreescribirlo en silencio. Opcional: si no se
-    // manda, se comporta como antes.
-    if (expectedUpdatedAt) {
-      const current = await pool.query(`SELECT updated_at FROM entities WHERE id = $1 AND organizacion_id = $2`, [id, req.organizacionId]);
-      if (current.rows.length && new Date(expectedUpdatedAt).getTime() !== new Date(current.rows[0].updated_at).getTime()) {
-        return res.status(409).json({
-          success: false,
-          conflict: true,
-          error: 'Este cliente se modificó mientras lo tenías abierto. Recarga para ver los cambios antes de guardar.',
-        });
-      }
-    }
+    // Aviso de choque: el frontend manda expectedUpdatedAt (el updated_at que
+    // tenía en pantalla). La comprobación va en el propio UPDATE (atómica: sin
+    // carrera entre leer y escribir). Si no casa, otra persona guardó mientras
+    // tanto: 409 con el cliente actual y quién lo cambió, para que la pantalla
+    // ofrezca juntar los cambios en vez de pisarlos. Sin expectedUpdatedAt, como antes.
+    const esperado = expectedUpdatedAt ? new Date(expectedUpdatedAt) : null;
+    const esperadoIso = esperado && !Number.isNaN(esperado.getTime()) ? esperado.toISOString() : null;
 
     const result = await pool.query(`
       UPDATE entities SET
@@ -546,6 +538,7 @@ export const updateEntity = async (req: any, res: Response) => {
         center                   = $29,
         photo_url                = $30
       WHERE id = $31 AND organizacion_id = $32
+        AND ($33::timestamptz IS NULL OR date_trunc('milliseconds', updated_at) = date_trunc('milliseconds', $33::timestamptz))
       RETURNING *`,
       [
         nullIfEmpty(type)                    || 'CLIENTE',
@@ -580,10 +573,23 @@ export const updateEntity = async (req: any, res: Response) => {
         nullIfEmpty(photo_url),
         id,
         req.organizacionId,
+        esperadoIso,
       ]
     );
     if (result.rows.length === 0) {
-      return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+      const actual = await pool.query(`SELECT * FROM entities WHERE id = $1 AND organizacion_id = $2`, [id, req.organizacionId]);
+      if (!actual.rows.length) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+      const quien = await pool.query(
+        `SELECT user_name FROM activity_log WHERE entity_id = $1 AND entity_type = 'CLIENT' ORDER BY created_at DESC LIMIT 1`, [String(id)],
+      ).catch(() => ({ rows: [] as any[] }));
+      return res.status(409).json({
+        success: false,
+        conflict: true,
+        current: actual.rows[0],
+        quien: quien.rows[0]?.user_name || null,
+        cuando: actual.rows[0].updated_at,
+        error: 'Otra persona ha cambiado este cliente mientras lo editabas.',
+      });
     }
     await guardarExtraCliente(id, req.organizacionId, req.body);
     const updatedRow = { ...result.rows[0] };

@@ -95,6 +95,18 @@ import { PlazosYAgenda, Comunicaciones } from "../components/expediente/Cronolog
 import { ConflictoAviso, ClienteRapido } from "../components/expediente/PartesExtras";
 import { apiFetch } from "../lib/api";
 import { t, t as tr, tn, locale } from '../lib/i18n';
+import { AvisoChoqueFicha, aTexto, juntarObjetos, type Choque } from "../components/AvisoChoqueFicha";
+// Nombres de los campos para el aviso de «otra persona lo ha cambiado»
+const ETIQUETAS_EXP: Record<string, string> = {
+  ref_propia: "Ref. propia", ref_expediente: "Ref. expediente", descripcion: "Descripción", tipo: "Tipo",
+  cliente_id: "Cliente", cliente_nombre: "Cliente", contrario: "Parte contraria", contrario_nif: "NIF de la parte contraria",
+  procurador: "Procurador", procurador_contrario: "Procurador contrario", abogado_propio: "Abogado propio",
+  abogado_contrario: "Abogado contrario", juzgado: "Juzgado", tipo_proc: "Tipo de procedimiento", num_autos: "Núm. autos",
+  nig: "NIG", estado: "Estado", observaciones: "Observaciones", fecha_inicio: "Fecha de inicio", fecha_cierre: "Fecha de cierre",
+  fecha_notificacion: "Fecha de notificación", importe: "Importe", tipos_asunto: "Tipo de asunto", cuantia_principal: "Cuantía principal",
+  intereses: "Intereses", costas: "Costas", cuantia_total: "Cuantía total", indeterminado: "Indeterminado", etapa: "Etapa",
+  persona_contacto: "Persona de contacto", contacto: "Contacto", centro: "Centro", color: "Color",
+};
 import { abrirEnEscritorio, abrirEnOffice, conectorConfirmado } from '../lib/abrirEnEscritorio';
 import EditorPdf, { esPdf } from '../components/EditorPdf';
 
@@ -5076,30 +5088,53 @@ export default function ExpedienteDetail() {
     setSearchParams(next, { replace: true });
   }, [exp]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Si el guardado choca (alguien más lo cambió mientras esto estaba abierto,
-  // ver expectedUpdatedAt más abajo), el backend responde 409 con
-  // conflict:true en vez de sobreescribir en silencio -- se ofrece recargar
-  // en vez de un simple "error al guardar" que no explica qué pasó.
-  const handleConflict = async (d: any): Promise<boolean> => {
-    if (await confirmar({ titulo: t("Alguien ha cambiado este expediente mientras lo editabas"), mensaje: t("{error}\n\n¿Recargar el expediente ahora? Perderás los cambios que no hayas guardado.", { error: d.error }), confirmar: t("Recargar") })) {
-      setEditing(false);
-      await fetchExp();
-    }
-    return false;
+  // Si el guardado choca (otra persona lo cambió mientras se editaba), el
+  // backend responde 409 con el expediente actual y quién lo cambió. Se
+  // pregunta con el aviso común (juntar los cambios o ver los suyos) y el
+  // guardado espera a la respuesta: true = se cierra la edición.
+  const [choqueExp, setChoqueExp] = useState<{ choque: Choque; claves: string[]; base: any; mios: any; resolver: (ok: boolean) => void } | null>(null);
+  const enviarExp = async (payload: Record<string, any>, esperado: string | null) => {
+    const token = await getToken({ skipCache: true });
+    const res = await fetch(`/api/expedientes/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ ...payload, ...(esperado ? { expectedUpdatedAt: esperado } : {}) }),
+    });
+    return { res, d: await safeJson(res) };
+  };
+  const handleConflict = (d: any, mios: Record<string, any>, campos: string[], base: any = exp): Promise<boolean> => {
+    const claves = campos.filter((k) => k in ETIQUETAS_EXP);
+    return new Promise<boolean>((resolver) => setChoqueExp({
+      choque: { current: d.current, quien: d.quien, cuando: d.cuando }, claves: claves.length ? claves : campos, base, mios, resolver,
+    }));
+  };
+  const alJuntarExp = async (ganan: "mios" | "suyos") => {
+    if (!choqueExp) return;
+    const { choque, claves, base, mios, resolver } = choqueExp;
+    setChoqueExp(null);
+    const actual = choque.current || {};
+    const payload = { ...actual, ...juntarObjetos(base, mios, actual, claves, ganan) };
+    try {
+      const { res, d } = await enviarExp(payload, actual.updated_at || null);
+      if (res.status === 409 && d.conflict) { setExp(actual); resolver(await handleConflict(d, payload, claves, actual)); return; }
+      if (!res.ok) { aviso(d.error || t("Error al guardar")); resolver(false); return; }
+      await fetchExp(); resolver(true);
+    } catch (e: any) { aviso(e.message); resolver(false); }
+  };
+  const alVerSuyosExp = async () => {
+    if (!choqueExp) return;
+    const { resolver } = choqueExp;
+    setChoqueExp(null);
+    await fetchExp(); resolver(true);
   };
 
   const handleSave = async (form: typeof EXP_EMPTY) => {
     setSaving(true);
     try {
-      const token = await getToken({ skipCache: true });
-      const res = await fetch(`/api/expedientes/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ ...exp, ...form, expectedUpdatedAt: exp?.updated_at }),
-      });
-      const d = await safeJson(res);
+      const mios = { ...exp, ...form };
+      const { res, d } = await enviarExp(mios, exp?.updated_at || null);
       if (!res.ok) {
-        if (res.status === 409 && d.conflict) { await handleConflict(d); return; }
+        if (res.status === 409 && d.conflict) { if (await handleConflict(d, mios, Object.keys(form))) setEditing(false); return; }
         aviso(d.error || t("Error al guardar"));
         return;
       }
@@ -5113,15 +5148,10 @@ export default function ExpedienteDetail() {
   };
 
   const patchExp = async (fields: Record<string, any>) => {
-    const token = await getToken({ skipCache: true });
-    const res = await fetch(`/api/expedientes/${id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ ...exp, ...fields, expectedUpdatedAt: exp?.updated_at }),
-    });
-    const d = await safeJson(res);
+    const mios = { ...exp, ...fields };
+    const { res, d } = await enviarExp(mios, exp?.updated_at || null);
     if (!res.ok) {
-      if (res.status === 409 && d.conflict) return await handleConflict(d);
+      if (res.status === 409 && d.conflict) return await handleConflict(d, mios, Object.keys(fields));
       aviso(d.error || t("Error al guardar"));
       return false;
     }
@@ -6194,6 +6224,12 @@ export default function ExpedienteDetail() {
         </div>{/* closes inner wrapper */}
       </div>{/* closes 3-col body */}
 
+      {choqueExp && (
+        <AvisoChoqueFicha choque={choqueExp.choque} base={aTexto(choqueExp.base, choqueExp.claves)} mios={aTexto(choqueExp.mios, choqueExp.claves)}
+          suyos={aTexto(choqueExp.choque.current, choqueExp.claves)} etiqueta={(k) => t(ETIQUETAS_EXP[k] || k)}
+          onJuntar={(g) => void alJuntarExp(g)} onVerSuyos={() => void alVerSuyosExp()}
+          onCerrar={() => { const r = choqueExp.resolver; setChoqueExp(null); r(false); }} />
+      )}
       {cerrarOpen && (
         <CerrarExpedienteModal expedienteId={exp.id} onClose={() => setCerrarOpen(false)} onIr={ir}
           onCerrar={async () => { await handleToggleEstado(); alCambiar(); }} />
