@@ -117,13 +117,22 @@ export const getExpedientes = async (req: any, res: Response) => {
     if (estado) { conds.push(`e.estado = $${p}`); vals.push(estado); p++; }
     if (tipo) { conds.push(`e.tipo = $${p}`); vals.push(tipo); p++; }
     if (anio) { conds.push(`e.anio = $${p}`); vals.push(anio); p++; }
-    if (clienteId) { conds.push(`e.cliente_id = $${p}`); vals.push(clienteId); p++; }
+    // Los de un cliente: aquellos de los que es titular y aquellos en los que
+    // interviene como cliente vinculado (expediente_clientes, 11/12/2026).
+    let pCliente = 0;
+    if (clienteId) {
+      conds.push(`(e.cliente_id = $${p} OR EXISTS (SELECT 1 FROM expediente_clientes ec WHERE ec.expediente_id = e.id AND ec.cliente_id = $${p}))`);
+      vals.push(clienteId); pCliente = p; p++;
+    }
 
     const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
 
     const sql = `
       SELECT e.*,
              ent.first_name || COALESCE(' ' || ent.last_name, '') AS cliente_nombre_linked
+             ${pCliente ? `, CASE WHEN e.cliente_id IS DISTINCT FROM $${pCliente}::uuid
+                 THEN COALESCE((SELECT NULLIF(ec.rol, '') FROM expediente_clientes ec WHERE ec.expediente_id = e.id AND ec.cliente_id = $${pCliente}::uuid), 'Cliente vinculado')
+               END AS vinculo_rol` : ''}
       FROM expedientes e
       LEFT JOIN entities ent ON ent.id = e.cliente_id
       ${where}

@@ -38,6 +38,7 @@ import { getEmailsByExpediente } from '../controllers/emailController';
 import { getConversacionesExpediente } from '../controllers/chatController';
 import noteRoutes from './noteRoutes';
 import { getDosierClaude, descargarDosierClaude } from '../controllers/dosierClaudeController';
+import { listarClientesVinculados, vincularCliente, desvincularCliente } from '../controllers/correosAdjuntosController';
 import { requireModulePermission } from '../middleware/requireModulePermission';
 import multer from 'multer';
 import { calcularPlazo, verConfigPlazos, guardarConfigPlazos } from '../controllers/notificacionesController';
@@ -90,6 +91,10 @@ router.get('/:id/efectivo',                   requireAuth, expedienteDelDespacho
 router.post('/:id/efectivo',                  requireAuth, expedienteDelDespacho, crearReciboEfectivo);
 router.get('/:id/efectivo/:reciboId/pdf',     requireAuth, expedienteDelDespacho, pdfReciboEfectivo);
 router.delete('/:id/efectivo/:reciboId',      requireAuth, expedienteDelDespacho, anularReciboEfectivo);
+// Otros clientes del despacho que intervienen en el expediente (11/12/2026)
+router.get('/:id/clientes-vinculados',              requireAuth, expedienteDelDespacho, listarClientesVinculados);
+router.post('/:id/clientes-vinculados',             requireAuth, expedienteDelDespacho, vincularCliente);
+router.delete('/:id/clientes-vinculados/:clienteId', requireAuth, expedienteDelDespacho, desvincularCliente);
 router.get('/:id/related', requireAuth, getRelatedExpedientes);
 router.post('/:id/related', requireAuth, addRelatedExpediente);
 router.delete('/:id/related/:relatedId', requireAuth, removeRelatedExpediente);

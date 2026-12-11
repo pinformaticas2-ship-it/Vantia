@@ -21,6 +21,7 @@ import './variablesDocumentos';
 import './plantillasEditor';
 import './formulasVariables';
 import './expedienteFicha';
+import './correosAdjuntos';
 import './instagramPerfil';
 import './instagramBot';
 import './baseDatos';

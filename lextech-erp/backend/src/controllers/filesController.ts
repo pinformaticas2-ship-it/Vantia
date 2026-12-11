@@ -523,6 +523,22 @@ export async function saveExpedienteAttachmentFromBuffer(
   return result.rows[0];
 }
 
+// Para importaciones que insertan client_files dentro de su propia
+// transacción (migración desde otro programa, 11/12/2026): dónde escribir el
+// archivo antes de insertar la fila, y qué hacer con las filas una vez
+// confirmada la transacción (copia local y subida a la nube del despacho,
+// igual que una subida normal).
+export function rutaNuevoAdjunto(ownerId: string, storedName: string): string {
+  return path.join(ensureClientDir(ownerId), storedName);
+}
+
+export async function tramitarAdjuntosImportados(ownerId: string, rows: any[]): Promise<void> {
+  if (!rows.length) return;
+  const dir = ensureClientDir(ownerId);
+  for (const row of rows) syncFileToLocal(ownerId, row.original_name, path.join(dir, row.stored_name), row.attachment_type || 'Sin clasificar');
+  await subirTodosALaNube(ownerId, rows, dir);
+}
+
 // ─────────────────────────────────────────────────────────────
 // GET /api/files/:clientId/:fileId/download  — servir archivo
 // ─────────────────────────────────────────────────────────────

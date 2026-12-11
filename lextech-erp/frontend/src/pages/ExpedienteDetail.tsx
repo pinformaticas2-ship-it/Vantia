@@ -83,6 +83,8 @@ import { confirmarAntesDeEnviar } from "../lib/preferencias";
 import { useAvisoSalida } from "../lib/borradores";
 import SelectorPlantillas from "../components/SelectorPlantillas";
 import DocumentosBaseExpediente from "../components/DocumentosBaseExpediente";
+import CorreosAdjuntos from "../components/CorreosAdjuntos";
+import ClientesVinculados from "../components/expediente/ClientesVinculados";
 import DatosDocumentosExpediente from "../components/DatosDocumentosExpediente";
 import ResumenExpediente, { type Resumen } from "../components/expediente/ResumenExpediente";
 import NotificacionesExpediente from "../components/expediente/NotificacionesExpediente";
@@ -291,7 +293,7 @@ const TAB_ANTIGUA: Record<string, [DetailTabKey, string?]> = {
 const SUBTABS: Record<string, { key: string; label: string }[]> = {
   documentos: [{ key: "generados", label: "Del expediente y firmas" }, { key: "adjuntos", label: "Adjuntos" }, { key: "datos", label: "Datos para documentos" }],
   plazos: [{ key: "todo", label: "Todo junto" }, { key: "tareas", label: "Tareas y plazos" }, { key: "agenda", label: "Agenda" }],
-  comunicaciones: [{ key: "todo", label: "Todo junto" }, { key: "correo", label: "Correo" }, { key: "conversaciones", label: "Conversaciones" }, { key: "notas", label: "Notas" }],
+  comunicaciones: [{ key: "todo", label: "Todo junto" }, { key: "correo", label: "Correo" }, { key: "correos_adjuntos", label: "Correos adjuntos" }, { key: "conversaciones", label: "Conversaciones" }, { key: "notas", label: "Notas" }],
 };
 
 function SubPestanas({ tab, actual, onChange }: { tab: string; actual: string; onChange: (s: string) => void }) {
@@ -5454,6 +5456,8 @@ export default function ExpedienteDetail() {
                   expedienteId={id!}
                   onPatch={patchExp}
                 />
+                <ClientesVinculados expedienteId={id!} titularId={exp.cliente_id} clientes={clientes}
+                  locked={exp?.estado === "cerrado" || exp?.estado === "archivado"} />
                 <TabContrarios exp={exp} onPatch={patchExp} />
               </div>
             )}
@@ -5677,6 +5681,9 @@ export default function ExpedienteDetail() {
                 expedienteRef={exp.ref_expediente || `${exp.anio}/${exp.num_exp}`}
                 locked={exp?.estado === "cerrado" || exp?.estado === "archivado"}
               />
+            )}
+            {tab === "comunicaciones" && subDe("comunicaciones") === "correos_adjuntos" && (
+              <CorreosAdjuntos expedienteId={id!} locked={exp?.estado === "cerrado" || exp?.estado === "archivado"} />
             )}
             {tab === "comunicaciones" && subDe("comunicaciones") === "conversaciones" && (
               <ConversacionesTab expedienteId={id!} />

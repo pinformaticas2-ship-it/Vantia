@@ -3965,6 +3965,80 @@ export async function runMigrations(): Promise<void> {
       console.warn('⚠️  movimientos bancarios:', e?.message || e);
     }
 
+    // ── Correos adjuntos, clientes vinculados y migraciones (11/12/2026) ──
+    // correos_adjuntos: correos archivados en la ficha de un cliente o de un
+    // expediente (los traídos de MN Program o subidos como .eml). No son los
+    // del buzón conectado (tabla emails): estos no se sincronizan con nada.
+    // expediente_clientes: otros clientes del despacho que intervienen en un
+    // expediente además del titular (expedientes.cliente_id).
+    // migracion_lotes / migracion_items: cada importación desde otro programa
+    // y qué creó, con la fila original, para poder rastrearla y deshacerla.
+    try {
+      for (const sql of [
+        `CREATE TABLE IF NOT EXISTS correos_adjuntos (
+           id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+           organizacion_id  UUID NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+           cliente_id       UUID REFERENCES entities(id) ON DELETE CASCADE,
+           expediente_id    UUID REFERENCES expedientes(id) ON DELETE CASCADE,
+           direccion        VARCHAR(12) NOT NULL DEFAULT 'recibido',
+           de               TEXT,
+           para             TEXT,
+           cc               TEXT,
+           cco              TEXT,
+           asunto           TEXT,
+           fecha            TIMESTAMPTZ,
+           cuerpo_html      TEXT,
+           cuerpo_texto     TEXT,
+           message_id       TEXT,
+           adjuntos         JSONB NOT NULL DEFAULT '[]'::jsonb,
+           origen           VARCHAR(20) NOT NULL DEFAULT 'manual',
+           origen_ref       JSONB,
+           created_by       VARCHAR(150),
+           created_by_nombre VARCHAR(200),
+           created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+           CHECK (cliente_id IS NOT NULL OR expediente_id IS NOT NULL))`,
+        `CREATE INDEX IF NOT EXISTS idx_correos_adj_exp ON correos_adjuntos (expediente_id, fecha DESC) WHERE expediente_id IS NOT NULL`,
+        `CREATE INDEX IF NOT EXISTS idx_correos_adj_cli ON correos_adjuntos (cliente_id, fecha DESC) WHERE cliente_id IS NOT NULL`,
+        `CREATE TABLE IF NOT EXISTS expediente_clientes (
+           expediente_id    UUID NOT NULL REFERENCES expedientes(id) ON DELETE CASCADE,
+           cliente_id       UUID NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+           rol              VARCHAR(80),
+           created_by       VARCHAR(200),
+           created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+           PRIMARY KEY (expediente_id, cliente_id))`,
+        `CREATE INDEX IF NOT EXISTS idx_expediente_clientes_cli ON expediente_clientes (cliente_id)`,
+        `CREATE TABLE IF NOT EXISTS migracion_lotes (
+           id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+           organizacion_id  UUID NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+           origen           VARCHAR(60) NOT NULL,
+           descripcion      TEXT,
+           estado           VARCHAR(20) NOT NULL DEFAULT 'en_curso',
+           resumen          JSONB,
+           avisos           JSONB,
+           created_by       VARCHAR(150),
+           created_by_nombre VARCHAR(200),
+           created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+           deshecho_at      TIMESTAMPTZ,
+           deshecho_por     VARCHAR(200))`,
+        `CREATE TABLE IF NOT EXISTS migracion_items (
+           id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+           lote_id          UUID NOT NULL REFERENCES migracion_lotes(id) ON DELETE CASCADE,
+           orden            INTEGER NOT NULL,
+           tabla_destino    VARCHAR(60) NOT NULL,
+           registro_id      TEXT NOT NULL,
+           origen_tabla     VARCHAR(80),
+           origen_clave     TEXT,
+           origen_datos     JSONB,
+           created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+        `CREATE INDEX IF NOT EXISTS idx_migracion_items_lote ON migracion_items (lote_id, orden)`,
+        `CREATE INDEX IF NOT EXISTS idx_migracion_items_registro ON migracion_items (tabla_destino, registro_id)`,
+      ]) {
+        await client.query(sql);
+      }
+    } catch (e: any) {
+      console.warn('⚠️  correos adjuntos / migraciones:', e?.message || e);
+    }
+
     // ── Permisos en schema public (requerido en PostgreSQL 15+) ────
     for (const grant of [
       `GRANT USAGE ON SCHEMA public TO admin`,

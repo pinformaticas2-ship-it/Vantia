@@ -1,5 +1,6 @@
 ﻿import React, { useContext, useEffect, useState, useRef, useCallback, useMemo } from "react";
 import OportunidadesCliente from "../components/OportunidadesCliente";
+import CorreosAdjuntos from "../components/CorreosAdjuntos";
 import { IDIOMAS, nombreIdioma } from "../lib/idiomas";
 import { createPortal } from "react-dom";
 import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -154,6 +155,7 @@ const TABS = [
   { id: "perfil",      label: "Perfil",         icon: User },
   { id: "expedientes", label: "Expedientes",     icon: Briefcase },
   { id: "adjuntos",    label: "Adjuntos",        icon: Paperclip },
+  { id: "correos",     label: "Correos adjuntos", icon: Mail },
   { id: "agenda",      label: "Agenda",          icon: Calendar },
   { id: "tareas",      label: "Tareas / Plazos", icon: AlertTriangle },
   { id: "economico",   label: "Económico",       icon: Banknote },
@@ -350,6 +352,11 @@ function TabExpedientes({ clientId, clientName }: { clientId: string; clientName
                   </td>
                   <td className="px-4 py-3 max-w-[220px]">
                     <span className="text-sm font-medium text-slate-800 line-clamp-1">{exp.descripcion || "—"}</span>
+                    {exp.vinculo_rol && (
+                      <span className="mt-0.5 inline-block rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700" title={t("Este cliente interviene en el expediente; el titular es {n}", { n: exp.cliente_nombre || "—" })}>
+                        {t(exp.vinculo_rol)} · {t("titular: {n}", { n: exp.cliente_nombre || "—" })}
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 hidden md:table-cell">
                     <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">
@@ -2566,6 +2573,11 @@ export default function ClientDetail() {
                   autoOpen={searchParams.get("openTask") === "new"}
                   initialTaskType={searchParams.get("taskType") || ""}
                 />
+              </div>
+            )}
+            {mountedTabs.has("correos") && (
+              <div style={{ display: activeTab === "correos" ? "block" : "none" }}>
+                <CorreosAdjuntos clienteId={id!} />
               </div>
             )}
             {mountedTabs.has("adjuntos") && (
