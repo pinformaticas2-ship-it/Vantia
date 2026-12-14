@@ -22,6 +22,7 @@ import './plantillasEditor';
 import './formulasVariables';
 import './expedienteFicha';
 import './correosAdjuntos';
+import './elfoRegalo';
 import './instagramPerfil';
 import './instagramBot';
 import './baseDatos';
