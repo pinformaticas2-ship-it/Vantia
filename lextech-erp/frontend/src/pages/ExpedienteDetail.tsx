@@ -268,7 +268,7 @@ const Indicador = ({
 // Ficha reorganizada (01/12/2026): de 15 apartados a 9 principales + 2.
 // Las claves antiguas (?tab=correo, ?tab=tareas…) siguen funcionando: llevan
 // al apartado nuevo y a su pestaña interna.
-type DetailTabKey = "resumen" | "perfil" | "partes" | "documentos" | "plazos" | "actuacion" | "notificaciones" | "comunicaciones" | "economico" | "relacionados" | "historial";
+type DetailTabKey = "resumen" | "perfil" | "partes" | "documentos" | "plazos" | "actuacion" | "notificaciones" | "comunicaciones" | "correos" | "economico" | "relacionados" | "historial";
 
 const DETAIL_TABS: { key: DetailTabKey; label: string; icon: any }[] = [
   { key: "resumen",        label: "Resumen",             icon: LayoutDashboard },
@@ -279,6 +279,7 @@ const DETAIL_TABS: { key: DetailTabKey; label: string; icon: any }[] = [
   { key: "actuacion",      label: "Actuaciones",         icon: ClipboardList },
   { key: "notificaciones", label: "Notificaciones@@expediente", icon: Gavel },
   { key: "comunicaciones", label: "Comunicaciones",      icon: MessageSquare },
+  { key: "correos",        label: "Correos adjuntos",    icon: Mail },
   { key: "economico",      label: "Económico",           icon: Banknote },
   { key: "relacionados",   label: "Exp. relacionados",   icon: Link2 },
   { key: "historial",      label: "Registro de cambios", icon: Activity },
@@ -288,12 +289,12 @@ const TAB_ANTIGUA: Record<string, [DetailTabKey, string?]> = {
   adjuntos: ["documentos", "adjuntos"], datos_documentos: ["documentos", "datos"],
   agenda: ["plazos", "agenda"], tareas: ["plazos", "tareas"],
   notas: ["comunicaciones", "notas"], correo: ["comunicaciones", "correo"], conversaciones: ["comunicaciones", "conversaciones"],
-  cronologia: ["notificaciones"],
+  cronologia: ["notificaciones"], correos_adjuntos: ["correos"],
 };
 const SUBTABS: Record<string, { key: string; label: string }[]> = {
   documentos: [{ key: "generados", label: "Del expediente y firmas" }, { key: "adjuntos", label: "Adjuntos" }, { key: "datos", label: "Datos para documentos" }],
   plazos: [{ key: "todo", label: "Todo junto" }, { key: "tareas", label: "Tareas y plazos" }, { key: "agenda", label: "Agenda" }],
-  comunicaciones: [{ key: "todo", label: "Todo junto" }, { key: "correo", label: "Correo" }, { key: "correos_adjuntos", label: "Correos adjuntos" }, { key: "conversaciones", label: "Conversaciones" }, { key: "notas", label: "Notas" }],
+  comunicaciones: [{ key: "todo", label: "Todo junto" }, { key: "correo", label: "Correo" }, { key: "conversaciones", label: "Conversaciones" }, { key: "notas", label: "Notas" }],
 };
 
 function SubPestanas({ tab, actual, onChange }: { tab: string; actual: string; onChange: (s: string) => void }) {
@@ -5682,7 +5683,7 @@ export default function ExpedienteDetail() {
                 locked={exp?.estado === "cerrado" || exp?.estado === "archivado"}
               />
             )}
-            {tab === "comunicaciones" && subDe("comunicaciones") === "correos_adjuntos" && (
+            {tab === "correos" && (
               <CorreosAdjuntos expedienteId={id!} locked={exp?.estado === "cerrado" || exp?.estado === "archivado"} />
             )}
             {tab === "comunicaciones" && subDe("comunicaciones") === "conversaciones" && (
