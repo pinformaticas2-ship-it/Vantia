@@ -4,12 +4,12 @@ import { t } from "../lib/i18n";
 
 // ── El elfo de los regalos (Navidad, 14/12/2026) ───────────────────────────
 // Sustituye al elfo colgado de la guirnalda, que acababa siendo repetitivo.
-// A menudo (cada 20 min mientras la app está abierta, hasta 40 veces al día;
+// A menudo (cada 5 min mientras la app está abierta, hasta 200 veces al día;
 // por navegador) entra corriendo por la esquina de abajo con
 // un paquete. Si lo abres: confeti y una frase graciosa de abogados (una
 // de 90, al azar) o, una de cada cuatro veces, lluvia de confeti. Si no le haces caso, se queda dando
 // golpecitos con el pie y soltando indirectas. Con la «x» se va ofendido y
-// tarda una hora en volver. Solo ocupa su propio sitio: no tapa botones.
+// tarda media hora en volver. Solo ocupa su propio sitio: no tapa botones.
 // Para probarlo: ?elfo=1 en la URL (sale aunque ya haya venido hoy).
 
 const FRASES = [
@@ -120,9 +120,9 @@ const DESPEDIDAS_ENFADADO = [
   "Me voy, pero que conste en acta.",
 ];
 
-const VISITAS_DIA = 40;
-const ENTRE_VISITAS = 20 * 60 * 1000;   // cada 20 min
-const PAUSA_SI_ECHAS = 60 * 60 * 1000;   // si se le echa con la «x», 1 h
+const VISITAS_DIA = 200;
+const ENTRE_VISITAS = 5 * 60 * 1000;    // cada 5 min
+const PAUSA_SI_ECHAS = 30 * 60 * 1000;   // si se le echa con la «x», media hora
 
 function leerVisitas(clave: string): { n: number; ultima: number } {
   try {
