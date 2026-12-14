@@ -4,11 +4,12 @@ import { t } from "../lib/i18n";
 
 // ── El elfo de los regalos (Navidad, 14/12/2026) ───────────────────────────
 // Sustituye al elfo colgado de la guirnalda, que acababa siendo repetitivo.
-// Una vez al día (por navegador) entra corriendo por la esquina de abajo con
+// A menudo (cada 20 min mientras la app está abierta, hasta 40 veces al día;
+// por navegador) entra corriendo por la esquina de abajo con
 // un paquete. Si lo abres: confeti y una frase graciosa de abogados (una
-// de 40, al azar) o, una de cada cuatro veces, lluvia de confeti. Si no le haces caso, se queda dando
-// golpecitos con el pie y soltando indirectas. Con la «x» se va ofendido y no
-// vuelve hasta mañana. Solo ocupa su propio sitio: no tapa botones.
+// de 90, al azar) o, una de cada cuatro veces, lluvia de confeti. Si no le haces caso, se queda dando
+// golpecitos con el pie y soltando indirectas. Con la «x» se va ofendido y
+// tarda una hora en volver. Solo ocupa su propio sitio: no tapa botones.
 // Para probarlo: ?elfo=1 en la URL (sale aunque ya haya venido hoy).
 
 const FRASES = [
@@ -52,6 +53,56 @@ const FRASES = [
   "Lo que hay en este paquete es firme: no admite devolución.",
   "Diligencia de constancia: hoy has hecho un gran trabajo.",
   "Te traigo la única notificación que no da trabajo: ¡felices fiestas!",
+  "Te traigo un plazo de gracia. No es procesal, es de turrón.",
+  "Papá Noel ha firmado la hoja de encargo. Honorarios: galletas y leche.",
+  "El reno Rudolph ha pedido el cambio de nombre en el Registro Civil. Quiere llamarse Rodolfo.",
+  "Hoy los juzgados están en paz. Bueno, los de los villancicos no.",
+  "Te regalo un fax. Es broma, ya nadie sabe usarlo.",
+  "Dentro hay una impresora que no se atasca. Es un prototipo.",
+  "Aviso: este paquete ha pasado el filtro de conflicto de intereses.",
+  "Te declaro en rebeldía… contra el estrés.",
+  "El elfo de guardia informa: sin novedad en el frente de los plazos.",
+  "Este regalo goza de presunción de inocencia. Ábrelo sin miedo.",
+  "Hoy no hay recurso que valga: toca descansar un rato.",
+  "La Navidad es como un concurso de acreedores: todos quieren su parte del turrón.",
+  "Te concedo el beneficio de la duda. Y un polvorón.",
+  "Que la fuerza ejecutiva te acompañe.",
+  "Prueba pericial: este regalo es 100 % auténtico.",
+  "El testigo de cargo dice que te has portado muy bien este año.",
+  "Paquete con efectos suspensivos: suspende tus preocupaciones un rato.",
+  "La Navidad no es un plazo perentorio. Disfrútala sin prisas.",
+  "He presentado una queja al Consejo: falta turrón en el despacho.",
+  "Te traigo un acuerdo extrajudicial con el lunes. Firma aquí.",
+  "Notificación personal: eres una persona estupenda.",
+  "Al despacho de enfrente le ha tocado carbón. A ti, esto.",
+  "La agenda de hoy tiene un hueco libre. Lo he defendido yo solo.",
+  "Te regalo la cláusula «rebus sic stantibus»: si cambian las cosas, más turrón.",
+  "El Supremo ha unificado doctrina: los mazapanes no engordan en diciembre.",
+  "Este regalo está exento de IVA. Y de remordimientos.",
+  "Tu nivel de paciencia este año merece un recurso de casación… y ganarlo.",
+  "He visto tu bandeja de entrada. Te traigo un abrazo, lo necesitas. 🤗",
+  "Ho, ho, ho… norario. Perdón, honorario.",
+  "Este paquete tiene la carga de la prueba. Y pesa bastante.",
+  "Los villancicos no admiten prueba en contrario: es Navidad.",
+  "Te traigo un desistimiento… de las prisas.",
+  "Diligencia de ordenación: que el café de hoy sea doble.",
+  "Me he personado en tu pantalla. Sin procurador, que es Navidad.",
+  "El jurado ha deliberado: eres imprescindible.",
+  "Te regalo un clip. No es gran cosa, pero sujeta muchos escritos.",
+  "Este año el amigo invisible ha sido muy visible. Y muy pesado.",
+  "Sello de entrada: hoy a las 9:00. Sello de salida: cuando tú digas.",
+  "Te traigo un expediente de buenas noticias. De momento está vacío, pero es tuyo.",
+  "Dato jurídico: el turrón duro se considera prueba de cargo.",
+  "Te regalo un bolígrafo que escribe a la primera. Ciencia ficción.",
+  "La Navidad tiene efecto retroactivo: todo el año fue bonito.",
+  "Te traigo cita previa para relajarte. Sin colas.",
+  "Hoy, igualdad de armas: tú y el turrón, cara a cara.",
+  "El elfo no tiene antecedentes. Bueno, uno: por exceso de alegría.",
+  "Este regalo cumple con la LOPD: no he leído tus correos. Casi ninguno.",
+  "Que tus clientes paguen a tiempo y tus plazos se alarguen solos.",
+  "Mi único alegato: ¡felices fiestas! Nada más que añadir.",
+  "Te traigo un compromiso de confidencialidad: lo que comas hoy, aquí se queda.",
+  "Visto para sentencia: te mereces un rato libre.",
 ];
 
 const ESPERANDO = [
@@ -65,9 +116,24 @@ const ESPERANDO = [
 
 const DESPEDIDAS_ENFADADO = [
   "Tú te lo pierdes. Se lo doy a Contabilidad.",
-  "Desistimiento aceptado. Mañana vuelvo con costas.",
+  "Desistimiento aceptado. Luego vuelvo con costas.",
   "Me voy, pero que conste en acta.",
 ];
+
+const VISITAS_DIA = 40;
+const ENTRE_VISITAS = 20 * 60 * 1000;   // cada 20 min
+const PAUSA_SI_ECHAS = 60 * 60 * 1000;   // si se le echa con la «x», 1 h
+
+function leerVisitas(clave: string): { n: number; ultima: number } {
+  try {
+    const v = JSON.parse(localStorage.getItem(clave) || "null");
+    if (v && typeof v.n === "number" && typeof v.ultima === "number") return v;
+  } catch { /* nada */ }
+  return { n: 0, ultima: 0 };
+}
+function guardarVisitas(clave: string, v: { n: number; ultima: number }) {
+  try { localStorage.setItem(clave, JSON.stringify(v)); } catch { /* nada */ }
+}
 
 const hoyClave = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" }).format(new Date());
 
@@ -219,16 +285,26 @@ export default function ElfoRegalo() {
   const despues = useCallback((ms: number, fn: () => void) => { temporizadores.current.push(window.setTimeout(fn, ms)); }, []);
   useEffect(() => () => temporizadores.current.forEach((x) => clearTimeout(x)), []);
 
-  // Llega una vez al día, unos segundos después de entrar
+  // Viene varias veces al día (hasta VISITAS_DIA, separadas al menos
+  // ENTRE_VISITAS) mientras la app está abierta. La visita se apunta al
+  // llegar, así con varias pestañas abiertas no aparece en todas a la vez.
+  const venir = useCallback(() => {
+    setFrase(null); setLluvia(false); indiceEspera.current = 0;
+    setFase("entrando");
+    despues(2150, () => { setFase("esperando"); setBocadillo(t("¡Un regalo para ti! Ábrelo, anda…")); });
+  }, [despues]);
   useEffect(() => {
-    let visto = false;
-    try { visto = !!localStorage.getItem(clave); } catch { /* sin almacenamiento */ }
-    if (visto && !forzar) return;
-    despues(forzar ? 800 : 9000, () => {
-      setFase("entrando");
-      despues(2150, () => { setFase("esperando"); setBocadillo(t("¡Un regalo para ti! Ábrelo, anda…")); });
-    });
-  }, [clave, forzar, despues]);
+    if (forzar) { despues(800, venir); return; }
+    const mirar = () => {
+      const r = leerVisitas(clave);
+      if (r.n >= VISITAS_DIA || Date.now() - r.ultima < ENTRE_VISITAS) return;
+      guardarVisitas(clave, { n: r.n + 1, ultima: Date.now() });
+      venir();
+    };
+    const primera = window.setTimeout(mirar, 9000);
+    const cada = window.setInterval(() => { if (document.visibilityState === "visible") mirar(); }, 60000);
+    return () => { clearTimeout(primera); clearInterval(cada); };
+  }, [clave, forzar, despues, venir]);
 
   // Si no se le hace caso, suelta indirectas cada poco
   useEffect(() => {
@@ -240,11 +316,9 @@ export default function ElfoRegalo() {
     return () => clearInterval(id);
   }, [fase]);
 
-  const marcar = (valor: string) => { try { localStorage.setItem(clave, valor); } catch { /* nada */ } };
 
   const abrir = () => {
     if (fase !== "esperando") return;
-    marcar("abierto");
     setBocadillo(null);
     // Una de cada cuatro veces, en vez de frase, lluvia de confeti por toda la pantalla
     if (Math.random() < 0.25) { setLluvia(true); setFrase(t("¡Sorpresa! Hoy toca lluvia de confeti. 🎉")); }
@@ -253,14 +327,16 @@ export default function ElfoRegalo() {
   };
   const irse = (enfadado: boolean) => {
     if (enfadado) {
-      marcar("rechazado");
+      // Si se le echa, tarda más en volver (unas dos horas)
+      const r = leerVisitas(clave);
+      guardarVisitas(clave, { n: r.n, ultima: Date.now() + (PAUSA_SI_ECHAS - ENTRE_VISITAS) });
       setBocadillo(t(DESPEDIDAS_ENFADADO[Math.floor(Math.random() * DESPEDIDAS_ENFADADO.length)]));
       setFase("enfadado");
       despues(2200, () => { setBocadillo(null); setFase("saliendo"); despues(1600, () => setFase("fuera")); });
       return;
     }
     setFrase(null);
-    setBocadillo(t("¡Hasta mañana! 😘"));
+    setBocadillo(t("¡Hasta luego! 😘"));
     despues(1200, () => { setBocadillo(null); setFase("saliendo"); despues(1600, () => setFase("fuera")); });
   };
 
