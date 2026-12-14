@@ -6,7 +6,7 @@ import { t } from "../lib/i18n";
 // Sustituye al elfo colgado de la guirnalda, que acababa siendo repetitivo.
 // Una vez al día (por navegador) entra corriendo por la esquina de abajo con
 // un paquete. Si lo abres: confeti y una frase de despacho con chispa (una
-// distinta cada día hasta agotarlas). Si no le haces caso, se queda dando
+// de 40, al azar cada vez). Si no le haces caso, se queda dando
 // golpecitos con el pie y soltando indirectas. Con la «x» se va ofendido y no
 // vuelve hasta mañana. Solo ocupa su propio sitio: no tapa botones.
 // Para probarlo: ?elfo=1 en la URL (sale aunque ya haya venido hoy).
@@ -37,6 +37,21 @@ const FRASES = [
   "Me han pedido que te diga que esa minuta tan apretada te queda de maravilla.",
   "Esto no es un regalo: es una entrega a cuenta. La factura llega en enero. 😘",
   "Hoy toca otrosí: otrosí digo que estás guapísimo/a.",
+  "Contenido del paquete: un «no ha lugar»… a que trabajes tanto. 😘",
+  "Esta Navidad, la única demanda que quiero es la tuya. 💋",
+  "Prueba documental de que eres lo mejor del despacho. Adjunto número 1.",
+  "Me declaro culpable de haberte traído el regalo más bonito. Sin atenuantes.",
+  "Este regalo es como tus honorarios: pequeño por fuera, sorprendente por dentro.",
+  "Te traigo una medida cautelar: prohibido estresarse hasta el día 7.",
+  "Lo nuestro es como un contrato de arras: si te echas atrás, pierdes el turrón.",
+  "El Grinch ha pedido justicia gratuita. Denegada, por antipático.",
+  "Que conste en acta: hoy estás para notificarte en mano. 😏",
+  "Este paquete incluye un poder especial… para irte antes sin dar explicaciones.",
+  "Te concedo la tutela de mi corazón. Con rendición de cuentas anual. 💘",
+  "Lo que hay dentro no pasa el control de legalidad. Por eso mola.",
+  "Si el turrón fuera delito, tú tendrías antecedentes. Y yo también.",
+  "Te invito a una vista oral… en el bar de enfrente. Sin toga.",
+  "Ni recurso ni apelación: este abrazo es firme y ejecutable. 🤗",
 ];
 
 const ESPERANDO = [
@@ -56,14 +71,13 @@ const DESPEDIDAS_ENFADADO = [
 
 const hoyClave = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" }).format(new Date());
 
-function fraseDelDia(): string {
-  // Una frase distinta cada día hasta agotarlas (luego vuelve a empezar).
-  let usadas: number[] = [];
-  try { usadas = JSON.parse(localStorage.getItem("vantia-elfo-frases") || "[]"); } catch { /* nada */ }
-  let libres = FRASES.map((_, i) => i).filter((i) => !usadas.includes(i));
-  if (!libres.length) { usadas = []; libres = FRASES.map((_, i) => i); }
-  const i = libres[Math.floor(Math.random() * libres.length)];
-  try { localStorage.setItem("vantia-elfo-frases", JSON.stringify([...usadas, i])); } catch { /* nada */ }
+function fraseAlAzar(): string {
+  // Al azar cada vez; solo se evita repetir la última que salió.
+  let ultima = -1;
+  try { ultima = Number(localStorage.getItem("vantia-elfo-ultima") ?? -1); } catch { /* nada */ }
+  let i = Math.floor(Math.random() * FRASES.length);
+  if (i === ultima) i = (i + 1 + Math.floor(Math.random() * (FRASES.length - 1))) % FRASES.length;
+  try { localStorage.setItem("vantia-elfo-ultima", String(i)); } catch { /* nada */ }
   return FRASES[i];
 }
 
@@ -210,7 +224,7 @@ export default function ElfoRegalo() {
     if (fase !== "esperando") return;
     marcar("abierto");
     setBocadillo(null);
-    setFrase(t(fraseDelDia()));
+    setFrase(t(fraseAlAzar()));
     setFase("abierto");
   };
   const irse = (enfadado: boolean) => {
