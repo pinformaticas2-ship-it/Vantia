@@ -5,57 +5,57 @@ import { t } from "../lib/i18n";
 // ── El elfo de los regalos (Navidad, 14/12/2026) ───────────────────────────
 // Sustituye al elfo colgado de la guirnalda, que acababa siendo repetitivo.
 // Una vez al día (por navegador) entra corriendo por la esquina de abajo con
-// un paquete. Si lo abres: confeti y una frase de despacho con chispa (una
-// de 40, al azar cada vez). Si no le haces caso, se queda dando
+// un paquete. Si lo abres: confeti y una frase graciosa de abogados (una
+// de 40, al azar) o, una de cada cuatro veces, lluvia de confeti. Si no le haces caso, se queda dando
 // golpecitos con el pie y soltando indirectas. Con la «x» se va ofendido y no
 // vuelve hasta mañana. Solo ocupa su propio sitio: no tapa botones.
 // Para probarlo: ?elfo=1 en la URL (sale aunque ya haya venido hoy).
 
 const FRASES = [
-  "Hoy no vence ningún plazo… o eso creemos. Mira LexNET, valiente. 😏",
-  "Este regalo tiene cláusula suelo. Pero muy sexy.",
-  "Aviso legal: este elfo no se hace responsable de lo que firmes bajo el muérdago. 💋",
-  "Lo que pasa en la cena de empresa prescribe a los tres meses. Mínimo.",
-  "Te dejo una provisión de fondos… de besos. No reembolsable.",
-  "Vi lo que buscaste en Google a las 2 de la madrugada. Secreto profesional. 🤐",
-  "Este paquete llega sin acuse de recibo. Como tus mensajes al ex.",
-  "Este año has sido más bueno que una conformidad en un juicio rápido.",
-  "Papá Noel quiere demandar a los renos por despido improcedente. Llevo yo el caso.",
-  "Dentro venía un «estimamos íntegramente la demanda». Imprímelo y enmárcalo.",
-  "Regalo del día: cinco minutos sin que nadie te pregunte «¿cómo va lo mío?».",
-  "El procurador dice que te quiere. Notificado y todo.",
-  "Recurro tu cara de lunes. Pido expresa condena en costas.",
-  "«In dubio, pro turrón». Coge otro trozo, jurisprudencia consolidada.",
-  "Firmado digitalmente con amor. Y con el certificado caducado, como siempre.",
-  "Te has ganado una vista: con tu cuñado, en Nochebuena y sin procurador.",
-  "Si te portas mal, te mando a mediación con el Grinch.",
-  "Dicen que los abogados no tenéis corazón. Mentira: lo tenéis en un expediente archivado.",
-  "Hoy tienes vía libre para el quinto café. Medida cautelarísima.",
-  "Ojo con la cena de Navidad: todo lo que digas podrá ser utilizado en tu contra.",
-  "Contenido del paquete: una prórroga… de paciencia. Úsala con el cliente de siempre.",
-  "Tu toga y tú sois la pareja más estable del despacho. Ni una crisis.",
-  "Me han pedido que te diga que esa minuta tan apretada te queda de maravilla.",
-  "Esto no es un regalo: es una entrega a cuenta. La factura llega en enero. 😘",
-  "Hoy toca otrosí: otrosí digo que estás guapísimo/a.",
-  "Contenido del paquete: un «no ha lugar»… a que trabajes tanto. 😘",
-  "Esta Navidad, la única demanda que quiero es la tuya. 💋",
-  "Prueba documental de que eres lo mejor del despacho. Adjunto número 1.",
-  "Me declaro culpable de haberte traído el regalo más bonito. Sin atenuantes.",
-  "Este regalo es como tus honorarios: pequeño por fuera, sorprendente por dentro.",
-  "Te traigo una medida cautelar: prohibido estresarse hasta el día 7.",
-  "Lo nuestro es como un contrato de arras: si te echas atrás, pierdes el turrón.",
+  "Hoy no vence ningún plazo… o eso creemos. 🎁",
+  "Regalo del día: un cliente que paga la provisión de fondos a la primera.",
+  "Te traigo un auto favorable. Es de juguete, pero algo es algo.",
+  "Contenido del paquete: cinco minutos sin que nadie te pregunte «¿cómo va lo mío?».",
+  "Papá Noel ha pedido un aplazamiento. Alega acumulación de trabajo en diciembre.",
+  "Este regalo no necesita firma digital, ni certificado, ni Autofirma. Milagro navideño.",
+  "Hoy LexNET funciona a la primera. Vale, es un sueño, pero disfrútalo.",
+  "Dentro venía un «estimamos íntegramente la demanda». Enmárcalo.",
+  "«In dubio, pro turrón». Coge otro trozo.",
+  "Este año te has portado mejor que un testigo bien preparado.",
+  "Los Reyes Magos ya han presentado escrito de personación. Llegan el día 6.",
+  "Regalo: un cliente que entiende a la primera lo que son las costas.",
   "El Grinch ha pedido justicia gratuita. Denegada, por antipático.",
-  "Que conste en acta: hoy estás para notificarte en mano. 😏",
-  "Este paquete incluye un poder especial… para irte antes sin dar explicaciones.",
-  "Te concedo la tutela de mi corazón. Con rendición de cuentas anual. 💘",
-  "Lo que hay dentro no pasa el control de legalidad. Por eso mola.",
-  "Si el turrón fuera delito, tú tendrías antecedentes. Y yo también.",
-  "Te invito a una vista oral… en el bar de enfrente. Sin toga.",
+  "Te traigo una medida cautelar: prohibido estresarse hasta el día 7.",
+  "Te concedo una prórroga de paciencia. Úsala con el cliente de siempre.",
   "Ni recurso ni apelación: este abrazo es firme y ejecutable. 🤗",
+  "Hoy tienes vía libre para el quinto café. Jurisprudencia consolidada.",
+  "Ojo con la cena de Navidad: todo lo que digas podrá ser utilizado en tu contra.",
+  "Si te portas mal, te mando a mediación con el Grinch.",
+  "Papá Noel quiere demandar a los renos por despido improcedente. Llevo yo el caso.",
+  "Te has ganado una vista: con tu cuñado, en Nochebuena y sin procurador.",
+  "Recurro tu cara de lunes. Pido expresa condena en costas.",
+  "El procurador te manda saludos. Notificados y con acuse de recibo.",
+  "Firmado digitalmente con cariño. Y con el certificado en vigor, por una vez.",
+  "Prueba documental de que eres lo mejor del despacho. Adjunto número 1.",
+  "Te invito a una vista oral… en el bar de enfrente. Sin toga.",
+  "Si el turrón fuera delito, todo el despacho tendría antecedentes.",
+  "Dentro hay un expediente sin papeles pendientes. Es de colección.",
+  "Te regalo un juzgado que contesta al teléfono. Edición limitada.",
+  "Hoy el sistema no se cae. Se lo pedí por escrito a Papá Noel.",
+  "Te traigo un otrosí: otrosí digo que te mereces un descanso.",
+  "Paquete entregado en plazo. Algo que no se ve todos los días.",
+  "Contiene una minuta pagada al contado. Sí, existen.",
+  "Esta Navidad, que tus únicos recursos sean los de la cesta.",
+  "Te dejo un poder especial para irte un poco antes hoy. Úsalo con cabeza.",
+  "El Ministerio Fiscal no se opone a que te comas otro polvorón.",
+  "Sentencia del elfo: condenado a pasar unas felices fiestas. Sin costas.",
+  "Lo que hay en este paquete es firme: no admite devolución.",
+  "Diligencia de constancia: hoy has hecho un gran trabajo.",
+  "Te traigo la única notificación que no da trabajo: ¡felices fiestas!",
 ];
 
 const ESPERANDO = [
-  "Es para ti, no muerde… mucho. 😏",
+  "Es para ti, no muerde. 🎁",
   "¿Lo abres o lo deposito en el juzgado de guardia?",
   "Pesa más que un sumario, ¿eh?",
   "Llevo aquí más tiempo que un concurso de acreedores.",
@@ -103,6 +103,8 @@ const ESTILOS = `
   .er-saltito { animation: er-saltito .6s ease-in-out 3; }
   .er-chispa  { animation: er-chispa 1.3s ease-out forwards; }
   .er-burbuja { animation: er-burbuja .25s ease-out both; }
+  @keyframes er-lluvia { from { transform: translate3d(0, -40px, 0) rotate(0deg); } to { transform: translate3d(var(--dx), 105vh, 0) rotate(var(--giro)); } }
+  .er-lluvia  { animation: er-lluvia linear forwards; }
   @media (prefers-reduced-motion: reduce) {
     .er-entrar, .er-salir, .er-bote, .er-pierna, .er-pie, .er-saltito, .er-chispa { animation-duration: .01s; animation-iteration-count: 1; }
   }
@@ -167,6 +169,25 @@ function Elfo({ corriendo, golpecito, abierto }: { corriendo: boolean; golpecito
   );
 }
 
+function LluviaConfeti() {
+  const piezas = useMemo(() => Array.from({ length: 90 }, (_, i) => ({
+    left: Math.random() * 100, dur: 2.4 + Math.random() * 2.2, delay: Math.random() * 1.2,
+    dx: (Math.random() - 0.5) * 160, giro: (Math.random() - 0.5) * 900,
+    w: 6 + Math.random() * 5, redondo: i % 3 === 0,
+    c: ["#ef4444", "#fbbf24", "#22c55e", "#3b82f6", "#a855f7", "#ec4899"][i % 6],
+  })), []);
+  return createPortal(
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[59] overflow-hidden">
+      {piezas.map((p, i) => (
+        <span key={i} className="er-lluvia absolute top-0 block"
+          style={{ left: `${p.left}%`, width: p.w, height: p.redondo ? p.w : p.w * 1.6, borderRadius: p.redondo ? 9999 : 2, background: p.c,
+            animationDuration: `${p.dur}s`, animationDelay: `${p.delay}s`, ["--dx" as string]: `${p.dx}px`, ["--giro" as string]: `${p.giro}deg` }} />
+      ))}
+    </div>,
+    document.body,
+  );
+}
+
 function Confeti() {
   const piezas = useMemo(() => Array.from({ length: 26 }, (_, i) => ({
     a: (360 / 26) * i + (i % 3) * 7,
@@ -192,6 +213,7 @@ export default function ElfoRegalo() {
   const [fase, setFase] = useState<Fase>("fuera");
   const [bocadillo, setBocadillo] = useState<string | null>(null);
   const [frase, setFrase] = useState<string | null>(null);
+  const [lluvia, setLluvia] = useState(false);
   const indiceEspera = useRef(0);
   const temporizadores = useRef<number[]>([]);
   const despues = useCallback((ms: number, fn: () => void) => { temporizadores.current.push(window.setTimeout(fn, ms)); }, []);
@@ -224,7 +246,9 @@ export default function ElfoRegalo() {
     if (fase !== "esperando") return;
     marcar("abierto");
     setBocadillo(null);
-    setFrase(t(fraseAlAzar()));
+    // Una de cada cuatro veces, en vez de frase, lluvia de confeti por toda la pantalla
+    if (Math.random() < 0.25) { setLluvia(true); setFrase(t("¡Sorpresa! Hoy toca lluvia de confeti. 🎉")); }
+    else setFrase(t(fraseAlAzar()));
     setFase("abierto");
   };
   const irse = (enfadado: boolean) => {
@@ -269,6 +293,7 @@ export default function ElfoRegalo() {
           </div>
         )}
         {fase === "abierto" && <Confeti />}
+        {lluvia && fase === "abierto" && <LluviaConfeti />}
         <button type="button" onClick={abrir} disabled={fase !== "esperando"}
           title={fase === "esperando" ? t("Abrir el regalo") : undefined} aria-label={t("Abrir el regalo")}
           className={`block ${fase === "esperando" ? "cursor-pointer" : "cursor-default"} ${fase === "abierto" ? "er-saltito" : ""}`}
