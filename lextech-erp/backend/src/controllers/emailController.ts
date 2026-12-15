@@ -3,7 +3,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import pool from '../config/database';
-import { UPLOADS_CLIENTS_ROOT } from '../config/paths';
+import { saveExpedienteAttachmentFromBuffer } from './filesController';
 import { ImapClient, ImapConfig, syncInbox, testImapConnection, fetchFolderEnvelopes, withTimeout, FolderServerState } from '../utils/imap';
 
 // Límites para que un servidor lento o que deja de responder nunca cuelgue la
@@ -2189,19 +2189,12 @@ export async function saveAttachmentToExpediente(req: any, res: Response) {
 
     if (!buffer) return err(res, 'Adjunto no disponible', 404);
 
-    const expedienteDir = path.join(UPLOADS_CLIENTS_ROOT, expedienteId);
-    fs.mkdirSync(expedienteDir, { recursive: true });
+    // Igual que cualquier otra subida: disco, copia local y nube del despacho
+    // (Drive/Dropbox) si la tiene conectada.
     const safeName = sanitizeAttachmentFileName(filename);
-    const storedName = `${Date.now()}_${safeName}`;
-    fs.writeFileSync(path.join(expedienteDir, storedName), buffer);
+    const fila = await saveExpedienteAttachmentFromBuffer(expedienteId, buffer, filename || safeName, contentType, uid);
     const documentName = path.parse(safeName).name;
-
-    await pool.query(
-      `INSERT INTO client_files
-         (client_id, original_name, stored_name, mimetype, size_bytes, document_name, attachment_type, created_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [expedienteId, filename, storedName, contentType, buffer.length, documentName || null, 'Sin clasificar', uid],
-    );
+    if (documentName) await pool.query(`UPDATE client_files SET document_name = $1 WHERE id = $2`, [documentName, fila.id]);
 
     return ok(res, { saved: true });
   } catch (e: any) { return err(res, e.message); }
