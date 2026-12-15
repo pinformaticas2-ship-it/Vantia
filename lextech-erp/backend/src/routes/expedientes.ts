@@ -20,6 +20,8 @@ import {
   getCounterConfig,
   getCounterConfigYear,
   setCounterConfig,
+  verContrarios,
+  guardarListaContrarios,
 } from '../controllers/expedientesController';
 import {
   listNotificaciones,
@@ -91,6 +93,9 @@ router.get('/:id/efectivo',                   requireAuth, expedienteDelDespacho
 router.post('/:id/efectivo',                  requireAuth, expedienteDelDespacho, crearReciboEfectivo);
 router.get('/:id/efectivo/:reciboId/pdf',     requireAuth, expedienteDelDespacho, pdfReciboEfectivo);
 router.delete('/:id/efectivo/:reciboId',      requireAuth, expedienteDelDespacho, anularReciboEfectivo);
+// Partes contrarias (15/12/2026)
+router.get('/:id/contrarios',                     requireAuth, expedienteDelDespacho, verContrarios);
+router.put('/:id/contrarios',                     requireAuth, expedienteDelDespacho, guardarListaContrarios);
 // Otros clientes del despacho que intervienen en el expediente (11/12/2026)
 router.get('/:id/clientes-vinculados',              requireAuth, expedienteDelDespacho, listarClientesVinculados);
 router.post('/:id/clientes-vinculados',             requireAuth, expedienteDelDespacho, vincularCliente);

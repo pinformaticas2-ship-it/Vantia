@@ -3965,6 +3965,59 @@ export async function runMigrations(): Promise<void> {
       console.warn('⚠️  movimientos bancarios:', e?.message || e);
     }
 
+    // ── Expedientes y Dashboard: funciones nuevas (15/12/2026) ──
+    // expediente_contrarios: varias partes contrarias por expediente. Los campos
+    // de siempre (expedientes.contrario, contrario_nif, abogado_contrario y
+    // procurador_contrario) se mantienen al día desde aquí, porque los leen las
+    // plantillas, Vistas, la IA, la búsqueda y la migración.
+    // expedientes.abogado_user_id: abogado responsable como usuario de Vantia
+    // (abogado_propio sigue guardando el nombre, para las plantillas).
+    // expediente_vistas_guardadas: filtros guardados de la lista de cada usuario.
+    // resumen_semanal_envios: un resumen por persona y semana, nunca dos.
+    try {
+      for (const sql of [
+        `CREATE TABLE IF NOT EXISTS expediente_contrarios (
+           id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+           organizacion_id  UUID NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+           expediente_id    UUID NOT NULL REFERENCES expedientes(id) ON DELETE CASCADE,
+           orden            INTEGER NOT NULL DEFAULT 0,
+           nombre           VARCHAR(300) NOT NULL,
+           nif              VARCHAR(30),
+           rol              VARCHAR(40),
+           abogado          VARCHAR(200),
+           procurador       VARCHAR(200),
+           notas            TEXT,
+           created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+           updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+         )`,
+        `CREATE INDEX IF NOT EXISTS idx_exp_contrarios_exp ON expediente_contrarios (expediente_id, orden)`,
+        // Con varias partes, «contrario» guarda todos los nombres: 200 se queda corto.
+        `ALTER TABLE expedientes ALTER COLUMN contrario TYPE VARCHAR(1000)`,
+        `ALTER TABLE expedientes ADD COLUMN IF NOT EXISTS abogado_user_id VARCHAR(150)`,
+        `CREATE INDEX IF NOT EXISTS idx_expedientes_abogado_user ON expedientes (organizacion_id, abogado_user_id) WHERE abogado_user_id IS NOT NULL`,
+        `CREATE TABLE IF NOT EXISTS expediente_vistas_guardadas (
+           id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+           organizacion_id  UUID NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+           user_id          VARCHAR(150) NOT NULL,
+           nombre           VARCHAR(80) NOT NULL,
+           filtros          JSONB NOT NULL DEFAULT '{}'::jsonb,
+           created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+         )`,
+        `CREATE INDEX IF NOT EXISTS idx_exp_vistas_user ON expediente_vistas_guardadas (organizacion_id, user_id)`,
+        `CREATE TABLE IF NOT EXISTS resumen_semanal_envios (
+           organizacion_id  UUID NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+           user_id          VARCHAR(150) NOT NULL,
+           semana           DATE NOT NULL,
+           enviado_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+           PRIMARY KEY (organizacion_id, user_id, semana)
+         )`,
+      ]) {
+        await client.query(sql);
+      }
+    } catch (e: any) {
+      console.warn('⚠️  expedientes/dashboard 15-12:', e?.message || e);
+    }
+
     // ── Correos adjuntos, clientes vinculados y migraciones (11/12/2026) ──
     // correos_adjuntos: correos archivados en la ficha de un cliente o de un
     // expediente (los traídos de MN Program o subidos como .eml). No son los

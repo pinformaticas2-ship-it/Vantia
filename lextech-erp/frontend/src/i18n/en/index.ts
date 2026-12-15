@@ -24,6 +24,7 @@ import './expedienteFicha';
 import './correosAdjuntos';
 import './elfoRegalo';
 import './dashboardHoy';
+import './expedientesMejoras';
 import './instagramPerfil';
 import './instagramBot';
 import './baseDatos';

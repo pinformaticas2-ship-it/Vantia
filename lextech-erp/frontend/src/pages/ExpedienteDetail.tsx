@@ -85,6 +85,7 @@ import SelectorPlantillas from "../components/SelectorPlantillas";
 import DocumentosBaseExpediente from "../components/DocumentosBaseExpediente";
 import CorreosAdjuntos from "../components/CorreosAdjuntos";
 import ClientesVinculados from "../components/expediente/ClientesVinculados";
+import PartesContrarias from "../components/expediente/PartesContrarias";
 import DatosDocumentosExpediente from "../components/DatosDocumentosExpediente";
 import ResumenExpediente, { type Resumen } from "../components/expediente/ResumenExpediente";
 import NotificacionesExpediente from "../components/expediente/NotificacionesExpediente";
@@ -3859,127 +3860,6 @@ function TabClienteVinculado({ exp, clientes, linkedClient, linkedClientDisplayN
   );
 }
 
-// ── Tab Contrarios ─────────────────────────────────────────────────────────────
-function TabContrarios({ exp, onPatch }: { exp: any; onPatch: (fields: Record<string, any>) => Promise<boolean> }) {
-  const [editing, setEditing] = useState(false);
-  const [cForm, setCForm] = useState({ contrario: exp.contrario || "", contrario_nif: exp.contrario_nif || "", procurador_contrario: exp.procurador_contrario || "", abogado_contrario: exp.abogado_contrario || "" });
-  const [saving, setSaving] = useState(false);
-  const profOpts = useProfesionalesOptions();
-
-  // Sync cForm when exp changes from outside (e.g. saved in Datos tab) but user is not editing
-  useEffect(() => {
-    if (!editing) {
-      setCForm({ contrario: exp.contrario || "", contrario_nif: exp.contrario_nif || "", procurador_contrario: exp.procurador_contrario || "", abogado_contrario: exp.abogado_contrario || "" });
-    }
-  }, [exp.contrario, exp.contrario_nif, exp.procurador_contrario, exp.abogado_contrario]);
-
-  // Un expediente archivado es de solo lectura igual que uno cerrado.
-  const isClosed = exp?.estado === "cerrado" || exp?.estado === "archivado";
-  const hasData = !!(exp.contrario || exp.procurador_contrario || exp.abogado_contrario);
-
-  const handleSaveContrario = async () => {
-    setSaving(true);
-    const ok = await onPatch(cForm);
-    if (ok) setEditing(false);
-    setSaving(false);
-  };
-
-  const handleClear = async () => {
-    setSaving(true);
-    await onPatch({ contrario: "", contrario_nif: "", procurador_contrario: "", abogado_contrario: "" });
-    setCForm({ contrario: "", contrario_nif: "", procurador_contrario: "", abogado_contrario: "" });
-    setSaving(false);
-  };
-
-  return (
-    <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-      <div className="px-5 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Users size={14} className="text-slate-400" />
-          <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">{t("Parte contraria")}</h3>
-        </div>
-        {!isClosed && !editing && (
-          <div className="flex items-center gap-2">
-            <button type="button"
-              onClick={() => { setCForm({ contrario: exp.contrario || "", contrario_nif: exp.contrario_nif || "", procurador_contrario: exp.procurador_contrario || "", abogado_contrario: exp.abogado_contrario || "" }); setEditing(true); }}
-              className="text-xs font-bold text-red-600 hover:underline">
-              {hasData ? t("Editar") : t("Añadir parte contraria")}
-            </button>
-            {hasData && <button type="button" onClick={handleClear} disabled={saving} className="text-xs font-bold text-slate-400 hover:text-slate-600 disabled:opacity-50">{t("Limpiar")}</button>}
-          </div>
-        )}
-      </div>
-      <div className="p-5">
-        {editing && !isClosed ? (
-          <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1" htmlFor="contrario-nombre">{t("Nombre parte contraria")}</label>
-                <input id="contrario-nombre" autoFocus value={cForm.contrario} onChange={e => setCForm(f => ({ ...f, contrario: e.target.value }))}
-                  placeholder={t("Nombre o razón social...")}
-                  className="w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 bg-white focus:outline-none focus:ring-1 focus:ring-red-400" />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1" htmlFor="contrario-nif">{t("NIF / CIF")}</label>
-                <input id="contrario-nif" value={cForm.contrario_nif} onChange={e => setCForm(f => ({ ...f, contrario_nif: e.target.value }))}
-                  placeholder="B12345678"
-                  className="w-full text-sm font-mono border border-slate-200 rounded-xl px-3 py-2.5 bg-white focus:outline-none focus:ring-1 focus:ring-red-400" />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("Abogado contrario")}</label>
-                <ProfesionalInput tipo="ABOGADO" value={cForm.abogado_contrario} onChange={v => setCForm(f => ({ ...f, abogado_contrario: v }))}
-                  options={profOpts.abogados} onCreated={profOpts.addAbogado} placeholder={t("Nombre del abogado...")} />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("Procurador contrario")}</label>
-                <ProfesionalInput tipo="PROCURADOR" value={cForm.procurador_contrario} onChange={v => setCForm(f => ({ ...f, procurador_contrario: v }))}
-                  options={profOpts.procuradores} onCreated={profOpts.addProcurador} placeholder={t("Nombre del procurador...")} />
-              </div>
-            </div>
-            <ConflictoAviso nombre={cForm.contrario} nif={cForm.contrario_nif} expedienteId={exp.id} />
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setEditing(false)} className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50">{t("Cancelar")}</button>
-              <button type="button" onClick={handleSaveContrario} disabled={saving}
-                className="px-4 py-2 rounded-xl bg-red-600 text-white text-sm font-bold hover:bg-red-700 disabled:opacity-50 flex items-center gap-2">
-                {saving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}{" "}{t("Guardar")}</button>
-            </div>
-          </div>
-        ) : hasData ? (
-          <div className="space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px bg-slate-100 rounded-xl overflow-hidden border border-slate-100">
-            <div className="bg-white px-4 py-3">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("Parte contraria")}</p>
-              <p className="text-sm text-slate-800">{exp.contrario || <span className="text-slate-300">—</span>}</p>
-            </div>
-            <div className="bg-white px-4 py-3">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("NIF / CIF")}</p>
-              <p className="text-sm font-mono text-slate-800">{exp.contrario_nif || <span className="text-slate-300">—</span>}</p>
-            </div>
-            <div className="bg-white px-4 py-3">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("Abogado contrario")}</p>
-              <p className="text-sm text-slate-800">{exp.abogado_contrario || <span className="text-slate-300">—</span>}</p>
-            </div>
-            <div className="bg-white px-4 py-3">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t("Procurador contrario")}</p>
-              <p className="text-sm text-slate-800">{exp.procurador_contrario || <span className="text-slate-300">—</span>}</p>
-            </div>
-          </div>
-          <ConflictoAviso nombre={exp.contrario || ""} nif={exp.contrario_nif} expedienteId={exp.id} />
-          </div>
-        ) : (
-          <div className="flex flex-col items-center justify-center py-10 gap-2 text-slate-300">
-            <Users size={28} className="opacity-30" />
-            <p className="text-sm font-medium">{t("Sin parte contraria registrada")}</p>
-            {!isClosed && (
-              <button type="button" onClick={() => setEditing(true)} className="mt-1 text-xs font-bold text-red-500 hover:underline">{t("Añadir parte contraria")}</button>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
 // ── Apuntes contables ─────────────────────────────────────────────────────────
 const TIPO_APUNTE_CFG = {
   cargo:  { label: "Cargo (debe)",  dot: "bg-red-500",     badge: "bg-red-100 text-red-700",         sign: "-" },
@@ -5463,7 +5343,8 @@ export default function ExpedienteDetail() {
                 />
                 <ClientesVinculados expedienteId={id!} titularId={exp.cliente_id} clientes={clientes}
                   locked={exp?.estado === "cerrado" || exp?.estado === "archivado"} />
-                <TabContrarios exp={exp} onPatch={patchExp} />
+                <PartesContrarias expedienteId={id!} locked={exp?.estado === "cerrado" || exp?.estado === "archivado"}
+                  actualizado={exp.updated_at} onGuardado={() => { void fetchExp(); alCambiar(); }} />
               </div>
             )}
 

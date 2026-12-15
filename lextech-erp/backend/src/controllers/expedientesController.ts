@@ -5,6 +5,7 @@ import { conNumeroDeCliente } from './entities';
 import { logActivityForReq, resolveUserName } from './activityController';
 import { asegurarDocsBase } from '../services/docsBaseExpediente';
 import { emitirConCliente, emitirEvento } from '../services/motorAutomatizaciones';
+import { rehacerDesdeCampos, listarContrarios, guardarContrarios } from '../services/contrariosExpediente';
 
 function reqUserName(req: any): string {
   const c = req.auth?.sessionClaims;
@@ -899,6 +900,10 @@ export const updateExpediente = async (req: any, res: Response) => {
       return responderChoque(otra.rows[0]);
     }
     const exp = r.rows[0];
+    // Si se han cambiado los datos de la contraria desde el formulario, la lista de partes contrarias se pone al día.
+    if (['contrario', 'contrario_nif', 'abogado_contrario', 'procurador_contrario'].some((k) => (before?.[k] ?? null) !== (exp[k] ?? null))) {
+      await rehacerDesdeCampos(req.organizacionId, exp.id);
+    }
     const label = exp.descripcion ? `${exp.anio}/${exp.num_exp} - ${exp.descripcion}` : `${exp.anio}/${exp.num_exp}`;
     const changeSummary = summarizeExpedienteChanges(before, exp);
     logActivityForReq(req, `Expediente actualizado (${changeSummary}): ${label}`, 'EXPEDIENTE', exp.id, 'UPDATE' as any);
@@ -1307,6 +1312,31 @@ export const setCounterConfig = async (req: any, res: Response) => {
       [req.organizacionId, yr, mn, af, ov]
     );
     return res.json({ success: true });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+};
+
+// ── Partes contrarias (15/12/2026) ──────────────────────────────────────────
+// GET/PUT /api/expedientes/:id/contrarios — la lista de la ficha. La ruta ya
+// comprueba el permiso de Expedientes y que el expediente sea del despacho.
+export const verContrarios = async (req: any, res: Response) => {
+  try {
+    res.json({ data: await listarContrarios(req.organizacionId, req.params.id) });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+};
+
+export const guardarListaContrarios = async (req: any, res: Response) => {
+  try {
+    const { rows: [exp] } = await pool.query(`SELECT anio, num_exp, descripcion, estado FROM expedientes WHERE id = $1 AND organizacion_id = $2`, [req.params.id, req.organizacionId]);
+    if (!exp) return res.status(404).json({ error: 'Expediente no encontrado' });
+    if (exp.estado === 'cerrado' || exp.estado === 'archivado') return res.status(409).json({ error: 'El expediente está cerrado: no se puede modificar.' });
+    const lista = await guardarContrarios(req.organizacionId, req.params.id, req.body?.contrarios);
+    const label = exp.descripcion ? `${exp.anio}/${exp.num_exp} - ${exp.descripcion}` : `${exp.anio}/${exp.num_exp}`;
+    logActivityForReq(req, `Partes contrarias actualizadas (${lista.length}): ${label}`, 'EXPEDIENTE', req.params.id, 'UPDATE' as any);
+    res.json({ data: lista });
   } catch (e: any) {
     res.status(500).json({ error: e.message });
   }
