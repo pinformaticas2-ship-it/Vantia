@@ -52,4 +52,12 @@ registrarEn({
   "No está en el Directorio · añadir": "Not in the Directory · add",
   "Col. nº {n}": "Bar no. {n}",
   "Ficha del Directorio": "Directory record",
+  "¿Pasar {n} expedientes a la etapa «{etapa}»?": "Move {n} cases to the «{etapa}» stage?",
+  "Se crearán las tareas de plantilla de esa etapa y se ejecutarán las automatizaciones de «cambia de etapa», igual que al cambiarla a mano en cada uno.": "The stage's template tasks will be created and the «changes stage» automations will run, just as when changing it by hand on each one.",
+  "{n} cerrados o archivados se quedan como están.": "{n} closed or archived cases stay as they are.",
+  "Cambiar etapa": "Change stage",
+  "{ok} cambiados, {mal} no se pudieron cambiar.": "{ok} changed, {mal} could not be changed.",
+  "{n} expedientes en la etapa «{etapa}».": "{n} cases in the «{etapa}» stage.",
+  "Asignar": "Assign",
+  "Elige expedientes del mismo tipo: cada tipo tiene sus etapas.": "Pick cases of the same type: each type has its own stages.",
 });

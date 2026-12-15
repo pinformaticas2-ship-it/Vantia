@@ -4985,8 +4985,24 @@ export default function ExpedienteList() {
   const [bulkReassignValue, setBulkReassignValue] = useState("");
   const [bulkReassignLoading, setBulkReassignLoading] = useState(false);
   const bulkReassignRef = useRef<HTMLDivElement>(null);
+  // Abogado responsable en bloque (15/12/2026): un usuario de Vantia (queda
+  // enlazado y sale en «Mis expedientes») o un nombre escrito (externo).
+  const [bulkReassignUser, setBulkReassignUser] = useState("");
+  const [miembrosOrg, setMiembrosOrg] = useState<{ userId: string; nombre: string }[]>([]);
+  useEffect(() => {
+    if (!showBulkReassign || miembrosOrg.length) return;
+    (async () => {
+      try {
+        const token = await getToken({ skipCache: true });
+        const r = await fetch("/api/organizacion/miembros", { headers: { Authorization: `Bearer ${token}` } });
+        const d = await safeJson(r);
+        if (r.ok) setMiembrosOrg((d.data || []).map((m: any) => ({ userId: m.userId, nombre: m.nombre || m.email || m.userId })));
+      } catch { /* sin miembros: queda el nombre escrito */ }
+    })();
+  }, [showBulkReassign]); // eslint-disable-line react-hooks/exhaustive-deps
   const handleBulkReassign = async () => {
-    const value = bulkReassignValue.trim();
+    const miembro = miembrosOrg.find((m) => m.userId === bulkReassignUser);
+    const value = miembro ? miembro.nombre : bulkReassignValue.trim();
     if (!value) return;
     const ids = Array.from(selectedIds);
     setBulkReassignLoading(true);
@@ -4996,18 +5012,76 @@ export default function ExpedienteList() {
         fetch(`/api/expedientes/${id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ abogado_propio: value }),
+          body: JSON.stringify({ abogado_propio: value, abogado_user_id: miembro ? miembro.userId : null }),
         })
       ));
-      setExpedientes(prev => prev.map(e => selectedIds.has(e.id) ? { ...e, abogado_propio: value } : e));
+      setExpedientes(prev => prev.map(e => selectedIds.has(e.id) ? { ...e, abogado_propio: value, abogado_user_id: miembro ? miembro.userId : null } : e));
+      setBulkReassignUser("");
       setSelectedIds(new Set());
       setShowBulkReassign(false);
       setBulkReassignValue("");
     } catch { /* ignore */ } finally { setBulkReassignLoading(false); }
   };
 
+  // Etapa en bloque (15/12/2026): una a una por PATCH /:id/etapa, el mismo
+  // camino que la ficha, para que se creen las tareas de plantilla de la etapa
+  // y salten las automatizaciones «cambia de etapa» igual que a mano.
+  const [showBulkEtapa, setShowBulkEtapa] = useState(false);
+  const [bulkEtapas, setBulkEtapas] = useState<string[] | null>(null);
+  const [bulkEtapaLoading, setBulkEtapaLoading] = useState(false);
+  const bulkEtapaRef = useRef<HTMLDivElement>(null);
+  const tiposSeleccion = useMemo(
+    () => [...new Set(expedientes.filter((e) => selectedIds.has(e.id)).map((e) => e.tipo || "judicial"))],
+    [expedientes, selectedIds],
+  );
+  useEffect(() => {
+    if (!showBulkEtapa) return;
+    setBulkEtapas(null);
+    if (tiposSeleccion.length !== 1) return;
+    (async () => {
+      try {
+        const token = await getToken({ skipCache: true });
+        const r = await fetch(`/api/expedientes/etapas?tipo=${encodeURIComponent(tiposSeleccion[0])}`, { headers: { Authorization: `Bearer ${token}` } });
+        const d = await safeJson(r);
+        setBulkEtapas(r.ok ? d.data?.etapas || [] : []);
+      } catch { setBulkEtapas([]); }
+    })();
+  }, [showBulkEtapa]); // eslint-disable-line react-hooks/exhaustive-deps
+  const handleBulkEtapa = async (etapa: string) => {
+    const elegidos = expedientes.filter((e) => selectedIds.has(e.id));
+    const abiertos = elegidos.filter((e) => e.estado !== "cerrado" && e.estado !== "archivado");
+    const ok = await confirmar({
+      titulo: t("¿Pasar {n} expedientes a la etapa «{etapa}»?", { n: abiertos.length, etapa }),
+      mensaje: t("Se crearán las tareas de plantilla de esa etapa y se ejecutarán las automatizaciones de «cambia de etapa», igual que al cambiarla a mano en cada uno.")
+        + (abiertos.length < elegidos.length ? "\n" + t("{n} cerrados o archivados se quedan como están.", { n: elegidos.length - abiertos.length }) : ""),
+      confirmar: t("Cambiar etapa"),
+    });
+    if (!ok) return;
+    setShowBulkEtapa(false);
+    setBulkEtapaLoading(true);
+    let hechos = 0, fallos = 0;
+    try {
+      const token = await getToken({ skipCache: true });
+      for (const e of abiertos) {
+        if (e.etapa === etapa) { hechos++; continue; }
+        const r = await fetch(`/api/expedientes/${e.id}/etapa`, {
+          method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ etapa }),
+        }).catch(() => null);
+        if (r?.ok) hechos++; else fallos++;
+      }
+    } finally {
+      setBulkEtapaLoading(false);
+      setSelectedIds(new Set());
+      fetchExpedientes(true);
+      if (fallos) aviso.error(t("{ok} cambiados, {mal} no se pudieron cambiar.", { ok: hechos, mal: fallos }));
+      else aviso.ok(t("{n} expedientes en la etapa «{etapa}».", { n: hechos, etapa }));
+    }
+  };
+
   useEffect(() => {
     const handler = (e: MouseEvent) => {
+      if (bulkEtapaRef.current && !bulkEtapaRef.current.contains(e.target as Node)) setShowBulkEtapa(false);
       if (bulkStateMenuRef.current && !bulkStateMenuRef.current.contains(e.target as Node)) setShowBulkStateMenu(false);
       if (bulkReassignRef.current && !bulkReassignRef.current.contains(e.target as Node)) setShowBulkReassign(false);
     };
@@ -7844,7 +7918,12 @@ export default function ExpedienteList() {
                       {showBulkReassign && (
                         <div className="absolute left-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-xl shadow-xl p-3 min-w-[220px]">
                           <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">{t("Abogado responsable")}</label>
-                          <div className="flex items-center gap-1.5">
+                          <select value={bulkReassignUser} onChange={(e) => setBulkReassignUser(e.target.value)} aria-label={t("Abogado responsable")}
+                            className="mb-1.5 w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs outline-none focus:border-red-400">
+                            <option value="">{t("Externo o sin usuario (escribir el nombre)")}</option>
+                            {miembrosOrg.map((m) => <option key={m.userId} value={m.userId}>{m.nombre}</option>)}
+                          </select>
+                          <div className={`flex items-center gap-1.5 ${bulkReassignUser ? "hidden" : ""}`}>
                             <input
                               autoFocus
                               value={bulkReassignValue}
@@ -7855,12 +7934,36 @@ export default function ExpedienteList() {
                             />
                             <button
                               onClick={handleBulkReassign}
-                              disabled={!bulkReassignValue.trim() || bulkReassignLoading}
+                              disabled={(!bulkReassignValue.trim() && !bulkReassignUser) || bulkReassignLoading}
                               className="shrink-0 flex items-center justify-center w-7 h-7 rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-40 transition-colors"
                             >
                               {bulkReassignLoading ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
                             </button>
                           </div>
+                          {bulkReassignUser && (
+                            <button onClick={handleBulkReassign} disabled={bulkReassignLoading}
+                              className="w-full rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-40">
+                              {bulkReassignLoading ? <Loader2 size={12} className="mx-auto animate-spin" /> : t("Asignar")}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <div className="relative" ref={bulkEtapaRef}>
+                      <button onClick={() => setShowBulkEtapa((v) => !v)} disabled={bulkEtapaLoading}
+                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors disabled:opacity-50">
+                        {bulkEtapaLoading ? <Loader2 size={12} className="animate-spin" /> : <ListChecks size={12} />}{t("Cambiar etapa")}<ChevronDown size={10} className={showBulkEtapa ? "rotate-180" : ""} />
+                      </button>
+                      {showBulkEtapa && (
+                        <div className="absolute left-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden min-w-[220px] max-h-72 overflow-y-auto">
+                          {tiposSeleccion.length !== 1 ? (
+                            <p className="px-3 py-2.5 text-xs text-slate-500">{t("Elige expedientes del mismo tipo: cada tipo tiene sus etapas.")}</p>
+                          ) : bulkEtapas === null ? (
+                            <div className="flex justify-center py-3"><Loader2 size={14} className="animate-spin text-slate-300" /></div>
+                          ) : bulkEtapas.map((et) => (
+                            <button key={et} onClick={() => void handleBulkEtapa(et)}
+                              className="w-full px-3 py-2.5 text-xs font-semibold text-left text-slate-700 hover:bg-slate-50 transition-colors">{t(et)}</button>
+                          ))}
                         </div>
                       )}
                     </div>
