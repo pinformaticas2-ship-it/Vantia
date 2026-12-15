@@ -23,6 +23,7 @@ import './formulasVariables';
 import './expedienteFicha';
 import './correosAdjuntos';
 import './elfoRegalo';
+import './dashboardHoy';
 import './instagramPerfil';
 import './instagramBot';
 import './baseDatos';

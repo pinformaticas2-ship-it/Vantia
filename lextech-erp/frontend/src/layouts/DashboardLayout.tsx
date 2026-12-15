@@ -3141,6 +3141,9 @@ export default function DashboardLayout() {
             className={
               isFullPage ? 'h-full min-h-0 w-full module-page'
               : location.pathname === '/dashboard/tareas' ? 'w-full p-4 md:p-8 module-page'
+              // El Dashboard reparte sus widgets en tantas columnas como quepan: en
+              // pantallas muy anchas se le deja más sitio (hasta 4 columnas).
+              : location.pathname === '/dashboard' ? 'max-w-[2400px] mx-auto p-4 md:p-8 module-page'
               : 'max-w-[1600px] mx-auto p-4 md:p-8 module-page'
             }>
             {/* Documentos cambia de documento sin desmontar la pantalla (antes parpadeaba entera). */}

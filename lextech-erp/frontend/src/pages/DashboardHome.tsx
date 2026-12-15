@@ -1,5 +1,4 @@
-import { useEffect, useState, useCallback, useRef, useMemo, ReactNode, useContext } from "react";
-import { SidebarContext } from "../layouts/DashboardLayout";
+import { useEffect, useState, useCallback, useRef, useMemo, ReactNode } from "react";
 import { Spinner } from "../components/Spinner";
 import { FiestaCartel } from "../components/NavidadDecor";
 import { createPortal } from "react-dom";
@@ -9,7 +8,7 @@ import {
   ChevronRight, Calendar, MapPin, Video, Phone,
   ChevronDown, FileSpreadsheet, ClipboardList,
   ScanLine, ExternalLink, MoreHorizontal, LayoutGrid, X, GripVertical,
-  Briefcase, Users, History, MessageSquare, MessageCircle, Mail, Library,
+  History, MessageSquare, MessageCircle, Mail,
   Receipt, Reply, MailOpen, ArrowRight, Check, Trash2, AlertTriangle,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
@@ -23,7 +22,7 @@ import {
   SortableContext, verticalListSortingStrategy, useSortable, arrayMove,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { t } from '../lib/i18n';
+import { t, locale } from '../lib/i18n';
 import { haceTiempo } from "../lib/haceTiempo";
 import { traducirActividad } from "../lib/actividad";
 
@@ -88,10 +87,18 @@ const EVENT_BADGE: Record<string, { label: string; color: string; dot: string }>
   video:   { label: "Videollamada",color: "bg-cyan-50 text-cyan-600 border border-cyan-100",     dot: "bg-cyan-400" },
   otro:    { label: "Evento",      color: "bg-slate-100 text-slate-500 border border-slate-200", dot: "bg-slate-400" },
 };
+/** «Martes, 15 de diciembre de 2026» (o en inglés): solo la primera letra en mayúscula. */
+function fechaCabecera() {
+  const s = new Date().toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
 function fmtTime(s: string) { return new Date(s).toLocaleTimeString("es-ES", { hour:"2-digit", minute:"2-digit" }); }
 
 // ── Widget picker ─────────────────────────────────────────────────────────────
 const ALL_WIDGETS = [
+  { id:"indicadores", label:"Indicadores",       desc:"Expedientes abiertos, clientes, plazos y notificaciones de un vistazo", icon:"📊" },
+  { id:"plazos",      label:"Plazos que vencen", desc:"Plazos procesales y notificaciones con fecha límite",           icon:"⏳" },
+  { id:"revisar",     label:"Pendiente de revisar", desc:"Notificaciones del juzgado, firmas y vistas por aceptar",      icon:"📥" },
   { id:"agenda",      label:"Agenda",            desc:"Próximas citas, vistas y calendario inmediato",        icon:"📅" },
   { id:"tareas",      label:"Tareas",            desc:"Urgentes, vencidas y pendientes del usuario",          icon:"✅" },
   { id:"actividad",   label:"Actividad reciente", desc:"Tus últimas acciones en el ERP",                      icon:"⚡" },
@@ -100,25 +107,16 @@ const ALL_WIDGETS = [
   { id:"correo",      label:"Correo",            desc:"No leídos y últimos mensajes de tu bandeja",           icon:"✉️" },
   { id:"facturacion", label:"Facturación",       desc:"Totales facturados, cobrados y pendientes",            icon:"💶" },
 ];
-const DASHBOARD_MODULES = [
-  { id: "expedientes", label: "Expedientes", desc: "Gestión de asuntos y casos", to: "/dashboard/expedientes", icon: Briefcase, tone: "bg-blue-100 text-blue-600" },
-  { id: "clientes", label: "Clientes", desc: "Base de datos del despacho", to: "/dashboard/clientes", icon: Users, tone: "bg-emerald-100 text-emerald-600" },
-  { id: "trazabilidad", label: "Trazabilidad", desc: "Actividad y auditoría interna", to: "/dashboard/trazabilidad", icon: History, tone: "bg-amber-100 text-amber-700" },
-  { id: "agenda", label: "Agenda", desc: "Citas, vistas y calendario", to: "/dashboard/agenda", icon: Calendar, tone: "bg-cyan-100 text-cyan-700" },
-  { id: "tareas", label: "Tareas", desc: "Pendientes y plazos del usuario", to: "/dashboard/tareas", icon: CheckCircle2, tone: "bg-lime-100 text-lime-700" },
-  { id: "chat", label: "Chat", desc: "Mensajería interna del equipo", to: "/dashboard/chat", icon: MessageSquare, tone: "bg-violet-100 text-violet-700" },
-  { id: "whatsapp", label: "WhatsApp", desc: "Comunicación con clientes", to: "/dashboard/whatsapp", icon: MessageCircle, tone: "bg-green-100 text-green-700" },
-  { id: "correo", label: "Correo", desc: "Bandeja y redacción de emails", to: "/dashboard/correo", icon: Mail, tone: "bg-rose-100 text-rose-700" },
-  { id: "documental", label: "Documental", desc: "CENDOJ, BOE y Lexnet", to: "/dashboard/documental", icon: Library, tone: "bg-indigo-100 text-indigo-700" },
-  { id: "facturacion", label: "Facturación", desc: "Cobros, gastos y Quipu", to: "/dashboard/facturacion", icon: Receipt, tone: "bg-orange-100 text-orange-700" },
-];
 const STORAGE_KEY = "dashboard_visible_widgets";
-const ORDER_KEY   = "dashboard_widget_order";
-const DEFAULT_VISIBLE = ["agenda", "tareas", "actividad"];
+const DEFAULT_VISIBLE = ["indicadores", "plazos", "agenda", "tareas", "revisar", "correo", "actividad"];
 const DEFAULT_ORDER   = [
-  "agenda", "tareas", "actividad",
-  "chat", "whatsapp", "correo", "facturacion",
+  "indicadores", "plazos", "agenda", "tareas", "revisar", "correo", "actividad",
+  "chat", "whatsapp", "facturacion",
 ];
+// Widgets nuevos (15/12/2026): a quien ya tenía su selección guardada se le
+// añaden una sola vez, para que los vea sin tener que ir a buscarlos.
+const NUEVOS_KEY = "dashboard_widgets_nuevos_2026_12";
+const WIDGETS_NUEVOS = ["indicadores", "plazos", "revisar"];
 const VALID_WIDGET_IDS = new Set(ALL_WIDGETS.map((widget) => widget.id));
 function sanitizeWidgetIds(ids: string[], fallback: string[]) {
   const filtered = ids.filter((id, index) => VALID_WIDGET_IDS.has(id) && ids.indexOf(id) === index);
@@ -127,16 +125,18 @@ function sanitizeWidgetIds(ids: string[], fallback: string[]) {
 function loadVisible(): string[]  {
   try {
     const r = localStorage.getItem(STORAGE_KEY);
-    if (r) return sanitizeWidgetIds(JSON.parse(r), DEFAULT_VISIBLE);
+    if (r) {
+      let ids = sanitizeWidgetIds(JSON.parse(r), DEFAULT_VISIBLE);
+      if (!localStorage.getItem(NUEVOS_KEY)) {
+        ids = [...WIDGETS_NUEVOS.filter((id) => !ids.includes(id)), ...ids];
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
+        localStorage.setItem(NUEVOS_KEY, "1");
+      }
+      return ids;
+    }
+    localStorage.setItem(NUEVOS_KEY, "1");
   } catch {/**/}
   return DEFAULT_VISIBLE;
-}
-function loadOrder(): string[]    {
-  try {
-    const r = localStorage.getItem(ORDER_KEY);
-    if (r) return sanitizeWidgetIds(JSON.parse(r), DEFAULT_ORDER);
-  } catch {/**/}
-  return DEFAULT_ORDER;
 }
 
 // ── Masonry: cada columna apila sus tarjetas por su cuenta, sin esperar a
@@ -146,9 +146,30 @@ function loadOrder(): string[]    {
 // la más alta). El precio es que el reordenar-arrastrando ahora tiene que
 // saber mover tarjetas ENTRE columnas, no solo dentro de una lista plana.
 const COLUMNS_KEY = "dashboard_widget_columns";
-const NUM_COLUMNS = 3;
+// Columnas según el ancho real del panel (15/12/2026). Antes eran siempre 3:
+// en una pantalla media solo cabían 2 y la tercera bajaba debajo dejando un
+// hueco enorme, y en una muy ancha se estiraban sin aprovechar el sitio.
+// Cada número de columnas guarda su propio orden (lo que el usuario arrastra).
+function columnasPara(ancho: number) {
+  return ancho < 700 ? 1 : ancho < 1120 ? 2 : ancho < 1650 ? 3 : 4;
+}
+// Altura aproximada de cada widget, para repartirlos sin que una columna
+// quede mucho más larga que las demás.
+const PESO: Record<string, number> = {
+  plazos: 4, agenda: 3.5, tareas: 4, revisar: 3, correo: 5, actividad: 4, facturacion: 6, chat: 2.5, whatsapp: 3,
+};
+const peso = (id: string, alturas?: Record<string, number>) => alturas?.[id] ?? (PESO[id] ?? 3) * 80;
+const claveColumnas = (n: number) => `${COLUMNS_KEY}_${n}`;
+// La franja de indicadores va arriba a lo ancho, no en una columna.
+const FUERA_DE_COLUMNAS = new Set(["indicadores"]);
 
-function reconcileColumns(cols: string[][], visible: string[]): string[][] {
+function masLigera(cols: string[][], alturas?: Record<string, number>) {
+  let i = 0, min = Infinity;
+  cols.forEach((c, k) => { const h = c.reduce((s, id) => s + peso(id, alturas) + 16, 0); if (h < min) { min = h; i = k; } });
+  return i;
+}
+
+function reconcileColumns(cols: string[][], visible: string[], alturas?: Record<string, number>): string[][] {
   const validSet = new Set(visible);
   const placed = new Set<string>();
   const next = cols.map((col) => col.filter((id) => {
@@ -158,34 +179,30 @@ function reconcileColumns(cols: string[][], visible: string[]): string[][] {
   }));
   for (const id of visible) {
     if (placed.has(id)) continue;
-    let shortest = 0;
-    for (let i = 1; i < next.length; i++) if (next[i].length < next[shortest].length) shortest = i;
-    next[shortest].push(id);
+    next[masLigera(next, alturas)].push(id);
     placed.add(id);
   }
   return next;
 }
 
-function loadColumns(visible: string[], order: string[]): string[][] {
-  let cols: string[][] | null = null;
+/** Orden puesto a mano (arrastrando) para este número de columnas, si lo hay. */
+function columnasManuales(n: number): string[][] | null {
   try {
-    const r = localStorage.getItem(COLUMNS_KEY);
-    if (r) {
-      const parsed = JSON.parse(r);
-      if (Array.isArray(parsed) && parsed.length === NUM_COLUMNS && parsed.every((c) => Array.isArray(c))) {
-        cols = parsed;
-      }
-    }
+    const parsed = JSON.parse(localStorage.getItem(claveColumnas(n)) || "null");
+    if (Array.isArray(parsed) && parsed.length === n && parsed.every((c) => Array.isArray(c))) return parsed as string[][];
   } catch {/**/}
+  return null;
+}
 
-  if (!cols) {
-    // Sin columnas guardadas todavía: migrar el orden plano anterior
-    // (dashboard_widget_order) repartiéndolo por turnos entre columnas.
-    cols = Array.from({ length: NUM_COLUMNS }, () => [] as string[]);
-    order.forEach((id, idx) => { cols![idx % NUM_COLUMNS].push(id); });
-  }
-
-  return reconcileColumns(cols, visible);
+// Si el usuario no ha colocado los widgets a mano para este ancho, se
+// reparten solos en el orden de prioridad, cada uno en la columna que va más
+// corta según la altura REAL de cada widget (medida en pantalla): así no
+// queda una columna larguísima al lado de otra casi vacía.
+function loadColumns(visible: string[], n: number, alturas: Record<string, number>): string[][] {
+  const manuales = columnasManuales(n);
+  if (manuales) return reconcileColumns(manuales, visible, alturas);
+  const orden = [...new Set([...DEFAULT_ORDER.filter((id) => visible.includes(id)), ...visible])];
+  return reconcileColumns(Array.from({ length: n }, () => [] as string[]), orden, alturas);
 }
 
 function MasonryColumn({ id, items, children }: { id: string; items: string[]; children: ReactNode }) {
@@ -228,8 +245,8 @@ function WidgetPickerModal({ visible, isAdmin, onClose, onSave }: { visible: str
             <label key={w.id} className="flex cursor-pointer items-center gap-4 border-b border-slate-100 py-3 last:border-b-0">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-50 text-xl">{w.icon}</span>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-slate-800">{w.label}</p>
-                <p className="mt-0.5 text-xs text-slate-500">{w.desc}</p>
+                <p className="text-sm font-semibold text-slate-800">{t(w.label)}</p>
+                <p className="mt-0.5 text-xs text-slate-500">{t(w.desc)}</p>
               </div>
               <div className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${sel.includes(w.id) ? "bg-red-600" : "bg-slate-200"}`}>
                 <input type="checkbox" className="sr-only" checked={sel.includes(w.id)} onChange={() => toggle(w.id)} />
@@ -355,9 +372,71 @@ function EmailPreviewModal({
   );
 }
 
+// ── Piezas comunes de los widgets (15/12/2026) ───────────────────────────────
+// Misma cabecera en todos: asa para arrastrar, icono, título, contador y
+// enlace «ver todo» a la derecha.
+function CabeceraWidget({ handle, icon, titulo, to, contador, contadorRojo }: {
+  handle: ReactNode; icon: ReactNode; titulo: string; to?: string; contador?: number; contadorRojo?: boolean;
+}) {
+  return (
+    <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+      <div className="flex items-center gap-2 min-w-0">
+        {handle}
+        <div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center shrink-0 text-[#ab0433]">{icon}</div>
+        <h3 className="font-semibold text-slate-800 text-base truncate">{titulo}</h3>
+        {!!contador && (
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${contadorRojo ? "bg-rose-100 text-rose-700" : "bg-slate-100 text-slate-600"}`}>{contador}</span>
+        )}
+      </div>
+      {to && (
+        <Link to={to} onClick={(e) => e.stopPropagation()} className="shrink-0 text-xs font-semibold text-slate-400 hover:text-red-600 flex items-center gap-0.5">
+          {t("Ver todo")}<ChevronRight size={12} />
+        </Link>
+      )}
+    </div>
+  );
+}
+
+const diasEntre = (desde: string, hasta: string) =>
+  Math.round((Date.parse(hasta + "T12:00:00Z") - Date.parse(desde + "T12:00:00Z")) / 86_400_000);
+
+/** Chip de fecha de un plazo: rojo si ha vencido, ámbar hoy y mañana. */
+function ChipPlazo({ fecha, hoy }: { fecha: string | null; hoy: string }) {
+  if (!fecha) return <span className="w-[58px] shrink-0 rounded-md bg-rose-50 py-1.5 text-center text-[10px] font-bold uppercase text-rose-600">{t("Urgente")}</span>;
+  const d = diasEntre(hoy, fecha);
+  const [y, m, dd] = fecha.split("-").map(Number);
+  const mes = new Date(y, m - 1, dd).toLocaleDateString(locale(), { month: "short" }).replace(".", "").toUpperCase();
+  const tono = d < 0 ? "bg-rose-600 text-white" : d <= 1 ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600";
+  const nota = d < 0 ? t("hace {n} d", { n: -d }) : d === 0 ? t("Hoy") : d === 1 ? t("Mañana") : t("en {n} d", { n: d });
+  return (
+    <span className={`flex w-[58px] shrink-0 flex-col items-center rounded-md py-1 leading-tight ${tono}`}>
+      <span className="text-[9px] font-bold">{mes}</span>
+      <span className="text-base font-bold">{dd}</span>
+      <span className="text-[9px] font-semibold opacity-80">{nota}</span>
+    </span>
+  );
+}
+
+function VacioWidget({ icono, texto }: { icono: string; texto: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-1.5 px-6 py-8 text-center">
+      <span className="text-2xl opacity-60">{icono}</span>
+      <p className="text-sm font-medium text-slate-500">{texto}</p>
+    </div>
+  );
+}
+
 // ── Sortable wrapper ──────────────────────────────────────────────────────────
-function SortableWidget({ id, children, className, animDelay = 0 }: { id: string; children: (handle: ReactNode) => ReactNode; className?: string; animDelay?: number }) {
+function SortableWidget({ id, children, className, animDelay = 0, onAltura }: { id: string; children: (handle: ReactNode) => ReactNode; className?: string; animDelay?: number; onAltura?: (id: string, h: number) => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  const medido = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = medido.current;
+    if (!el || !onAltura || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => onAltura(id, e.contentRect.height));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [id, onAltura]);
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -376,7 +455,7 @@ function SortableWidget({ id, children, className, animDelay = 0 }: { id: string
       <GripVertical size={14} />
     </button>
   );
-  return <div ref={setNodeRef} style={style} className={`anim-fade-up ${className ?? ''}`}>{children(handle)}</div>;
+  return <div ref={(el) => { setNodeRef(el); medido.current = el; }} style={style} className={`anim-fade-up ${className ?? ''}`}>{children(handle)}</div>;
 }
 
 // ── Billing period selector ───────────────────────────────────────────────────
@@ -472,6 +551,15 @@ function StyledDropdown({ selected, label, options, onSelect }: {
 }
 
 // ── DashboardHome ─────────────────────────────────────────────────────────────
+interface Hoy {
+  hoy: string;
+  tareas: { vencidas: number; semana: number; urgentes: number; pendientes: number; hechas: number; lista: any[] };
+  plazos: any[];
+  notificaciones: any[];
+  firmas: any[];
+  indicadores: { expedientes: { abiertos: number; nuevos_mes: number } | null; clientes: { total: number; nuevos_mes: number } | null };
+}
+
 export default function DashboardHome() {
   const { user }     = useUser();
   const { getToken } = useAuth();
@@ -480,34 +568,33 @@ export default function DashboardHome() {
   const isAdmin = (user?.publicMetadata as any)?.role === "admin";
   const weather      = useWeather();
   const greeting     = getGreeting();
-  const { isCollapsed } = useContext(SidebarContext);
 
   const [showAltaMenu,     setShowAltaMenu]     = useState(false);
   const [showClienteMenu,  setShowClienteMenu]  = useState(false);
   const [showDotsMenu,     setShowDotsMenu]      = useState(false);
   const [showWidgetPicker, setShowWidgetPicker]  = useState(false);
   const [visibleWidgets,   setVisibleWidgets]    = useState<string[]>(loadVisible);
-  const [columns,          setColumns]           = useState<string[][]>(() => loadColumns(loadVisible(), loadOrder()));
+  const [numCols,          setNumCols]           = useState(() => columnasPara(typeof window !== "undefined" ? window.innerWidth - 300 : 1200));
+  const [columns,          setColumns]           = useState<string[][]>(() => [[]]);
+  const panelRef = useRef<HTMLDivElement>(null);
   const [activeId,         setActiveId]          = useState<string | null>(null);
-  const [isDesktopMasonry, setIsDesktopMasonry]  = useState(() => (
-    typeof window !== "undefined" ? window.matchMedia("(min-width: 768px)").matches : true
-  ));
+
 
   const altaMenuRef    = useRef<HTMLDivElement>(null);
   const clienteMenuRef = useRef<HTMLDivElement>(null);
   const dotsMenuRef    = useRef<HTMLDivElement>(null);
   const wasDragging    = useRef(false);
 
-  // Debajo de 768px un solo carril de tarjetas no puede tener huecos por
-  // definición (no hay filas con las que desalinearse), así que ahí no hace
-  // falta lógica de masonry -- solo se aplana el resultado para mostrarlo.
+  // Medir el panel (no la ventana): con la barra lateral abierta o plegada
+  // cabe un número distinto de columnas.
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 768px)");
-    const update = () => setIsDesktopMasonry(mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
+    const el = panelRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => setNumCols(columnasPara(e.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
   }, []);
+
 
   useEffect(() => {
     const h = (e: MouseEvent) => {
@@ -523,13 +610,17 @@ export default function DashboardHome() {
   const [actLoading,    setActLoading]    = useState(true);
   const [agendaEvents,  setAgendaEvents]  = useState<any[]>([]);
   const [agendaLoading, setAgendaLoading] = useState(true);
-  const [taskStats,     setTaskStats]     = useState({ vencidas:0, proximas:0, urgentes:0, pendientes:0, completadas:0 });
+  // Plazos, tareas, pendientes de revisar e indicadores: GET /api/dashboard/hoy
+  const [hoy,           setHoy]           = useState<Hoy | null>(null);
+  const [vistasPend,    setVistasPend]    = useState<any[]>([]);
+  const taskStats = {
+    vencidas: hoy?.tareas.vencidas ?? 0, proximas: hoy?.tareas.semana ?? 0, urgentes: hoy?.tareas.urgentes ?? 0,
+    pendientes: hoy?.tareas.pendientes ?? 0, completadas: hoy?.tareas.hechas ?? 0,
+  };
   const [billingRaw,    setBillingRaw]    = useState<{ facturas: any[]; gastos: any[]; organizaciones: { id: string; nombre: string }[] } | null>(null);
   const [billingError,  setBillingError]  = useState(false);
   const [billingRetrying, setBillingRetrying] = useState(false);
   const [activityTotal, setActivityTotal] = useState(0);
-  const [expStats,      setExpStats]      = useState({ total: 0, abiertos: 0, este_anio: 0, archivados: 0 });
-  const [clientStats,   setClientStats]   = useState({ total: 0, activos: 0, conEmail: 0, conTelefono: 0 });
   const [chatStats,     setChatStats]     = useState({ canales: 0, noLeidos: 0, directos: 0, conActividad: 0 });
   const [waStats,       setWaStats]       = useState({ configurado: false, webhook: false, programados: 0, origen: t("Sin configurar") });
   const [emailStats,    setEmailStats]    = useState({ cuentas: 0, inbox: 0, unread: 0, drafts: 0 });
@@ -564,7 +655,6 @@ export default function DashboardHome() {
   const [previewEmailData, setPreviewEmailData] = useState<any | null>(null);
   const [previewLoading,   setPreviewLoading]   = useState(false);
   const [deletingEmailId,  setDeletingEmailId]  = useState<string | null>(null);
-  const [docStats,      setDocStats]      = useState({ providers: 0, activos: 0, lexnet: false });
 
   // Billing period state
   const thisYear = new Date().getFullYear();
@@ -572,103 +662,57 @@ export default function DashboardHome() {
   const [billingYear, setBillingYear] = useState(String(thisYear));
   const [billingQtr,  setBillingQtr]  = useState("all");
 
+  // Solo se pide lo de los widgets visibles (antes se pedían los 14 bloques
+  // -- incluida toda la facturación y 500 clientes -- en cada refresco).
+  const visiblesRef = useRef<string[]>(visibleWidgets);
+  visiblesRef.current = visibleWidgets;
   const fetchData = useCallback(async (silent = false) => {
+    const ver = (id: string) => visiblesRef.current.includes(id);
     if (!silent) { setActLoading(true); setAgendaLoading(true); }
     try {
       const token = await getToken({ skipCache: true });
       const headers = { Authorization: `Bearer ${token}` };
-      // Una sola de estas 14 peticiones fallando a nivel de red ("Failed to
-      // fetch": extensión del navegador, hiccup puntual de conexión...)
-      // rechazaba el Promise.all ENTERO, así que ningún widget del Dashboard
-      // se actualizaba ese ciclo -- ni siquiera los que sí habían ido bien.
-      // Cada fetch se blinda por separado con un "Response" sintético (no
-      // ok) en vez de dejar que tumbe a los demás.
-      const safeFetch = (url: string) => fetch(url, { headers }).catch(
-        () => new Response(null, { status: 599, statusText: 'network-error' }),
-      );
-      const [
-        actRes, agendaRes, tasksRes, billingRes,
-        expRes, clientsRes, chatRes, chatUnreadRes,
-        waStatusRes, waSchedulesRes, emailStatsRes, emailAccountsRes,
-        docProvidersRes, emailMsgsRes,
-      ] = await Promise.all([
-        safeFetch("/api/activity/me?limit=10"),
-        safeFetch("/api/agenda/upcoming?limit=3"),
-        safeFetch("/api/tasks/me"),
-        safeFetch("/api/facturacion/bootstrap"),
-        safeFetch("/api/expedientes/stats"),
-        safeFetch("/api/entities?limit=500"),
-        safeFetch("/api/chat/canales"),
-        safeFetch("/api/chat/unread"),
-        safeFetch("/api/whatsapp/status"),
-        safeFetch("/api/whatsapp/schedules"),
-        safeFetch("/api/email/stats"),
-        safeFetch("/api/email/accounts"),
-        safeFetch("/api/documental/providers"),
-        safeFetch("/api/email/messages?folder=INBOX&limit=5"),
+      // Cada petición va blindada por separado: si una falla (red, 502...)
+      // no impide que se actualicen los demás widgets.
+      const pedir = async (url: string): Promise<{ ok: boolean; d: any }> => {
+        try {
+          const r = await fetch(url, { headers });
+          return { ok: r.ok, d: await safeJson(r).catch(() => ({})) };
+        } catch { return { ok: false, d: {} }; }
+      };
+      const nada = Promise.resolve(null);
+      const necesitaHoy = ["indicadores", "plazos", "tareas", "revisar"].some(ver);
+      const [hoyR, actR, agendaR, billingR, chatR, chatUnreadR, waStatusR, waSchedR, emailStatsR, emailAccR, emailMsgsR, vistasR] = await Promise.all([
+        necesitaHoy ? pedir("/api/dashboard/hoy") : nada,
+        ver("actividad") ? pedir("/api/activity/me?limit=10&sin_sesiones=1") : nada,
+        ver("agenda") ? pedir("/api/agenda/upcoming?limit=4") : nada,
+        ver("facturacion") && isAdmin ? pedir("/api/facturacion/bootstrap") : nada,
+        ver("chat") ? pedir("/api/chat/canales") : nada,
+        ver("chat") ? pedir("/api/chat/unread") : nada,
+        ver("whatsapp") ? pedir("/api/whatsapp/status") : nada,
+        ver("whatsapp") ? pedir("/api/whatsapp/schedules") : nada,
+        ver("correo") ? pedir("/api/email/stats") : nada,
+        ver("correo") ? pedir("/api/email/accounts") : nada,
+        ver("correo") ? pedir("/api/email/messages?folder=INBOX&limit=5") : nada,
+        ver("revisar") || ver("indicadores") ? pedir("/api/vistas/avisos") : nada,
       ]);
-      // Mismo criterio para el parseo: si uno solo no es JSON válido (p.ej.
-      // el "Response" sintético de arriba, o un 502/504 en HTML), que no
-      // tumbe la lectura de los otros 13.
-      const [
-        actData, agendaData, tasksData, billingData,
-        expData, clientsData, chatData, chatUnreadData,
-        waStatusData, waSchedulesData, emailStatsData, emailAccountsData,
-        docProvidersData, emailMsgsData,
-      ] = await Promise.all([
-        safeJson(actRes).catch(() => ({})), safeJson(agendaRes).catch(() => ({})),
-        safeJson(tasksRes).catch(() => ({})), safeJson(billingRes).catch(() => ({})),
-        safeJson(expRes).catch(() => ({})), safeJson(clientsRes).catch(() => ({})),
-        safeJson(chatRes).catch(() => ({})), safeJson(chatUnreadRes).catch(() => ({})),
-        safeJson(waStatusRes).catch(() => ({})), safeJson(waSchedulesRes).catch(() => ({})),
-        safeJson(emailStatsRes).catch(() => ({})), safeJson(emailAccountsRes).catch(() => ({})),
-        safeJson(docProvidersRes).catch(() => ({})), safeJson(emailMsgsRes).catch(() => ({})),
-      ]);
-      if (actRes.ok) {
-        setActivity(actData.data || []);
-        setActivityTotal(Number(actData.total || (actData.data || []).length || 0));
+      if (hoyR?.ok) setHoy(hoyR.d.data || null);
+      if (vistasR?.ok) setVistasPend((vistasR.d.data || []).filter((v: any) => v.estado === "pendiente"));
+      if (actR?.ok) {
+        setActivity(actR.d.data || []);
+        setActivityTotal(Number(actR.d.total || (actR.d.data || []).length || 0));
       }
-      if (agendaRes.ok) setAgendaEvents(agendaData.data || []);
-      if (tasksRes.ok) {
-        const tasks: any[] = tasksData.data || [];
-        const now = new Date(), soon = new Date(now.getTime() + 7*24*60*60*1000);
-        const done = (e: string) => e === "completada";
-        setTaskStats({
-          vencidas:    tasks.filter((t:any) => !done(t.estado) && t.plazo && new Date(t.plazo) < now).length,
-          proximas:    tasks.filter((t:any) => !done(t.estado) && t.plazo && new Date(t.plazo) >= now && new Date(t.plazo) <= soon).length,
-          urgentes:    tasks.filter((t:any) => t.estado === "urgente").length,
-          pendientes:  tasks.filter((t:any) => t.estado === "pendiente").length,
-          completadas: tasks.filter((t:any) => t.estado === "completada").length,
-        });
+      if (agendaR?.ok) setAgendaEvents(agendaR.d.data || []);
+      if (billingR) {
+        if (billingR.ok) {
+          const d = billingR.d.data || billingR.d;
+          setBillingRaw({ facturas: d.facturas || [], gastos: d.gastos || [], organizaciones: d.organizaciones || [] });
+          setBillingError(false);
+        } else setBillingError(true);
       }
-      if (billingRes.ok) {
-        const d = billingData.data || billingData;
-        setBillingRaw({ facturas: d.facturas || [], gastos: d.gastos || [], organizaciones: d.organizaciones || [] });
-        setBillingError(false);
-      } else {
-        setBillingError(true);
-      }
-      if (expRes.ok) {
-        const d = expData.data || {};
-        setExpStats({
-          total: Number(d.total || 0),
-          abiertos: Number(d.abiertos || 0),
-          este_anio: Number(d.este_anio || 0),
-          archivados: Number(d.archivados || 0),
-        });
-      }
-      if (clientsRes.ok) {
-        const rows: any[] = clientsData.data || [];
-        setClientStats({
-          total: Number(clientsData.count || rows.length || 0),
-          activos: rows.filter((row) => String(row.client_status || "").toLowerCase() !== "baja").length,
-          conEmail: rows.filter((row) => Boolean(String(row.email || "").trim())).length,
-          conTelefono: rows.filter((row) => Boolean(String(row.phone_1 || row.phone_mobile || "").trim())).length,
-        });
-      }
-      if (chatRes.ok || chatUnreadRes.ok) {
-        const canales: any[] = chatData.data || [];
-        const unreadRows: any[] = chatUnreadData.data || [];
+      if (chatR?.ok || chatUnreadR?.ok) {
+        const canales: any[] = chatR?.d.data || [];
+        const unreadRows: any[] = chatUnreadR?.d.data || [];
         setChatStats({
           canales: canales.length,
           noLeidos: unreadRows.reduce((sum, row) => sum + Number(row.no_leidos || 0), 0),
@@ -676,9 +720,9 @@ export default function DashboardHome() {
           conActividad: canales.filter((row) => Boolean(row.ultimo_mensaje_at)).length,
         });
       }
-      if (waStatusRes.ok || waSchedulesRes.ok) {
-        const status = waStatusData.data || {};
-        const schedules: any[] = waSchedulesData.data || [];
+      if (waStatusR?.ok || waSchedR?.ok) {
+        const status = waStatusR?.d.data || {};
+        const schedules: any[] = waSchedR?.d.data || [];
         setWaStats({
           configurado: Boolean(status.configured),
           webhook: Boolean(status.webhookBaseUrlConfigured),
@@ -686,32 +730,17 @@ export default function DashboardHome() {
           origen: status.configSource === "database" ? t("Configurado") : status.configSource === "environment" ? t("Entorno") : t("Sin configurar"),
         });
       }
-      if (emailStatsRes.ok || emailAccountsRes.ok) {
-        const stats = emailStatsData.data || {};
-        setEmailStats(prev => ({
-          ...prev,
-          inbox: Number(stats.inbox || 0),
-          unread: Number(stats.unread || 0),
-          drafts: Number(stats.drafts || 0),
-        }));
-        setImapAccountsRaw(emailAccountsData.data || []);
+      if (emailStatsR?.ok || emailAccR?.ok) {
+        const stats = emailStatsR?.d.data || {};
+        setEmailStats(prev => ({ ...prev, inbox: Number(stats.inbox || 0), unread: Number(stats.unread || 0), drafts: Number(stats.drafts || 0) }));
+        if (emailAccR?.ok) setImapAccountsRaw(emailAccR.d.data || []);
       }
-      if (emailMsgsRes.ok) {
-        setEmailMessages(emailMsgsData.data?.emails || emailMsgsData.data || []);
-      }
-      if (docProvidersRes.ok) {
-        const providers = docProvidersData.data || {};
-        const providerValues = Object.values(providers) as any[];
-        setDocStats({
-          providers: providerValues.length,
-          activos: providerValues.filter((provider) => provider?.status === "available" || provider?.status === "prepared" || provider?.configured).length,
-          lexnet: Boolean((providers as any).lexnet?.configured),
-        });
-      }
-    } catch { setBillingError(true); } finally {
+      if (emailMsgsR?.ok) setEmailMessages(emailMsgsR.d.data?.emails || emailMsgsR.d.data || []);
+    } finally {
       if (!silent) { setActLoading(false); setAgendaLoading(false); }
     }
-  }, [getToken]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [getToken, isAdmin]);
 
   // Reintento aislado del bloque de Facturación: evita re-pedir las otras 13
   // llamadas de fetchData() solo para recuperarse de un fallo puntual de esta.
@@ -927,26 +956,33 @@ export default function DashboardHome() {
     }
   }, [getToken]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
-  useAutoRefresh(() => fetchData(true), { intervalMs: 20_000 });
+  const visiblesKey = visibleWidgets.join(",");
+  useEffect(() => { fetchData(); }, [fetchData, visiblesKey]);
+  useAutoRefresh(() => fetchData(true), { intervalMs: 60_000 });
 
   // Tesorería (widget "Facturación") solo cuenta como "visible" para el
   // reparto en columnas si el usuario es admin -- igual que antes.
   const effectiveVisible = useMemo(
-    () => visibleWidgets.filter(id => id !== "facturacion" || isAdmin),
+    () => visibleWidgets.filter(id => (id !== "facturacion" || isAdmin) && !FUERA_DE_COLUMNAS.has(id)),
     [visibleWidgets, isAdmin],
   );
   const effectiveVisibleKey = effectiveVisible.join(",");
+  // Nunca más columnas que widgets: con 2 widgets, 2 columnas anchas y no 4 con huecos.
+  const colsUsadas = Math.max(1, Math.min(numCols, effectiveVisible.length || 1));
+  // Altura de cada widget en pantalla (redondeada, para no recolocar por 1 px).
+  const [alturas, setAlturas] = useState<Record<string, number>>({});
+  const anotarAltura = useCallback((id: string, h: number) => {
+    const r = Math.round(h / 40) * 40;
+    setAlturas((prev) => (prev[id] === r ? prev : { ...prev, [id]: r }));
+  }, []);
+  const alturasKey = JSON.stringify(alturas);
   useEffect(() => {
-    setColumns(prev => {
-      const next = reconcileColumns(prev, effectiveVisible);
-      localStorage.setItem(COLUMNS_KEY, JSON.stringify(next));
-      return next;
-    });
+    if (activeId) return; // mientras se arrastra, no recolocar
+    setColumns(loadColumns(effectiveVisible, colsUsadas, alturas));
     // effectiveVisible se recalcula cada render -- se compara por su
     // contenido (la key) para no reconciliar en bucle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveVisibleKey]);
+  }, [effectiveVisibleKey, colsUsadas, alturasKey]);
 
   // ── DnD (masonry: reordenar dentro de una columna y mover entre columnas) ──
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }));
@@ -1006,7 +1042,7 @@ export default function DashboardHome() {
           ? arrayMove(col, col.indexOf(activeId_), col.indexOf(overId))
           : c);
       }
-      localStorage.setItem(COLUMNS_KEY, JSON.stringify(next));
+      localStorage.setItem(claveColumnas(colsUsadas), JSON.stringify(next));
       return next;
     });
     setTimeout(() => { wasDragging.current = false; }, 200);
@@ -1057,17 +1093,7 @@ export default function DashboardHome() {
 
       case "agenda": return (
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              {handle}
-              <div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center shrink-0">
-                <Calendar size={15} className="text-[#ab0433]" />
-              </div>
-              <h2 className="font-semibold text-slate-800 text-base">{t("Próximas citas")}</h2>
-            </div>
-            <Link to="/dashboard/agenda" onClick={e => e.stopPropagation()} className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-0.5">{t("Ver agenda")}{" "}<ChevronRight size={11} />
-            </Link>
-          </div>
+          <CabeceraWidget handle={handle} icon={<Calendar size={15} />} titulo={t("Próximas citas")} to="/dashboard/agenda" />
           {agendaLoading ? (
             <div className="flex items-center justify-center py-8"><Spinner size="sm" muted /></div>
           ) : agendaEvents.length === 0 ? (
@@ -1081,7 +1107,7 @@ export default function DashboardHome() {
               {agendaEvents.map((ev: any, idx: number) => {
                 const badge = EVENT_BADGE[ev.type] || EVENT_BADGE.otro;
                 const d = new Date(ev.start_at);
-                const month = d.toLocaleDateString("es-ES", { month: "short" }).toUpperCase().replace(".", "");
+                const month = d.toLocaleDateString(locale(), { month: "short" }).toUpperCase().replace(".", "");
                 const day = d.getDate();
                 const timeStr = ev.all_day
                   ? t("Todo el día")
@@ -1110,61 +1136,150 @@ export default function DashboardHome() {
         </div>
       );
 
-      case "tareas": return (
-        <div onClick={() => goTo("/dashboard/tareas")} className="cursor-pointer group">
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden hover:border-slate-300 transition-colors">
-            <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                {handle}
-                <div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center shrink-0">
-                  <CheckCircle2 size={14} className="text-[#ab0433]" />
-                </div>
-                <h3 className="font-semibold text-slate-800 text-base">{t("Tareas")}</h3>
-              </div>
-              <ChevronRight size={14} className="text-slate-300 group-hover:text-red-500 transition-colors" />
-            </div>
-            <div className="p-4 grid grid-cols-2 gap-3 mb-1">
-              <div className="bg-rose-50/50 border border-rose-100 rounded-xl p-4">
-                <p className="text-[10px] font-bold text-rose-400 uppercase tracking-widest mb-2">{t("Vencidas")}</p>
-                <p className={`text-4xl font-black leading-none ${taskStats.vencidas>0?"text-rose-600":"text-slate-200"}`}>{taskStats.vencidas}</p>
-                <p className="text-[10px] text-rose-300 mt-2">{t("revisar hoy")}</p>
-              </div>
-              <div className="bg-amber-50/50 border border-amber-100 rounded-xl p-4">
-                <p className="text-[10px] font-bold text-amber-400 uppercase tracking-widest mb-2">{t("Próximas")}</p>
-                <p className={`text-4xl font-black leading-none ${taskStats.proximas>0?"text-amber-500":"text-slate-200"}`}>{taskStats.proximas}</p>
-                <p className="text-[10px] text-amber-300 mt-2">{t("esta semana")}</p>
-              </div>
-            </div>
-            <div className="grid grid-cols-3 border-t border-slate-100">
-              <div className="p-4 text-center border-r border-slate-100 hover:bg-slate-50 transition-colors">
-                <p className="text-lg font-bold text-slate-700">{taskStats.urgentes}</p>
-                <p className="text-[10px] text-slate-400 font-semibold mt-0.5">{t("Urgentes")}</p>
-              </div>
-              <div className="p-4 text-center border-r border-slate-100 hover:bg-slate-50 transition-colors">
-                <p className="text-lg font-bold text-slate-700">{taskStats.pendientes}</p>
-                <p className="text-[10px] text-slate-400 font-semibold mt-0.5">{t("Pendientes")}</p>
-              </div>
-              <div className="p-4 text-center hover:bg-slate-50 transition-colors">
-                <p className="text-lg font-bold text-emerald-500">{taskStats.completadas}</p>
-                <p className="text-[10px] text-slate-400 font-semibold mt-0.5">{t("Hechas")}</p>
-              </div>
-            </div>
+      case "indicadores": {
+        const ie = hoy?.indicadores.expedientes, ic = hoy?.indicadores.clientes;
+        const notifs = (hoy?.notificaciones.length ?? 0) + vistasPend.length + (hoy?.firmas.length ?? 0);
+        const fichas = [
+          ie && { k: "exp", etiqueta: t("Expedientes abiertos"), valor: ie.abiertos, nota: ie.nuevos_mes ? t("+{n} este mes", { n: ie.nuevos_mes }) : t("ninguno nuevo este mes"), to: "/dashboard/expedientes", tono: "text-slate-900" },
+          ic && { k: "cli", etiqueta: t("Clientes"), valor: ic.total, nota: ic.nuevos_mes ? t("+{n} este mes", { n: ic.nuevos_mes }) : t("ninguno nuevo este mes"), to: "/dashboard/clientes", tono: "text-slate-900" },
+          { k: "venc", etiqueta: t("Tareas vencidas"), valor: taskStats.vencidas, nota: taskStats.vencidas ? t("revisar hoy") : t("todo al día"), to: "/dashboard/tareas", tono: taskStats.vencidas ? "text-rose-600" : "text-emerald-600" },
+          { k: "sem", etiqueta: t("Vencen esta semana"), valor: taskStats.proximas, nota: t("tareas y plazos"), to: "/dashboard/tareas", tono: taskStats.proximas ? "text-amber-600" : "text-slate-900" },
+          { k: "rev", etiqueta: t("Por revisar"), valor: notifs, nota: t("notificaciones, firmas y vistas"), to: "", tono: notifs ? "text-violet-700" : "text-slate-900" },
+        ].filter(Boolean) as { k: string; etiqueta: string; valor: number; nota: string; to: string; tono: string }[];
+        return (
+          <div className="flex flex-wrap gap-3">
+            {fichas.map((f) => (
+              <button key={f.k} type="button" onClick={() => f.to && goTo(f.to)}
+                className={`min-w-0 flex-[1_1_130px] rounded-xl border border-slate-200 bg-white px-4 py-3 text-left transition-colors ${f.to ? "hover:border-slate-300" : "cursor-default"}`}>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{f.etiqueta}</p>
+                <p className={`mt-1 text-2xl font-bold ${f.tono}`}>{hoy ? f.valor : "—"}</p>
+                <p className="mt-0.5 truncate text-[11px] text-slate-400">{f.nota}</p>
+              </button>
+            ))}
           </div>
-        </div>
-      );
+        );
+      }
+
+      case "plazos": {
+        const lista = hoy?.plazos || [];
+        return (
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <CabeceraWidget handle={handle} icon={<Clock size={15} />} titulo={t("Plazos que vencen")} to="/dashboard/tareas"
+              contador={lista.length} contadorRojo={lista.some((x) => x.fecha < (hoy?.hoy || ""))} />
+            {!hoy ? <div className="flex items-center justify-center py-8"><Spinner size="sm" muted /></div>
+              : lista.length === 0 ? <VacioWidget icono="🎉" texto={t("Ningún plazo en los próximos días")} />
+              : (
+                <ul className="divide-y divide-slate-50 max-h-[360px] overflow-y-auto">
+                  {lista.map((x: any) => (
+                    <li key={x.origen + x.id}>
+                      <button type="button" className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50"
+                        onClick={() => goTo(x.expediente_id ? `/dashboard/expedientes/${x.expediente_id}?tab=${x.origen === "notificacion" ? "notificaciones" : "plazos"}` : "/dashboard/tareas")}>
+                        <ChipPlazo fecha={x.fecha} hoy={hoy.hoy} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-semibold text-slate-800">{x.titulo}</span>
+                          <span className="block truncate text-xs text-slate-500">
+                            {x.origen === "notificacion" ? t("Notificación") : t("Plazo")}
+                            {x.expediente_ref ? ` · ${x.expediente_ref}` : ""}{x.expediente_desc ? ` · ${x.expediente_desc}` : x.cliente ? ` · ${x.cliente}` : ""}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+          </div>
+        );
+      }
+
+      case "revisar": {
+        const notifs = hoy?.notificaciones || [], firmas = hoy?.firmas || [];
+        const total = notifs.length + firmas.length + vistasPend.length;
+        const Grupo = ({ titulo, n, children }: { titulo: string; n: number; children: ReactNode }) => n ? (
+          <div className="px-4 py-2.5">
+            <p className="mb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">{titulo} · {n}</p>
+            <div className="space-y-0.5">{children}</div>
+          </div>
+        ) : null;
+        const Fila = ({ texto, sub, onClick }: { texto: string; sub?: string; onClick: () => void }) => (
+          <button type="button" onClick={onClick} className="block w-full rounded-lg px-2 py-1.5 text-left hover:bg-slate-50">
+            <span className="block truncate text-sm font-medium text-slate-800">{texto}</span>
+            {sub && <span className="block truncate text-[11px] text-slate-500">{sub}</span>}
+          </button>
+        );
+        return (
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <CabeceraWidget handle={handle} icon={<ClipboardList size={15} />} titulo={t("Pendiente de revisar")} contador={total} />
+            {!hoy ? <div className="flex items-center justify-center py-8"><Spinner size="sm" muted /></div>
+              : total === 0 ? <VacioWidget icono="✅" texto={t("Nada pendiente de revisar")} />
+              : (
+                <div className="divide-y divide-slate-100 max-h-[360px] overflow-y-auto">
+                  <Grupo titulo={t("Notificaciones del juzgado")} n={notifs.length}>
+                    {notifs.slice(0, 4).map((n: any) => (
+                      <Fila key={n.id} texto={n.titulo} sub={[n.expediente_ref, n.fecha_limite ? t("límite {f}", { f: n.fecha_limite.split("-").reverse().join("/") }) : null].filter(Boolean).join(" · ")}
+                        onClick={() => goTo(`/dashboard/expedientes/${n.expediente_id}?tab=notificaciones`)} />
+                    ))}
+                  </Grupo>
+                  <Grupo titulo={t("Vistas por aceptar")} n={vistasPend.length}>
+                    {vistasPend.slice(0, 3).map((v: any) => (
+                      <Fila key={v.id} texto={v.subject || t("Señalamiento")} sub={v.juzgado || undefined} onClick={() => goTo("/dashboard/vistas")} />
+                    ))}
+                  </Grupo>
+                  <Grupo titulo={t("Firmas pendientes")} n={firmas.length}>
+                    {firmas.slice(0, 3).map((f: any) => (
+                      <Fila key={f.id} texto={f.documento} sub={[f.firmante_nombre, f.expediente_ref].filter(Boolean).join(" · ")}
+                        onClick={() => goTo(`/dashboard/expedientes/${f.expediente_id}?tab=documentos`)} />
+                    ))}
+                  </Grupo>
+                </div>
+              )}
+          </div>
+        );
+      }
+
+      case "tareas": {
+        const lista = (hoy?.tareas.lista || []).slice(0, 6);
+        return (
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <CabeceraWidget handle={handle} icon={<CheckCircle2 size={14} />} titulo={t("Tareas")} to="/dashboard/tareas" />
+            <div className="grid grid-cols-5 border-b border-slate-100 text-center">
+              {[
+                { n: taskStats.vencidas, l: t("Vencidas"), c: taskStats.vencidas ? "text-rose-600" : "text-slate-300" },
+                { n: taskStats.proximas, l: t("Semana"), c: taskStats.proximas ? "text-amber-600" : "text-slate-300" },
+                { n: taskStats.urgentes, l: t("Urgentes"), c: "text-slate-700" },
+                { n: taskStats.pendientes, l: t("Pendientes"), c: "text-slate-700" },
+                { n: taskStats.completadas, l: t("Hechas"), c: "text-emerald-600" },
+              ].map((x, i) => (
+                <div key={i} className="px-1 py-2.5">
+                  <p className={`text-lg font-bold leading-none ${x.c}`}>{x.n}</p>
+                  <p className="mt-1 truncate text-[10px] font-semibold text-slate-400">{x.l}</p>
+                </div>
+              ))}
+            </div>
+            {!hoy ? <div className="flex items-center justify-center py-6"><Spinner size="sm" muted /></div>
+              : lista.length === 0 ? <VacioWidget icono="👌" texto={t("Nada vencido ni para esta semana")} />
+              : (
+                <ul className="divide-y divide-slate-50">
+                  {lista.map((x: any) => (
+                    <li key={x.id}>
+                      <button type="button" className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-slate-50"
+                        onClick={() => goTo(x.expediente_id ? `/dashboard/expedientes/${x.expediente_id}?tab=plazos` : "/dashboard/tareas")}>
+                        <ChipPlazo fecha={x.plazo} hoy={hoy.hoy} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-slate-800">{x.titulo}</span>
+                          <span className="block truncate text-[11px] text-slate-500">{[x.expediente_ref, x.cliente].filter(Boolean).join(" · ") || t("Sin expediente")}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+          </div>
+        );
+      }
 
       case "actividad": return (
-        <div onClick={() => goTo("/dashboard/trazabilidad")} className="cursor-pointer group bg-white rounded-xl border border-slate-200 overflow-hidden hover:border-slate-300 transition-colors">
-          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              {handle}
-              <div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center shrink-0">
-                <RefreshCw size={13} className="text-[#ab0433]" />
-              </div>
-              <h3 className="font-semibold text-slate-800 text-base">{t("Actividad reciente")}</h3>
-            </div>
-            <ChevronRight size={14} className="text-slate-300 group-hover:text-red-500 transition-colors" />
-          </div>
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <CabeceraWidget handle={handle} icon={<RefreshCw size={13} />} titulo={t("Actividad reciente")} to="/dashboard/config?section=trazabilidad" />
           {actLoading ? (
             <div className="flex items-center justify-center py-8"><Spinner size="sm" muted /></div>
           ) : activity.length === 0 ? (
@@ -1204,57 +1319,6 @@ export default function DashboardHome() {
             </ul>
             </>
           )}
-        </div>
-      );
-
-      case "expedientes": return (
-        <div onClick={() => goTo("/dashboard/expedientes")} className="cursor-pointer group bg-white rounded-xl border border-slate-200 overflow-hidden hover:border-slate-300 transition-colors">
-          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              {handle}
-              <div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center shrink-0">
-                <Briefcase size={14} className="text-[#ab0433]" />
-              </div>
-              <h3 className="font-semibold text-slate-800 text-base">{t("Expedientes")}</h3>
-            </div>
-            <ChevronRight size={14} className="text-slate-300 group-hover:text-red-500 transition-colors" />
-          </div>
-          <div className="px-5 py-4">
-            <p className="text-xs text-slate-500">{t("Accede a todos tus expedientes abiertos y activos desde aquí.")}</p>
-          </div>
-        </div>
-      );
-
-      case "clientes": return (
-        <div onClick={() => goTo("/dashboard/clientes")} className="cursor-pointer group bg-white rounded-xl border border-slate-200 overflow-hidden hover:border-slate-300 transition-colors">
-          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              {handle}
-              <div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center shrink-0">
-                <Users size={14} className="text-[#ab0433]" />
-              </div>
-              <h3 className="font-semibold text-slate-800 text-base">{t("Clientes")}</h3>
-            </div>
-            <ChevronRight size={14} className="text-slate-300 group-hover:text-red-500 transition-colors" />
-          </div>
-          <div className="grid grid-cols-2 gap-px bg-slate-100">
-            <div className="bg-white px-5 py-4">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{t("Fichas")}</p>
-              <p className="mt-1 text-xl font-bold text-slate-800">{clientStats.total}</p>
-            </div>
-            <div className="bg-white px-5 py-4">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-500">{t("Activos")}</p>
-              <p className="mt-1 text-xl font-bold text-emerald-600">{clientStats.activos}</p>
-            </div>
-            <div className="bg-white px-5 py-4">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{t("Con email")}</p>
-              <p className="mt-1 text-lg font-bold text-slate-700">{clientStats.conEmail}</p>
-            </div>
-            <div className="bg-white px-5 py-4">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{t("Con teléfono")}</p>
-              <p className="mt-1 text-lg font-bold text-slate-700">{clientStats.conTelefono}</p>
-            </div>
-          </div>
         </div>
       );
 
@@ -1393,7 +1457,7 @@ export default function DashboardHome() {
               <ChevronRight size={14} onClick={() => goTo("/dashboard/correo")} className="cursor-pointer text-slate-300 group-hover:text-red-500 transition-colors" />
             </div>
           </div>
-          {gmailProfilesDebug && !gmailProfilesFetchFailed && (
+          {gmailProfilesDebug && !gmailProfilesFetchFailed && emailAccounts.length === 0 && (
             <p className="px-4 py-1.5 text-[10px] text-amber-600 bg-amber-50 border-b border-amber-100">
               {gmailProfilesDebug}
             </p>
@@ -1458,35 +1522,6 @@ export default function DashboardHome() {
             className="mt-auto px-4 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-center gap-1.5 text-[11px] font-bold text-slate-500 hover:text-blue-600 uppercase tracking-wider transition-colors"
           >{t("Abrir bandeja de entrada")}{" "}<ArrowRight size={11} />
           </button>
-        </div>
-      );
-
-      case "documental": return (
-        <div onClick={() => goTo("/dashboard/documental")} className="cursor-pointer group bg-white rounded-xl border border-slate-200 overflow-hidden hover:border-slate-300 transition-colors">
-          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              {handle}
-              <div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center shrink-0">
-                <Library size={14} className="text-[#ab0433]" />
-              </div>
-              <h3 className="font-semibold text-slate-800 text-base">{t("Documental")}</h3>
-            </div>
-            <ChevronRight size={14} className="text-slate-300 group-hover:text-red-500 transition-colors" />
-          </div>
-          <div className="px-5 py-4">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{t("Fuentes")}</p>
-                <p className="mt-1 text-xl font-bold text-slate-800">{docStats.providers}</p>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{t("Activas")}</p>
-                <p className="mt-1 text-xl font-bold text-emerald-600">{docStats.activos}</p>
-              </div>
-            </div>
-            <div className="mt-4 rounded-2xl bg-slate-50 px-4 py-3 text-xs text-slate-500">{t("LexNET:")}{" "}<span className={`font-bold ${docStats.lexnet ? "text-emerald-600" : "text-amber-600"}`}>{docStats.lexnet ? t("preparado") : t("pendiente")}</span>
-            </div>
-          </div>
         </div>
       );
 
@@ -1607,15 +1642,13 @@ export default function DashboardHome() {
             )}
             <FiestaCartel />
           </div>
-          <p className="text-sm text-slate-500 mt-1 capitalize">
-            {new Date().toLocaleDateString("es-ES", { weekday:"long", day:"numeric", month:"long", year:"numeric" })}
-          </p>
+          <p className="text-sm text-slate-500 mt-1">{fechaCabecera()}</p>
         </div>
-        <div className="flex gap-2 items-center">
+        <div className="flex flex-wrap gap-2 items-center">
 
           {/* Nuevo Cliente */}
           <div className="relative" ref={clienteMenuRef}>
-            <button onClick={() => setShowClienteMenu(v => !v)} className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg font-semibold text-sm shadow-sm border transition-all select-none ${showClienteMenu?"bg-slate-100 text-slate-800 border-slate-300":"bg-white border-slate-200 text-slate-700 hover:bg-slate-50"}`}>
+            <button onClick={() => setShowClienteMenu(v => !v)} className={`flex items-center gap-1.5 whitespace-nowrap px-3.5 py-2 rounded-lg font-semibold text-sm shadow-sm border transition-all select-none ${showClienteMenu?"bg-slate-100 text-slate-800 border-slate-300":"bg-white border-slate-200 text-slate-700 hover:bg-slate-50"}`}>
               <Plus size={15} />{" "}{t("Nuevo Cliente")}{" "}<ChevronDown size={13} className={`transition-transform ${showClienteMenu?"rotate-180":""}`} />
             </button>
             {showClienteMenu && (
@@ -1633,7 +1666,7 @@ export default function DashboardHome() {
                   ].map(item => (
                     <button key={item.label} onClick={() => { setShowClienteMenu(false); navigate(item.to); }} className="flex w-full items-start gap-3 rounded-2xl px-3 py-3 text-left hover:bg-slate-50 transition-colors">
                       <div className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${item.cls}`}>{item.icon}</div>
-                      <div><p className="text-base font-bold text-slate-800">{item.label}</p><p className="mt-1 text-sm leading-6 text-slate-500">{item.desc}</p></div>
+                      <div><p className="text-base font-bold text-slate-800">{t(item.label)}</p><p className="mt-1 text-sm leading-6 text-slate-500">{t(item.desc)}</p></div>
                     </button>
                   ))}
                 </div>
@@ -1643,7 +1676,7 @@ export default function DashboardHome() {
 
           {/* Nuevo Expediente */}
           <div className="relative -mr-1" ref={altaMenuRef}>
-            <button onClick={() => setShowAltaMenu(v => !v)} className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg font-semibold text-sm shadow-md shadow-red-200 transition-all select-none ${showAltaMenu?"bg-red-800 text-white":"bg-red-600 hover:bg-red-700 text-white"}`}>
+            <button onClick={() => setShowAltaMenu(v => !v)} className={`flex items-center gap-1.5 whitespace-nowrap px-3.5 py-2 rounded-lg font-semibold text-sm shadow-md shadow-red-200 transition-all select-none ${showAltaMenu?"bg-red-800 text-white":"bg-red-600 hover:bg-red-700 text-white"}`}>
               <Plus size={15} />{" "}{t("Nuevo Expediente")}{" "}<ChevronDown size={13} className={`transition-transform ${showAltaMenu?"rotate-180":""}`} />
             </button>
             {showAltaMenu && (
@@ -1660,7 +1693,7 @@ export default function DashboardHome() {
                   ].map(item => (
                     <button key={item.label} onClick={() => { setShowAltaMenu(false); navigate(item.to); }} className="flex w-full items-start gap-3 rounded-2xl px-3 py-3 text-left hover:bg-slate-50 transition-colors">
                       <div className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl ${item.cls}`}>{item.icon}</div>
-                      <div><p className="text-base font-bold text-slate-800">{item.label}</p><p className="mt-1 text-sm leading-6 text-slate-500">{item.desc}</p></div>
+                      <div><p className="text-base font-bold text-slate-800">{t(item.label)}</p><p className="mt-1 text-sm leading-6 text-slate-500">{t(item.desc)}</p></div>
                     </button>
                   ))}
                 </div>
@@ -1683,13 +1716,17 @@ export default function DashboardHome() {
         </div>
       </div>
 
+      {/* INDICADORES: franja a lo ancho */}
+      {visibleWidgets.includes("indicadores") && <div className="anim-fade-up">{renderWidget("indicadores", null)}</div>}
+
       {/* WIDGETS */}
-      {orderedVisible.length === 0 ? (
+      <div ref={panelRef}>
+      {orderedVisible.length === 0 ? (visibleWidgets.includes("indicadores") ? null :
         <div className="flex flex-col items-center justify-center py-16 text-slate-400 gap-3">
           <LayoutGrid size={32} className="opacity-20" />
           <p className="text-sm">{t("Sin elementos visibles. Pulsa")}{" "}<strong>···</strong>{" "}{t("para elegir qué mostrar.")}</p>
         </div>
-      ) : !isDesktopMasonry ? (
+      ) : colsUsadas === 1 ? (
         // < 768px: un solo carril, sin drag-and-drop (con una única columna
         // no hay huecos que evitar ni filas que desalinear).
         <div className="flex flex-col gap-4">
@@ -1701,11 +1738,11 @@ export default function DashboardHome() {
         </div>
       ) : (
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragOver={handleDragOver} onDragEnd={handleDragEnd} autoScroll={false}>
-          <div className={`grid gap-4 items-start grid-cols-1 ${isCollapsed ? "lg:grid-cols-3" : "xl:grid-cols-3"} md:grid-cols-2`}>
+          <div className="grid gap-4 items-start" style={{ gridTemplateColumns: `repeat(${colsUsadas}, minmax(0, 1fr))` }}>
             {columns.map((col, colIdx) => (
               <MasonryColumn key={`col-${colIdx}`} id={`col-${colIdx}`} items={col}>
                 {col.map((id, idx) => (
-                  <SortableWidget key={id} id={id} animDelay={Math.min(colIdx + idx, 8) * 70}>
+                  <SortableWidget key={id} id={id} animDelay={Math.min(colIdx + idx, 8) * 70} onAltura={anotarAltura}>
                     {(handle) => renderWidget(id, handle)}
                   </SortableWidget>
                 ))}
@@ -1721,40 +1758,7 @@ export default function DashboardHome() {
           </DragOverlay>
         </DndContext>
       )}
-
-      {false && <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-slate-400">{t("Mapa del ERP")}</p>
-            <h2 className="mt-1 text-xl font-bold text-slate-900">{t("Todos los módulos disponibles")}</h2>
-          </div>
-          <p className="text-sm text-slate-400">{t("Accesos directos a todos los módulos del sistema.")}</p>
-        </div>
-
-        <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {DASHBOARD_MODULES.map((module) => {
-            const Icon = module.icon;
-            return (
-              <button
-                key={module.id}
-                onClick={() => navigate(module.to)}
-                className="group flex items-start gap-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 text-left transition-all hover:-translate-y-0.5 hover:border-slate-300 hover:bg-white hover:shadow-sm"
-              >
-                <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${module.tone}`}>
-                  <Icon size={18} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center justify-between gap-3">
-                    <span className="text-sm font-bold text-slate-900">{module.label}</span>
-                    <ChevronRight size={15} className="text-slate-300 transition-colors group-hover:text-slate-500" />
-                  </span>
-                  <span className="mt-1 block text-xs leading-5 text-slate-500">{module.desc}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </section>}
+      </div>
 
       {showWidgetPicker && (
         <WidgetPickerModal visible={visibleWidgets} isAdmin={isAdmin} onClose={() => setShowWidgetPicker(false)} onSave={saveVisible} />

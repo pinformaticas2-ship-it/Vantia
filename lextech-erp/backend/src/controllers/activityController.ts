@@ -561,6 +561,8 @@ export const getMyActivity = async (req: Request, res: Response) => {
     const params: any[] = [userId, limit, offset, (req as any).organizacionId];
     const filter = eventType ? `AND event_type=$5` : '';
     if (eventType) params.push(eventType);
+    // ?sin_sesiones=1: sin los «Inicio de sesión desde…» / cierres (el widget del Dashboard)
+    const sinSesiones = req.query.sin_sesiones === '1' ? `AND COALESCE(event_type, '') NOT IN ('LOGIN', 'LOGOUT')` : '';
 
     const [rows, total] = await Promise.all([
       pool.query(
@@ -570,12 +572,12 @@ export const getMyActivity = async (req: Request, res: Response) => {
                entity_type, entity_id, entity_name,
                event_type, ip_address, session_id, user_agent, device_id, created_at
         FROM activity_log
-        WHERE user_id=$1 AND organizacion_id=$4 ${filter}
+        WHERE user_id=$1 AND organizacion_id=$4 ${filter} ${sinSesiones}
         ORDER BY created_at DESC LIMIT $2 OFFSET $3
       `,
         params
       ),
-      pool.query(`SELECT COUNT(*)::int AS total FROM activity_log WHERE user_id=$1 AND organizacion_id=$2`, [userId, (req as any).organizacionId]),
+      pool.query(`SELECT COUNT(*)::int AS total FROM activity_log WHERE user_id=$1 AND organizacion_id=$2 ${sinSesiones}`, [userId, (req as any).organizacionId]),
     ]);
 
     return res.json({ success: true, data: rows.rows, total: total.rows[0]?.total ?? 0 });
