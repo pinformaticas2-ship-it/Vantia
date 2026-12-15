@@ -200,6 +200,14 @@ export const PLANTILLAS: Plantilla[] = [
     }),
   },
   {
+    id: 'vigilante', nombre: 'Vigilante: expediente parado', desc: 'Si un expediente abierto lleva 30 días sin movimiento, tarea de revisarlo para su abogado.',
+    flujo: () => ({
+      nodos: [n('d', 'disparador', 0, 0, { evento: 'expediente.sin_movimiento', dias: 30 }),
+        n('t', 'crear_tarea', 0, 160, { titulo: 'Revisar expediente parado {expediente.ref}: {expediente.descripcion}', descripcion: 'Lleva {expediente.dias_sin_movimiento} días sin movimiento (último: {expediente.ultima_actividad}). ¿Hace falta un escrito de impulso?', dias: 2, prioridad: 'media', asignar: 'responsable' })],
+      aristas: [a('d', 't')],
+    }),
+  },
+  {
     id: 'crm', nombre: 'Lead nuevo: llamada en 24 h', desc: 'Al entrar una oportunidad, una cita para llamarla mañana y aviso al responsable.',
     flujo: () => ({
       nodos: [n('d', 'disparador', 0, 0, { evento: 'oportunidad.creada' }),

@@ -66,4 +66,13 @@ registrarEn({
   "Provisión de fondos": "Funds on account",
   "Gasto / suplido": "Expense / disbursement",
   "Cita de agenda": "Calendar appointment",
+  "Un expediente lleva días sin movimiento": "A case has had no activity for days",
+  "Vigilante: si en los días que elijas no hay actuaciones, notificaciones, apuntes ni correos en un expediente abierto. Avisa una vez por cada parón; si se mueve y se vuelve a parar, avisa otra vez.": "Watcher: if an open case has no actions, notices, entries or emails for the days you choose. It fires once per standstill; if the case moves and stops again, it fires again.",
+  "Días sin movimiento": "Days without activity",
+  "Fecha del último movimiento": "Date of last activity",
+  "¿Cuántos días sin movimiento?": "How many days without activity?",
+  "Vigilante: expediente parado": "Watcher: stalled case",
+  "Si un expediente abierto lleva 30 días sin movimiento, tarea de revisarlo para su abogado.": "If an open case has had no activity for 30 days, a task to review it for its lawyer.",
+  "Revisar expediente parado {expediente.ref}: {expediente.descripcion}": "Review stalled case {expediente.ref}: {expediente.descripcion}",
+  "Lleva {expediente.dias_sin_movimiento} días sin movimiento (último: {expediente.ultima_actividad}). ¿Hace falta un escrito de impulso?": "No activity for {expediente.dias_sin_movimiento} days (last: {expediente.ultima_actividad}). Is a motion to expedite needed?",
 });

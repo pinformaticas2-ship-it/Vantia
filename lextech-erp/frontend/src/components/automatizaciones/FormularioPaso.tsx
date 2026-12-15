@@ -50,6 +50,13 @@ export function FormularioPaso({ tipo, config, set, catalogo, variables, vincula
               </select>
             </Campo>
           )}
+          {c.evento === 'expediente.sin_movimiento' && (
+            <Campo etiqueta={t('¿Cuántos días sin movimiento?')}>
+              <select className={campoCls} value={c.dias ?? 30} onChange={(e) => set('dias', Number(e.target.value))}>
+                {[7, 15, 30, 45, 60, 90, 180, 365].map((d) => <option key={d} value={d}>{t('{n} días', { n: d })}</option>)}
+              </select>
+            </Campo>
+          )}
           {c.evento === 'programado' && (
             <div className="grid grid-cols-2 gap-3">
               <Campo etiqueta={t('Frecuencia')}>

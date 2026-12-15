@@ -5,6 +5,7 @@ import { enviarCorreoDelDespacho, escaparHtml, SinCuentaCorreo } from '../utils/
 import { sendPushToUsers } from '../utils/webPush';
 import { renovarTurno, tomarTurno } from '../utils/turnos';
 import { formatMadrid, madridLocalToDate, madridYmd } from './vistasAutomation';
+import { indicadoresDeExpedientes } from './expedientesIndicadores';
 import { MODELOS_IA, preguntarIA } from '../utils/iaVantia';
 import crypto from 'crypto';
 
@@ -80,6 +81,14 @@ export const DISPARADORES: Record<string, { etiqueta: string; descripcion: strin
     etiqueta: 'Una tarea se queda vencida', descripcion: 'Cuando pasa el plazo de una tarea sin completar.', muestra: 'tarea',
     variables: [...TAREA, ...CLIENTE, ...COMUNES],
     ejemplo: { tarea: { titulo: 'Presentar escrito', plazo: '10/11/2026', prioridad: 'alta', tipo: 'plazo' }, cliente: { nombre: 'María López', email: 'maria@example.com' } },
+  },
+  'expediente.sin_movimiento': {
+    etiqueta: 'Un expediente lleva días sin movimiento',
+    descripcion: 'Vigilante: si en los días que elijas no hay actuaciones, notificaciones, apuntes ni correos en un expediente abierto. Avisa una vez por cada parón; si se mueve y se vuelve a parar, avisa otra vez.',
+    muestra: 'expediente',
+    variables: [V('expediente.ref', 'Número de expediente'), V('expediente.descripcion', 'Asunto'), V('expediente.tipo', 'Tipo'), V('expediente.etapa', 'Etapa'),
+      V('expediente.dias_sin_movimiento', 'Días sin movimiento'), V('expediente.ultima_actividad', 'Fecha del último movimiento'), V('responsable.nombre', 'Abogado responsable'), ...CLIENTE, ...COMUNES],
+    ejemplo: { expediente: { id: null, ref: '2026/0042', descripcion: 'Reclamación de cantidad', tipo: 'judicial', etapa: 'Audiencia previa', dias_sin_movimiento: '35', ultima_actividad: '10/11/2026' }, responsable: { nombre: 'Ana Pérez' }, cliente: { nombre: 'María López', email: 'maria@example.com' } },
   },
   'oportunidad.creada': {
     etiqueta: 'Entra una oportunidad en el CRM', descripcion: 'Un posible cliente nuevo en el CRM.', muestra: 'oportunidad',
@@ -621,7 +630,8 @@ async function datosDeMuestra(org: string, evento: string, id: string): Promise<
   if (tipo === 'expediente') {
     const { rows } = await pool.query(`SELECT * FROM expedientes WHERE id = $1 AND organizacion_id = $2`, [id, org]);
     const x = rows[0]; if (!x) return null;
-    return { expediente: { id: x.id, ref: `${x.anio}/${x.num_exp}`, descripcion: x.descripcion || '', tipo: x.tipo || '' }, cliente: await clienteDe(org, x.cliente_id) };
+    return { expediente: { id: x.id, ref: `${x.anio}/${x.num_exp}`, descripcion: x.descripcion || '', tipo: x.tipo || '', etapa: x.etapa || '' }, cliente: await clienteDe(org, x.cliente_id),
+      ...(x.abogado_user_id ? { responsable: { id: x.abogado_user_id, nombre: x.abogado_propio || '' } } : {}) };
   }
   if (tipo === 'cita') {
     const { rows } = await pool.query(`SELECT * FROM agenda_events WHERE id = $1 AND organizacion_id = $2`, [id, org]);
@@ -747,7 +757,7 @@ const CONFIG_PASOS = `
 - completar_tarea: {}
 - webhook: { url: "https://..." }
 - ia: { instrucciones, formato: "texto"|"si_no"|"opciones", opciones: "a, b, c", variable: "respuesta" } — su respuesta queda en {ia.<variable>} para los pasos siguientes (por ejemplo, una condición sobre ia.respuesta).
-- disparador: { evento, ... } — para "programado": { frecuencia: "diaria"|"semanal"|"mensual", dia: 1-7 o 1-28, hora: "HH:MM" }; para "tarea.vence": { diasAntes }.`;
+- disparador: { evento, ... } — para "programado": { frecuencia: "diaria"|"semanal"|"mensual", dia: 1-7 o 1-28, hora: "HH:MM" }; para "tarea.vence": { diasAntes }; para "expediente.sin_movimiento": { dias } (días sin movimiento, por defecto 30).`;
 
 function colocar(flujo: Flujo): Flujo {
   const entra = new Set(flujo.aristas.map((a) => a.a));
@@ -821,7 +831,7 @@ async function primeraVez(flujoId: string, clave: string): Promise<boolean> {
 async function buscarDisparos(): Promise<void> {
   const { rows: flujos } = await pool.query(
     `SELECT id, organizacion_id, nombre, flujo, evento, cursor_at FROM automatizaciones_flujos
-      WHERE activo AND evento IN ('tarea.vence', 'tarea.vencida', 'factura.vencida', 'correo.recibido')`,
+      WHERE activo AND evento IN ('tarea.vence', 'tarea.vencida', 'factura.vencida', 'correo.recibido', 'expediente.sin_movimiento')`,
   ).catch(() => ({ rows: [] as any[] }));
   const hoy = madridYmd(new Date());
   for (const f of flujos) {
@@ -838,6 +848,25 @@ async function buscarDisparos(): Promise<void> {
           if (!(await primeraVez(f.id, `tarea:${t.id}:${fechaCorta(t.plazo)}`))) continue;
           const datos = await datosDeMuestra(org, f.evento, t.id);
           if (datos) await ejecutarFlujo(f, await contextoBase(org, f.evento, datos, null), DISPARADORES[f.evento].etiqueta);
+        }
+      } else if (f.evento === 'expediente.sin_movimiento') {
+        // Vigilante (15/12/2026): misma «última actividad» que la lista y el Dashboard.
+        const dias = Math.max(1, Math.min(730, Number(cfg.dias) || 30));
+        const { rows: abiertos } = await pool.query(`SELECT id FROM expedientes WHERE organizacion_id = $1 AND estado = 'abierto'`, [org]);
+        if (!abiertos.length) continue;
+        const ind = await indicadoresDeExpedientes(org, abiertos.map((x: any) => x.id));
+        let n = 0;
+        for (const [id, x] of ind) {
+          if (n >= 50) break; // como mucho 50 por pasada; el resto, en la siguiente
+          if (x.dias_sin_movimiento === null || x.dias_sin_movimiento < dias) continue;
+          // Una vez por parón: la clave cambia cuando el expediente vuelve a moverse.
+          if (!(await primeraVez(f.id, `quieto:${id}:${x.ultima_actividad || 'nunca'}`))) continue;
+          const datos = await datosDeMuestra(org, f.evento, id);
+          if (!datos) continue;
+          datos.expediente.dias_sin_movimiento = String(x.dias_sin_movimiento);
+          datos.expediente.ultima_actividad = x.ultima_actividad ? x.ultima_actividad.split('-').reverse().join('/') : '';
+          n++;
+          await ejecutarFlujo(f, await contextoBase(org, f.evento, datos, null), DISPARADORES[f.evento].etiqueta);
         }
       } else if (f.evento === 'factura.vencida') {
         const { rows } = await pool.query(
