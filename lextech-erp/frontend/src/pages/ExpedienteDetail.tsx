@@ -3636,11 +3636,21 @@ function TabCorreoExpediente({
 function TabClienteVinculado({ exp, clientes, linkedClient, linkedClientDisplayName, linkedClientSummary, fallbackClientName, draftClientName, expedienteId, onPatch }: {
   exp: any; clientes: any[]; linkedClient: any; linkedClientDisplayName: string; linkedClientSummary: string[]; fallbackClientName: string; draftClientName: { first_name: string; last_name: string }; expedienteId: string; onPatch: (fields: Record<string, any>) => Promise<boolean>;
 }) {
+  const { getToken } = useAuth();
   const [clientSearch, setClientSearch] = useState("");
   const [showPicker, setShowPicker] = useState(false);
   const [linkSaving, setLinkSaving] = useState(false);
   const [abogadoEdit, setAbogadoEdit] = useState(false);
   const [abogadoVal, setAbogadoVal] = useState(exp.abogado_propio || "");
+  // Abogado responsable como usuario de Vantia (15/12/2026): "" = externo (solo nombre)
+  const [abogadoUser, setAbogadoUser] = useState<string>(exp.abogado_user_id || "");
+  const [miembros, setMiembros] = useState<{ userId: string; nombre: string }[]>([]);
+  useEffect(() => {
+    if (!abogadoEdit || miembros.length) return;
+    apiFetch("/api/organizacion/miembros", { getToken })
+      .then((r) => setMiembros((r?.data || []).map((m: any) => ({ userId: m.userId, nombre: m.nombre || m.email || m.userId }))))
+      .catch(() => {});
+  }, [abogadoEdit]); // eslint-disable-line react-hooks/exhaustive-deps
   const profOpts = useProfesionalesOptions();
   const [abogadoSaving, setAbogadoSaving] = useState(false);
   const [procuradorEdit, setProcuradorEdit] = useState(false);
@@ -3648,7 +3658,7 @@ function TabClienteVinculado({ exp, clientes, linkedClient, linkedClientDisplayN
   const [procuradorSaving, setProcuradorSaving] = useState(false);
 
   // Sync local values when exp changes from outside (e.g. saved in Datos tab)
-  useEffect(() => { if (!abogadoEdit) setAbogadoVal(exp.abogado_propio || ""); }, [exp.abogado_propio]);
+  useEffect(() => { if (!abogadoEdit) { setAbogadoVal(exp.abogado_propio || ""); setAbogadoUser(exp.abogado_user_id || ""); } }, [exp.abogado_propio, exp.abogado_user_id]);
   useEffect(() => { if (!procuradorEdit) setProcuradorVal(exp.procurador || ""); }, [exp.procurador]);
 
   const filtered = clientSearch.trim()
@@ -3783,17 +3793,29 @@ function TabClienteVinculado({ exp, clientes, linkedClient, linkedClientDisplayN
         </div>
         <div className="px-5 py-4">
           {abogadoEdit ? (
-            <div className="flex items-center gap-2">
-              <div className="flex-1">
-                <ProfesionalInput tipo="ABOGADO" value={abogadoVal} onChange={setAbogadoVal}
-                  options={profOpts.abogados} onCreated={profOpts.addAbogado} placeholder={t("Nombre del abogado propio…")} />
-              </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select value={abogadoUser} aria-label={t("Abogado responsable")}
+                onChange={(e) => {
+                  setAbogadoUser(e.target.value);
+                  const m = miembros.find((x) => x.userId === e.target.value);
+                  if (m) setAbogadoVal(m.nombre);
+                }}
+                className="min-w-0 flex-1 basis-52 text-sm border border-slate-200 rounded-xl px-3 py-2.5 bg-white focus:outline-none focus:ring-1 focus:ring-red-400">
+                <option value="">{t("Externo o sin usuario (escribir el nombre)")}</option>
+                {miembros.map((m) => <option key={m.userId} value={m.userId}>{m.nombre}</option>)}
+              </select>
+              {!abogadoUser && (
+                <div className="min-w-0 flex-1 basis-52">
+                  <ProfesionalInput tipo="ABOGADO" value={abogadoVal} onChange={setAbogadoVal}
+                    options={profOpts.abogados} onCreated={profOpts.addAbogado} placeholder={t("Nombre del abogado propio…")} />
+                </div>
+              )}
               <button
                 type="button"
                 disabled={abogadoSaving}
                 onClick={async () => {
                   setAbogadoSaving(true);
-                  await onPatch({ abogado_propio: abogadoVal.trim() || null });
+                  await onPatch({ abogado_propio: abogadoVal.trim() || null, abogado_user_id: abogadoUser || null });
                   setAbogadoSaving(false);
                   setAbogadoEdit(false);
                 }}
@@ -3801,12 +3823,17 @@ function TabClienteVinculado({ exp, clientes, linkedClient, linkedClientDisplayN
               >
                 {abogadoSaving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
               </button>
-              <button type="button" onClick={() => { setAbogadoEdit(false); setAbogadoVal(exp.abogado_propio || ""); }} className="px-3 py-2 text-xs text-slate-400 hover:text-slate-600">
+              <button type="button" onClick={() => { setAbogadoEdit(false); setAbogadoVal(exp.abogado_propio || ""); setAbogadoUser(exp.abogado_user_id || ""); }} className="px-3 py-2 text-xs text-slate-400 hover:text-slate-600">
                 <X size={13} />
               </button>
             </div>
           ) : exp.abogado_propio ? (
-            <p className="text-sm font-medium text-slate-800">{exp.abogado_propio}</p>
+            <p className="text-sm font-medium text-slate-800 flex flex-wrap items-center gap-2">
+              {exp.abogado_propio}
+              {exp.abogado_user_id
+                ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">{t("Usuario de Vantia")}</span>
+                : <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">{t("Externo")}</span>}
+            </p>
           ) : (
             <p className="text-sm text-slate-400 italic">{t("Sin abogado asignado")}</p>
           )}

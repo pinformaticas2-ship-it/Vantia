@@ -773,6 +773,7 @@ export async function aceptarVista(req: any, res: Response) {
             tipo_proc: sol.datos?.tipo_procedimiento || null,
             contrario: sol.datos?.contrario || null,
             abogado_propio: responsableNombre,
+            abogado_user_id: responsableId,
             fecha_inicio: new Date().toISOString().slice(0, 10),
             observaciones: `Alta automática desde el correo "${sol.subject || ''}" de ${sol.from_name || sol.from_email || 'remitente desconocido'}.`,
           });

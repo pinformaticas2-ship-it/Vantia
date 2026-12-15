@@ -22,6 +22,10 @@ import {
   setCounterConfig,
   verContrarios,
   guardarListaContrarios,
+  verIndicadoresLista,
+  listarVistasGuardadas,
+  crearVistaGuardada,
+  borrarVistaGuardada,
 } from '../controllers/expedientesController';
 import {
   listNotificaciones,
@@ -62,6 +66,10 @@ router.use(requireModulePermission('expedientes'));
 
 router.get('/stats',  requireAuth, getStats);
 router.get('/contrarios', requireAuth, getContrarioSuggestions);
+router.get('/indicadores', requireAuth, verIndicadoresLista);
+router.get('/vistas-guardadas', requireAuth, listarVistasGuardadas);
+router.post('/vistas-guardadas', requireAuth, crearVistaGuardada);
+router.delete('/vistas-guardadas/:vistaId', requireAuth, borrarVistaGuardada);
 router.get('/counter-config',        requireAuth, getCounterConfig);
 router.get('/counter-config/:anio',  requireAuth, getCounterConfigYear);
 router.post('/counter-config',       requireAuth, setCounterConfig);

@@ -6,6 +6,7 @@ import { logActivityForReq, resolveUserName } from './activityController';
 import { asegurarDocsBase } from '../services/docsBaseExpediente';
 import { emitirConCliente, emitirEvento } from '../services/motorAutomatizaciones';
 import { rehacerDesdeCampos, listarContrarios, guardarContrarios } from '../services/contrariosExpediente';
+import { indicadoresDeExpedientes } from '../services/expedientesIndicadores';
 
 function reqUserName(req: any): string {
   const c = req.auth?.sessionClaims;
@@ -86,6 +87,26 @@ function normalizeExpedienteRelationPair(a: string, b: string): [string, string]
   return a < b ? [a, b] : [b, a];
 }
 
+/**
+ * Abogado responsable como usuario de Vantia (15/12/2026). Solo un miembro de la
+ * organización; abogado_propio guarda su nombre, que es lo que usan las
+ * plantillas y los escritos. Quitarlo (null) no borra el nombre escrito.
+ */
+async function asignarAbogadoUsuario(req: any, expedienteId: string, userId: any): Promise<void> {
+  const uid = String(userId ?? '').trim() || null;
+  if (uid) {
+    const { rows } = await pool.query(`SELECT 1 FROM organizacion_miembros WHERE organizacion_id = $1 AND user_id = $2`, [req.organizacionId, uid]);
+    if (!rows.length) return;
+    const nombre = await resolveUserName(uid).catch(() => null);
+    await pool.query(
+      `UPDATE expedientes SET abogado_user_id = $3, abogado_propio = COALESCE($4, abogado_propio), updated_at = NOW() WHERE id = $1 AND organizacion_id = $2`,
+      [expedienteId, req.organizacionId, uid, nombre && nombre !== uid ? nombre : null],
+    );
+  } else {
+    await pool.query(`UPDATE expedientes SET abogado_user_id = NULL, updated_at = NOW() WHERE id = $1 AND organizacion_id = $2`, [expedienteId, req.organizacionId]);
+  }
+}
+
 export const getExpedientes = async (req: any, res: Response) => {
   try {
     const q = ((req.query.q as string) || '').trim();
@@ -118,6 +139,8 @@ export const getExpedientes = async (req: any, res: Response) => {
     if (estado) { conds.push(`e.estado = $${p}`); vals.push(estado); p++; }
     if (tipo) { conds.push(`e.tipo = $${p}`); vals.push(tipo); p++; }
     if (anio) { conds.push(`e.anio = $${p}`); vals.push(anio); p++; }
+    // «Mis expedientes»: de los que soy el abogado responsable.
+    if (req.query.mios === '1' && req.auth?.userId) { conds.push(`e.abogado_user_id = $${p}`); vals.push(req.auth.userId); p++; }
     // Los de un cliente: aquellos de los que es titular y aquellos en los que
     // interviene como cliente vinculado (expediente_clientes, 11/12/2026).
     let pCliente = 0;
@@ -731,6 +754,11 @@ export const createExpediente = async (req: any, res: Response) => {
     // Importación masiva (X-Bulk-Import): expedientes históricos. Sin entrada de
     // actividad por fila (el lote deja la suya), sin documentos base, sin tareas
     // «al abrir» y sin automatizaciones (podían mandar un correo a cada cliente).
+    if (req.body?.abogado_user_id) {
+      await asignarAbogadoUsuario(req, r.rows[0].id, req.body.abogado_user_id);
+      const re = await pool.query(`SELECT * FROM expedientes WHERE id = $1`, [r.rows[0].id]);
+      if (re.rows[0]) r.rows[0] = re.rows[0];
+    }
     if (req.headers['x-bulk-import'] === '1') return res.status(201).json({ data: r.rows[0] });
     logActivityForReq(req, `Expediente creado: ${yr}/${numExp} - ${descripcion || ''}`, 'EXPEDIENTE', r.rows[0].id);
     // Documentos base (LOPD, toma de requisitos, hoja de encargo) si la
@@ -899,7 +927,11 @@ export const updateExpediente = async (req: any, res: Response) => {
       if (!expectedUpdatedAt && !req._reintentoExp) { req._reintentoExp = true; return updateExpediente(req, res); }
       return responderChoque(otra.rows[0]);
     }
-    const exp = r.rows[0];
+    let exp = r.rows[0];
+    if (body.abogado_user_id !== undefined && (body.abogado_user_id || null) !== (before.abogado_user_id || null)) {
+      await asignarAbogadoUsuario(req, exp.id, body.abogado_user_id);
+      exp = (await pool.query(`SELECT * FROM expedientes WHERE id = $1`, [exp.id])).rows[0] || exp;
+    }
     // Si se han cambiado los datos de la contraria desde el formulario, la lista de partes contrarias se pone al día.
     if (['contrario', 'contrario_nif', 'abogado_contrario', 'procurador_contrario'].some((k) => (before?.[k] ?? null) !== (exp[k] ?? null))) {
       await rehacerDesdeCampos(req.organizacionId, exp.id);
@@ -1340,4 +1372,52 @@ export const guardarListaContrarios = async (req: any, res: Response) => {
   } catch (e: any) {
     res.status(500).json({ error: e.message });
   }
+};
+
+// GET /api/expedientes/indicadores — próximo plazo, última actividad y saldo de
+// cada expediente de la organización (columnas y vistas de la lista).
+export const verIndicadoresLista = async (req: any, res: Response) => {
+  try {
+    const m = await indicadoresDeExpedientes(req.organizacionId);
+    res.json({ data: Object.fromEntries(m) });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+};
+
+// ── Vistas guardadas de la lista (15/12/2026) ───────────────────────────────
+// Cada usuario guarda sus filtros con un nombre; solo los ve él.
+export const listarVistasGuardadas = async (req: any, res: Response) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT id, nombre, filtros FROM expediente_vistas_guardadas WHERE organizacion_id = $1 AND user_id = $2 ORDER BY created_at`,
+      [req.organizacionId, req.auth?.userId],
+    );
+    res.json({ data: rows });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+};
+
+export const crearVistaGuardada = async (req: any, res: Response) => {
+  try {
+    const nombre = String(req.body?.nombre || '').trim().slice(0, 80);
+    if (!nombre) return res.status(400).json({ error: 'Ponle un nombre a la vista.' });
+    const filtros = req.body?.filtros && typeof req.body.filtros === 'object' ? req.body.filtros : {};
+    if (JSON.stringify(filtros).length > 5000) return res.status(400).json({ error: 'Demasiados filtros.' });
+    const { rows: [{ n }] } = await pool.query(
+      `SELECT COUNT(*)::int AS n FROM expediente_vistas_guardadas WHERE organizacion_id = $1 AND user_id = $2`, [req.organizacionId, req.auth?.userId],
+    );
+    if (n >= 20) return res.status(400).json({ error: 'Como mucho 20 vistas guardadas: borra alguna antes.' });
+    const { rows } = await pool.query(
+      `INSERT INTO expediente_vistas_guardadas (organizacion_id, user_id, nombre, filtros) VALUES ($1, $2, $3, $4) RETURNING id, nombre, filtros`,
+      [req.organizacionId, req.auth?.userId, nombre, JSON.stringify(filtros)],
+    );
+    res.status(201).json({ data: rows[0] });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
+};
+
+export const borrarVistaGuardada = async (req: any, res: Response) => {
+  try {
+    await pool.query(`DELETE FROM expediente_vistas_guardadas WHERE id = $1 AND organizacion_id = $2 AND user_id = $3`, [req.params.vistaId, req.organizacionId, req.auth?.userId]);
+    res.json({ data: { ok: true } });
+  } catch (e: any) { res.status(500).json({ error: e.message }); }
 };

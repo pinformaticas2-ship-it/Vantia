@@ -3991,8 +3991,6 @@ export async function runMigrations(): Promise<void> {
            updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
          )`,
         `CREATE INDEX IF NOT EXISTS idx_exp_contrarios_exp ON expediente_contrarios (expediente_id, orden)`,
-        // Con varias partes, «contrario» guarda todos los nombres: 200 se queda corto.
-        `ALTER TABLE expedientes ALTER COLUMN contrario TYPE VARCHAR(1000)`,
         `ALTER TABLE expedientes ADD COLUMN IF NOT EXISTS abogado_user_id VARCHAR(150)`,
         `CREATE INDEX IF NOT EXISTS idx_expedientes_abogado_user ON expedientes (organizacion_id, abogado_user_id) WHERE abogado_user_id IS NOT NULL`,
         `CREATE TABLE IF NOT EXISTS expediente_vistas_guardadas (
@@ -4016,6 +4014,22 @@ export async function runMigrations(): Promise<void> {
       }
     } catch (e: any) {
       console.warn('⚠️  expedientes/dashboard 15-12:', e?.message || e);
+    }
+    // Con varias partes contrarias, «contrario» guarda todos los nombres y 200
+    // caracteres se quedan cortos. La vista v_expedientes (solo para mirar la BD
+    // en Supabase; la app no la usa) depende de la columna: se quita, se amplía
+    // la columna y se vuelve a crear igual. Solo la primera vez.
+    try {
+      const { rows: [col] } = await client.query(
+        `SELECT character_maximum_length AS n FROM information_schema.columns WHERE table_name = 'expedientes' AND column_name = 'contrario' AND table_schema = current_schema()`,
+      );
+      if (col && col.n !== null && Number(col.n) < 1000) {
+        await client.query(`DROP VIEW IF EXISTS v_expedientes`);
+        await client.query(`ALTER TABLE expedientes ALTER COLUMN contrario TYPE VARCHAR(1000)`);
+        await client.query(`CREATE OR REPLACE VIEW v_expedientes AS SELECT e.*, o.nombre AS organizacion_nombre FROM expedientes e JOIN organizaciones o ON o.id = e.organizacion_id`);
+      }
+    } catch (e: any) {
+      console.warn('⚠️  ampliar expedientes.contrario:', e?.message || e);
     }
 
     // ── Correos adjuntos, clientes vinculados y migraciones (11/12/2026) ──

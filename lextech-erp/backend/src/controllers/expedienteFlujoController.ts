@@ -12,6 +12,7 @@ import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import pool from '../config/database';
+import { calcularEconomico } from '../services/expedientesIndicadores';
 import {
   etapasDe, guardarEtapas, plantillasDe, guardarPlantillas, cambiarEtapa, aplicarPlantillas,
   ETAPAS_POR_TIPO, PLAZO_POR_TIPO, configPlazos, calcularVencimiento,
@@ -139,28 +140,8 @@ export async function economicoDe(organizacionId: string, expedienteId: string) 
               COALESCE(SUM(total) FILTER (WHERE estado = 'cobrada'),0)::float AS cobrado, COUNT(*)::int AS n
          FROM facturacion_facturas WHERE expediente_id = $1 AND organizacion_id = $2`, [expedienteId, organizacionId]),
   ]);
-  const suma = (cat: string, tipo?: string) => ap.rows.filter((r: any) => r.categoria === cat && (!tipo || r.tipo === tipo)).reduce((s: number, r: any) => s + n(r.total), 0);
-  const provision = suma('provision', 'abono');
-  const gastos = suma('gasto', 'cargo');
-  const honorariosApuntes = suma('honorario', 'cargo');
-  const honorariosApuntesSinFacturar = ap.rows.filter((r: any) => r.categoria === 'honorario' && r.tipo === 'cargo').reduce((s: number, r: any) => s + n(r.sin_facturar), 0);
-  const a = act.rows[0] || {};
-  const f = fac.rows[0] || {};
-  const trabajo = n(a.importe) + honorariosApuntes;
-  const recibido = provision + n(f.cobrado);
-  const consumido = gastos + Math.max(trabajo, n(f.facturado));
-  return {
-    provision, gastos, trabajo,
-    actuaciones: { importe: n(a.importe), horas: n(a.horas), n: a.n || 0 },
-    honorariosApuntes,
-    sinFacturar: n(a.sin_facturar) + honorariosApuntesSinFacturar,
-    nSinFacturar: (a.n_sin_facturar || 0) + ap.rows.filter((r: any) => r.categoria === 'honorario' && n(r.sin_facturar) > 0).length,
-    facturado: n(f.facturado), cobrado: n(f.cobrado), nFacturas: f.n || 0,
-    recibido, consumido,
-    saldo: Math.round((recibido - consumido) * 100) / 100,
-    // Aviso: lo hecho (trabajo + gastos) supera lo recibido (provisión + cobrado).
-    superaProvision: consumido > recibido + 0.005 && (provision > 0 || consumido > 0),
-  };
+  // La misma cuenta que las cifras de la lista y del Dashboard.
+  return calcularEconomico(ap.rows, act.rows[0], fac.rows[0]);
 }
 
 export async function verEconomico(req: Request, res: Response) {

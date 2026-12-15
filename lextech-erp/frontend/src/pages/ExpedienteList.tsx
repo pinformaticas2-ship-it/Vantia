@@ -33,11 +33,11 @@ import { safeJson, resolveApiUrl, resolveUploadUrl, getActiveOrganizacionId } fr
 import { useAutoRefresh } from "../lib/useAutoRefresh";
 import { TIPOS, ESTADOS, EXP_EMPTY, ExpedienteModal, lbl, inp } from "../components/ExpedienteModal";
 import AppSelect from "../components/AppSelect";
-import { aviso, proximamente } from "../lib/avisos";
+import { aviso, proximamente, confirmar } from "../lib/avisos";
 import { ACEPTA_HOJAS, leerTabla } from "../lib/hojaCalculo";
 import { t, locale as localeApp } from '../lib/i18n';
 
-type SortKey = "anio" | "num_exp" | "descripcion" | "tipo" | "cliente_nombre" | "contrario" | "juzgado" | "estado" | "fecha_inicio";
+type SortKey = "anio" | "num_exp" | "descripcion" | "tipo" | "cliente_nombre" | "contrario" | "juzgado" | "estado" | "fecha_inicio" | "proximo_plazo" | "ultima_actividad" | "saldo";
 type SortDir = "asc" | "desc";
 
 interface ActiveFilter { id: number; field: string; value: string; }
@@ -506,7 +506,64 @@ const EXPEDIENTE_LIST_COLUMNS = [
   { key: "persona_contacto", label: "Persona contacto", defaultVisible: false },
   { key: "contacto", label: "Contacto", defaultVisible: false },
   { key: "centro", label: "Centro", defaultVisible: false },
+  // 15/12/2026: cifras de cada expediente (GET /api/expedientes/indicadores)
+  { key: "abogado_propio", label: "Abogado responsable", defaultVisible: false },
+  { key: "proximo_plazo", label: "Próximo plazo", defaultVisible: true },
+  { key: "ultima_actividad", label: "Última actividad", defaultVisible: false },
+  { key: "saldo", label: "Saldo", defaultVisible: false },
 ] as const;
+
+// Columnas que la tabla dibuja una a una; el resto (las «extra» del selector de
+// columnas) se dibujan con valorColumnaExtra. Antes esas extra se podían activar
+// pero no salían en la tabla.
+const COLUMNAS_FIJAS = new Set(["anio", "num_exp", "ref_propia", "descripcion", "tipo", "cliente_nombre", "contrario", "procurador", "juzgado", "tipo_proc", "num_autos", "nig", "estado"]);
+const COLUMNAS_FECHA = new Set(["fecha_inicio", "fecha_cierre", "fecha_notificacion", "ultima_actividad"]);
+const COLUMNAS_DINERO = new Set(["importe", "cuantia_principal", "intereses", "costas", "cuantia_total", "saldo"]);
+const hoyMadrid = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" }).format(new Date());
+const diasHasta = (ymd: string) => Math.round((Date.parse(ymd + "T12:00:00Z") - Date.parse(hoyMadrid() + "T12:00:00Z")) / 86_400_000);
+const fechaCortaLista = (v: any) => {
+  const s = String(v || "").slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split("-").reverse().join("/") : "";
+};
+function valorColumnaExtra(key: string, e: any): React.ReactNode {
+  const v = e[key];
+  if (key === "proximo_plazo") {
+    if (!v) return <span className="text-slate-200">—</span>;
+    const d = diasHasta(String(v).slice(0, 10));
+    const tono = d < 0 ? "bg-rose-600 text-white" : d <= 7 ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600";
+    return <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold ${tono}`}>{fechaCortaLista(v)}</span>;
+  }
+  if (v === null || v === undefined || v === "") return <span className="text-slate-200">—</span>;
+  if (COLUMNAS_FECHA.has(key)) return <span className="whitespace-nowrap">{fechaCortaLista(v)}</span>;
+  if (COLUMNAS_DINERO.has(key)) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return String(v);
+    return <span className={`whitespace-nowrap tabular-nums ${key === "saldo" ? (n < 0 ? "font-bold text-rose-600" : "text-emerald-700") : ""}`}>{n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €</span>;
+  }
+  if (key === "indeterminado") return v === true || v === "true" ? t("Sí") : t("No");
+  return <span title={String(v)} className="block max-w-[220px] truncate">{String(v)}</span>;
+}
+
+// Vistas rápidas de la lista (15/12/2026)
+const VISTAS_RAPIDAS = [
+  { k: "todos", l: "Todos" },
+  { k: "mios", l: "Mis expedientes" },
+  { k: "plazo_semana", l: "Con plazo esta semana" },
+  { k: "vencidos", l: "Plazo vencido" },
+  { k: "dormidos", l: "Sin movimiento en 60 días" },
+  { k: "cobrar", l: "Pendiente de cobrar" },
+] as const;
+type VistaRapida = typeof VISTAS_RAPIDAS[number]["k"];
+function cumpleVista(e: any, vista: VistaRapida, yo: string | null | undefined): boolean {
+  switch (vista) {
+    case "mios": return !!yo && e.abogado_user_id === yo;
+    case "plazo_semana": { if (!e.proximo_plazo) return false; const d = diasHasta(String(e.proximo_plazo)); return d >= 0 && d <= 7; }
+    case "vencidos": return !!e.proximo_plazo && diasHasta(String(e.proximo_plazo)) < 0;
+    case "dormidos": return e.estado === "abierto" && Number(e.dias_sin_movimiento) >= 60;
+    case "cobrar": return Number(e.sin_facturar) > 0.005 || Number(e.saldo) < -0.005;
+    default: return true;
+  }
+}
 
 type ExpedienteListColumnKey = typeof EXPEDIENTE_LIST_COLUMNS[number]["key"];
 
@@ -5161,6 +5218,14 @@ export default function ExpedienteList() {
   const [showAltaMenu, setShowAltaMenu] = useState(false);
   const [altaMenuPos, setAltaMenuPos] = useState({ top: 0, left: 0 });
   const altaMenuRef = useRef<HTMLDivElement>(null);
+  const [indicadores, setIndicadores] = useState<Record<string, any>>({});
+  const [vistaRapida, setVistaRapidaState] = useState<VistaRapida>(() => {
+    const v = localStorage.getItem("expediente-list-vista");
+    return (VISTAS_RAPIDAS.some((x) => x.k === v) ? v : "todos") as VistaRapida;
+  });
+  const setVistaRapida = (v: VistaRapida) => { setVistaRapidaState(v); localStorage.setItem("expediente-list-vista", v); };
+  const [vistasGuardadas, setVistasGuardadas] = useState<{ id: string; nombre: string; filtros: any }[]>([]);
+  const [nombreVista, setNombreVista] = useState<string | null>(null); // null = sin escribir
   const [visibleColumns, setVisibleColumns] = useState<Record<ExpedienteListColumnKey, boolean>>(() => {
     try {
       const raw = localStorage.getItem("expediente-list-visible-columns");
@@ -5771,6 +5836,11 @@ export default function ExpedienteList() {
         offset += pageData.data.length;
       }
       setExpedientes(all);
+      // Próximo plazo, última actividad y saldo de cada uno (no frena la lista).
+      fetch("/api/expedientes/indicadores", { headers })
+        .then((r) => (r.ok ? safeJson(r) : null))
+        .then((d) => { if (d?.data) setIndicadores(d.data); })
+        .catch(() => {});
     } catch (e: any) {
       if (!silent) setError(e.message);
     } finally {
@@ -5780,6 +5850,16 @@ export default function ExpedienteList() {
 
   useEffect(() => { fetchExpedientes(); }, [fetchExpedientes]);
   useAutoRefresh(() => fetchExpedientes(true), { intervalMs: 30_000 });
+
+  const cargarVistasGuardadas = useCallback(async () => {
+    try {
+      const token = await getToken({ skipCache: true });
+      const r = await fetch("/api/expedientes/vistas-guardadas", { headers: { Authorization: `Bearer ${token}` } });
+      const d = await safeJson(r);
+      if (r.ok) setVistasGuardadas(d.data || []);
+    } catch { /* sin vistas guardadas */ }
+  }, [getToken]);
+  useEffect(() => { void cargarVistasGuardadas(); }, [cargarVistasGuardadas]);
 
   const fetchImportHistory = useCallback(async (silent = false) => {
     try {
@@ -5861,19 +5941,29 @@ export default function ExpedienteList() {
   const showingArchived = filters.some(f => f.value.trim().toLowerCase().includes("archivado"));
 
   // ── Filtrado + ordenación ──────────────────────────────────────
+  const conIndicadores = useMemo(
+    () => expedientes.map((e) => (indicadores[e.id] ? { ...e, ...indicadores[e.id] } : e)),
+    [expedientes, indicadores],
+  );
+  const contarVista = useCallback(
+    (v: VistaRapida) => conIndicadores.filter((e) => e.estado !== "archivado" && cumpleVista(e, v, authUserId)).length,
+    [conIndicadores, authUserId],
+  );
   const filtered = useMemo(() => {
-    let rows = expedientes.filter(e => filters.every(f => matchesFilter(e, f.field, f.value)));
+    let rows = conIndicadores.filter(e => filters.every(f => matchesFilter(e, f.field, f.value)));
     if (!showingArchived) rows = rows.filter(e => e.estado !== "archivado");
+    if (vistaRapida !== "todos") rows = rows.filter((e) => cumpleVista(e, vistaRapida, authUserId));
     rows = [...rows].sort((a, b) => {
       let av: any = a[sort] ?? ""; let bv: any = b[sort] ?? "";
-      if (sort === "num_exp" || sort === "anio") { av = Number(av); bv = Number(bv); }
+      if (sort === "num_exp" || sort === "anio" || sort === "saldo") { av = Number(av) || 0; bv = Number(bv) || 0; }
+      else if (sort === "proximo_plazo" || sort === "ultima_actividad") { av = String(av || "9999"); bv = String(bv || "9999"); }
       else { av = String(av).toLowerCase(); bv = String(bv).toLowerCase(); }
       if (av < bv) return dir === "asc" ? -1 : 1;
       if (av > bv) return dir === "asc" ?  1 : -1;
       return 0;
     });
     return rows;
-  }, [expedientes, filters, sort, dir, showingArchived]);
+  }, [conIndicadores, filters, sort, dir, showingArchived, vistaRapida, authUserId]);
 
   // Si el expediente seleccionado deja de verse (filtro, búsqueda, «Ver
   // archivados»…), se quita la selección: antes la barra seguía activa y
@@ -5891,7 +5981,7 @@ export default function ExpedienteList() {
   }, [showExportModal]);
 
   // Reset page when filter/sort changes
-  useEffect(() => { setCurrentPage(1); }, [filters, sort, dir]);
+  useEffect(() => { setCurrentPage(1); }, [filters, sort, dir, vistaRapida]);
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
   const paginated = useMemo(
@@ -7419,6 +7509,66 @@ export default function ExpedienteList() {
             </div>
           </div>
 
+          {/* ── Vistas rápidas y guardadas (15/12/2026) ──────── */}
+          <div className="px-6 pt-2.5 pb-1 bg-white flex items-center gap-1.5 overflow-x-auto modules-scrollbar flex-shrink-0">
+            {VISTAS_RAPIDAS.map((v) => {
+              const n = v.k === "todos" ? null : contarVista(v.k);
+              const on = vistaRapida === v.k;
+              return (
+                <button key={v.k} type="button" onClick={() => setVistaRapida(v.k)}
+                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${on ? "border-red-300 bg-red-50 text-red-700" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>
+                  {t(v.l)}
+                  {n !== null && <span className={`rounded-full px-1.5 text-[10px] font-bold ${on ? "bg-red-600 text-white" : n ? "bg-slate-200 text-slate-700" : "bg-slate-100 text-slate-400"}`}>{n}</span>}
+                </button>
+              );
+            })}
+            {vistasGuardadas.length > 0 && <span className="mx-1 h-5 w-px shrink-0 bg-slate-200" />}
+            {vistasGuardadas.map((v) => (
+              <span key={v.id} className="shrink-0 inline-flex items-center rounded-full border border-violet-200 bg-violet-50 text-xs font-semibold text-violet-700">
+                <button type="button" className="pl-3 pr-1.5 py-1" title={t("Aplicar esta vista")}
+                  onClick={() => {
+                    const f = Array.isArray(v.filtros?.filters) && v.filtros.filters.length ? v.filtros.filters : [{ field: "any", value: "" }];
+                    setFilters(f.map((x: any) => ({ id: nextId++, field: String(x.field || "any"), value: String(x.value || "") })));
+                    if (VISTAS_RAPIDAS.some((x) => x.k === v.filtros?.vista)) setVistaRapida(v.filtros.vista);
+                  }}>{v.nombre}</button>
+                <button type="button" title={t("Borrar vista")} className="pr-2 text-violet-400 hover:text-violet-700"
+                  onClick={async () => {
+                    if (!(await confirmar({ titulo: t("¿Borrar la vista «{n}»?", { n: v.nombre }), confirmar: t("Borrar"), peligro: true }))) return;
+                    const token = await getToken({ skipCache: true });
+                    await fetch(`/api/expedientes/vistas-guardadas/${v.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+                    void cargarVistasGuardadas();
+                  }}>×</button>
+              </span>
+            ))}
+            {nombreVista === null ? (
+              <button type="button" title={t("Guarda los filtros y la vista de ahora con un nombre")} onClick={() => setNombreVista("")}
+                className="shrink-0 rounded-full border border-dashed border-slate-300 px-3 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-50">{t("+ Guardar vista")}</button>
+            ) : (
+              <form className="shrink-0 flex items-center gap-1"
+                onSubmit={async (ev) => {
+                  ev.preventDefault();
+                  const nombre = nombreVista.trim();
+                  if (!nombre) return;
+                  const token = await getToken({ skipCache: true });
+                  const r = await fetch("/api/expedientes/vistas-guardadas", {
+                    method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+                    body: JSON.stringify({ nombre, filtros: { vista: vistaRapida, filters: filters.filter((f) => f.value.trim()).map((f) => ({ field: f.field, value: f.value })) } }),
+                  });
+                  const d = await safeJson(r);
+                  if (!r.ok) { aviso.error(d.error || t("No se pudo guardar la vista.")); return; }
+                  setNombreVista(null);
+                  void cargarVistasGuardadas();
+                }}>
+                <input autoFocus value={nombreVista} maxLength={80} onChange={(e) => setNombreVista(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Escape") setNombreVista(null); }}
+                  placeholder={t("Nombre de la vista")} aria-label={t("Nombre de la vista")}
+                  className="h-7 w-44 rounded-full border border-slate-300 px-3 text-xs focus:outline-none focus:ring-1 focus:ring-red-400" />
+                <button type="submit" className="h-7 rounded-full bg-red-600 px-3 text-xs font-bold text-white hover:bg-red-700">{t("Guardar")}</button>
+                <button type="button" onClick={() => setNombreVista(null)} className="h-7 px-2 text-xs text-slate-400 hover:text-slate-600">{t("Cancelar")}</button>
+              </form>
+            )}
+          </div>
+
           {/* ── Toolbar 2: Filtros y Vistas ──────────────────── */}
           <div className="px-6 py-2.5 border-b border-slate-200 bg-white flex flex-col sm:flex-row items-center justify-between gap-3 flex-shrink-0 z-10">
             <div className="flex items-center gap-2 w-full sm:w-auto flex-wrap">
@@ -7498,6 +7648,10 @@ export default function ExpedienteList() {
                   {visibleColumns.tipo_proc && <Th label={t("Tipo Procedimiento")}                         sort={sort} dir={dir} onSort={handleSort} className="w-28" />}
                   {visibleColumns.num_autos && <Th label={t("Núm. Autos")}                                 sort={sort} dir={dir} onSort={handleSort} className="w-24" />}
                   {visibleColumns.nig && <Th label={t("NIG")}                                        sort={sort} dir={dir} onSort={handleSort} className="w-28" />}
+                  {EXPEDIENTE_LIST_COLUMNS.filter((c) => !COLUMNAS_FIJAS.has(c.key) && visibleColumns[c.key]).map((c) => (
+                    <Th key={c.key} label={t(c.label)} sk={(["proximo_plazo", "ultima_actividad", "saldo", "fecha_inicio"].includes(c.key) ? c.key : undefined) as any}
+                      sort={sort} dir={dir} onSort={handleSort} className="whitespace-nowrap" />
+                  ))}
                   {visibleColumns.estado && <Th label={t("Estado")}                 sk="estado"         sort={sort} dir={dir} onSort={handleSort} className="w-24" />}
                   <th className="px-3 py-2.5 w-10" />
                 </tr>
@@ -7611,6 +7765,9 @@ export default function ExpedienteList() {
                       </td>}
 
                       {/* Estado */}
+                      {EXPEDIENTE_LIST_COLUMNS.filter((c) => !COLUMNAS_FIJAS.has(c.key) && visibleColumns[c.key]).map((c) => (
+                        <td key={c.key} className="px-3 py-3 text-slate-500">{valorColumnaExtra(c.key, exp)}</td>
+                      ))}
                       {visibleColumns.estado && <td className="px-3 py-3 text-xs text-slate-600 whitespace-nowrap">
                         {estadoConf.label}
                       </td>}
