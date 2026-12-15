@@ -86,6 +86,8 @@ import DocumentosBaseExpediente from "../components/DocumentosBaseExpediente";
 import CorreosAdjuntos from "../components/CorreosAdjuntos";
 import ClientesVinculados from "../components/expediente/ClientesVinculados";
 import PartesContrarias from "../components/expediente/PartesContrarias";
+import CronologiaExpediente from "../components/expediente/CronologiaExpediente";
+import { ListTree } from "lucide-react";
 import { ContactoDirectorio, useProfesionalesExpediente } from "../components/expediente/ContactoDirectorio";
 import DatosDocumentosExpediente from "../components/DatosDocumentosExpediente";
 import ResumenExpediente, { type Resumen } from "../components/expediente/ResumenExpediente";
@@ -270,10 +272,12 @@ const Indicador = ({
 // Ficha reorganizada (01/12/2026): de 15 apartados a 9 principales + 2.
 // Las claves antiguas (?tab=correo, ?tab=tareas…) siguen funcionando: llevan
 // al apartado nuevo y a su pestaña interna.
-type DetailTabKey = "resumen" | "perfil" | "partes" | "documentos" | "plazos" | "actuacion" | "notificaciones" | "comunicaciones" | "correos" | "economico" | "relacionados" | "historial";
+type DetailTabKey = "resumen" | "linea_tiempo" | "perfil" | "partes" | "documentos" | "plazos" | "actuacion" | "notificaciones" | "comunicaciones" | "correos" | "economico" | "relacionados" | "historial";
 
 const DETAIL_TABS: { key: DetailTabKey; label: string; icon: any }[] = [
   { key: "resumen",        label: "Resumen",             icon: LayoutDashboard },
+  // «linea_tiempo»: «cronologia» es el nombre antiguo de Notificaciones (enlaces viejos)
+  { key: "linea_tiempo",   label: "Cronología",          icon: ListTree },
   { key: "perfil",         label: "Datos",               icon: FolderOpen },
   { key: "partes",         label: "Partes",              icon: Users },
   { key: "documentos",     label: "Documentos",          icon: FileText },
@@ -5354,6 +5358,8 @@ export default function ExpedienteDetail() {
               </div>
             )}
             <div>
+            {tab === "linea_tiempo" && <CronologiaExpediente expedienteId={id!} onIr={ir} />}
+
             {tab === "resumen" && (
               <ResumenExpediente expediente={exp} resumen={resumen} locked={exp.estado === "cerrado" || exp.estado === "archivado"}
                 onIr={ir} onEtapa={() => { void fetchExp(); alCambiar(); }} />

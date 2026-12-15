@@ -27,6 +27,7 @@ import {
   crearVistaGuardada,
   borrarVistaGuardada,
   verProfesionalesExpediente,
+  verCronologia,
 } from '../controllers/expedientesController';
 import {
   listNotificaciones,
@@ -103,6 +104,7 @@ router.post('/:id/efectivo',                  requireAuth, expedienteDelDespacho
 router.get('/:id/efectivo/:reciboId/pdf',     requireAuth, expedienteDelDespacho, pdfReciboEfectivo);
 router.delete('/:id/efectivo/:reciboId',      requireAuth, expedienteDelDespacho, anularReciboEfectivo);
 // Partes contrarias (15/12/2026)
+router.get('/:id/cronologia',                     requireAuth, expedienteDelDespacho, verCronologia);
 router.get('/:id/profesionales',                   requireAuth, expedienteDelDespacho, verProfesionalesExpediente);
 router.get('/:id/contrarios',                     requireAuth, expedienteDelDespacho, verContrarios);
 router.put('/:id/contrarios',                     requireAuth, expedienteDelDespacho, guardarListaContrarios);

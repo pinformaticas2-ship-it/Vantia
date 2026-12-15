@@ -7,6 +7,7 @@ import { asegurarDocsBase } from '../services/docsBaseExpediente';
 import { emitirConCliente, emitirEvento } from '../services/motorAutomatizaciones';
 import { rehacerDesdeCampos, listarContrarios, guardarContrarios } from '../services/contrariosExpediente';
 import { indicadoresDeExpedientes } from '../services/expedientesIndicadores';
+import { cronologiaExpediente } from '../services/cronologiaExpediente';
 import { resolveEffectivePermission, nivelCubre } from '../config/permissions';
 
 function reqUserName(req: any): string {
@@ -1464,6 +1465,24 @@ export const verProfesionalesExpediente = async (req: any, res: Response) => {
         }))),
         puedeVerDirectorio: verFichas,
       },
+    });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+};
+
+// ── Cronología única (15/12/2026) ───────────────────────────────────────────
+// GET /api/expedientes/:id/cronologia — todo lo del expediente por fecha.
+// Los autores guardados como id de usuario se cambian por su nombre.
+export const verCronologia = async (req: any, res: Response) => {
+  try {
+    const items = await cronologiaExpediente(req.organizacionId, req.params.id, req.auth?.userId);
+    const ids = [...new Set(items.map((x) => x.autor).filter((a): a is string => !!a && /^user_/.test(a)))];
+    const nombres = new Map<string, string>();
+    await Promise.all(ids.map(async (id) => { nombres.set(id, (await resolveUserName(id).catch(() => null)) || id); }));
+    const sistema = new Set(['SYSTEM', 'buzon', 'sistema']);
+    res.json({
+      data: items.map((x) => ({ ...x, autor: x.autor && sistema.has(x.autor) ? 'Vantia' : x.autor ? nombres.get(x.autor) || x.autor : null })),
     });
   } catch (e: any) {
     res.status(500).json({ error: e.message });
