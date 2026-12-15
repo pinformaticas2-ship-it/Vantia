@@ -1278,6 +1278,35 @@ export const updateTask = async (req: any, res: Response) => {
 };
 
 // ── PATCH /api/tasks/:id/estado ── (completar / reabrir rápido) ─
+// PATCH /api/tasks/:id/plazo — aplazar desde el Dashboard (15/12/2026). Solo el
+// plazo: updateTask reescribe todos los campos y exigiría mandar la tarea entera.
+// Mueve también su evento de la Agenda; el aviso de plazos vuelve a avisar solo
+// (va por fases y la fase cambia con la fecha), y las automatizaciones «se acerca
+// el plazo» llevan la fecha en su clave, así que también.
+export const patchTaskPlazo = async (req: any, res: Response) => {
+  const { id } = req.params;
+  const plazo = String(req.body?.plazo || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(plazo) || Number.isNaN(Date.parse(plazo))) return res.status(400).json({ error: 'Fecha no válida' });
+  try {
+    const result = await pool.query(
+      `UPDATE client_tasks SET plazo = $1::date, plazo_push_vencida_n = 0, plazo_push_dismissed = false, updated_at = NOW()
+        WHERE id = $2 AND organizacion_id = $3 AND estado <> 'completada' RETURNING *`,
+      [plazo, id, req.organizacionId],
+    );
+    if (!result.rows.length) return res.status(404).json({ error: 'Tarea no encontrada o ya completada' });
+    const t = result.rows[0];
+    const ag = buildTaskAgendaPayload(t);
+    if (ag && t.agenda_event_id) {
+      await pool.query(`UPDATE agenda_events SET start_at = $1, end_at = $2, all_day = $3, updated_at = NOW() WHERE id = $4`,
+        [ag.start_at, ag.end_at, ag.all_day, t.agenda_event_id]).catch(() => {});
+    }
+    logActivityForReq(req, `Tarea aplazada al ${plazo.split('-').reverse().join('/')}: ${t.titulo}`, 'TASK', id);
+    res.json({ data: t });
+  } catch (e: any) {
+    res.status(500).json({ error: explainTaskError(e) });
+  }
+};
+
 export const patchTaskEstado = async (req: any, res: Response) => {
   const { id } = req.params;
   const { estado } = req.body;

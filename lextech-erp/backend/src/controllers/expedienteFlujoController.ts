@@ -241,7 +241,7 @@ export async function antesDeCerrar(req: Request, res: Response) {
 // Correos de quien mira que vienen de LexNET / un juzgado y son de este
 // expediente (enlazados a él, o que citan sus autos o su NIG) y que todavía
 // no se han apuntado como notificación.
-const REMITENTE_JUZGADO = `(e.from_email ~* '(lexnet|justicia|juzgado|poderjudicial|mjusticia|\\.jus\\.|tribunal|audiencia|fiscal|xustiza|justizia|justicia\\.)' OR e.from_name ~* '(lexnet|juzgado|tribunal|audiencia|justicia|secretar[ií]a judicial|letrad[oa] de la administraci)' OR e.subject ~* '(lexnet|notificaci[oó]n judicial|c[eé]dula|emplazamiento)')`;
+export const REMITENTE_JUZGADO = `(e.from_email ~* '(lexnet|justicia|juzgado|poderjudicial|mjusticia|\\.jus\\.|tribunal|audiencia|fiscal|xustiza|justizia|justicia\\.)' OR e.from_name ~* '(lexnet|juzgado|tribunal|audiencia|justicia|secretar[ií]a judicial|letrad[oa] de la administraci)' OR e.subject ~* '(lexnet|notificaci[oó]n judicial|c[eé]dula|emplazamiento)')`;
 export async function correosJuzgado(organizacionId: string, expedienteId: string, userId: string) {
   const { rows: [exp] } = await pool.query(`SELECT num_autos, nig FROM expedientes WHERE id = $1 AND organizacion_id = $2`, [expedienteId, organizacionId]);
   if (!exp) return [];

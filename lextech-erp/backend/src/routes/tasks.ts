@@ -15,6 +15,7 @@ import {
   createExpedienteTask,
   updateTask,
   patchTaskEstado,
+  patchTaskPlazo,
   deleteTask,
   getIndicators,
   getExpedienteIndicators,
@@ -95,6 +96,7 @@ router.post('/:id/files/:fileId/pdf-editar', requireAuth, editarPdfTarea);
 router.delete('/:id/files/:fileId', requireAuth, deleteTaskFile);
 router.put('/:id',                  requireAuth, updateTask);
 router.patch('/:id/estado',         requireAuth, patchTaskEstado);
+router.patch('/:id/plazo',          requireAuth, patchTaskPlazo);
 router.delete('/:id',               requireAuth, deleteTask);
 
 export default router;

@@ -24,6 +24,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { t, locale } from '../lib/i18n';
 import { haceTiempo } from "../lib/haceTiempo";
+import { aviso } from "../lib/avisos";
 import { traducirActividad } from "../lib/actividad";
 
 // ── Saludo por hora ───────────────────────────────────────────────────────────
@@ -99,6 +100,8 @@ const ALL_WIDGETS = [
   { id:"indicadores", label:"Indicadores",       desc:"Expedientes abiertos, clientes, plazos y notificaciones de un vistazo", icon:"📊" },
   { id:"plazos",      label:"Plazos que vencen", desc:"Plazos procesales y notificaciones con fecha límite",           icon:"⏳" },
   { id:"revisar",     label:"Pendiente de revisar", desc:"Notificaciones del juzgado, firmas y vistas por aceptar",      icon:"📥" },
+  { id:"parados",     label:"Expedientes parados", desc:"Abiertos y sin movimiento en 60 días o más",                    icon:"💤" },
+  { id:"cobros",      label:"Pendiente de cobro",  desc:"Expedientes con trabajo sin facturar o provisión superada (administración)", icon:"💶" },
   { id:"agenda",      label:"Agenda",            desc:"Próximas citas, vistas y calendario inmediato",        icon:"📅" },
   { id:"tareas",      label:"Tareas",            desc:"Urgentes, vencidas y pendientes del usuario",          icon:"✅" },
   { id:"actividad",   label:"Actividad reciente", desc:"Tus últimas acciones en el ERP",                      icon:"⚡" },
@@ -108,15 +111,18 @@ const ALL_WIDGETS = [
   { id:"facturacion", label:"Facturación",       desc:"Totales facturados, cobrados y pendientes",            icon:"💶" },
 ];
 const STORAGE_KEY = "dashboard_visible_widgets";
-const DEFAULT_VISIBLE = ["indicadores", "plazos", "agenda", "tareas", "revisar", "correo", "actividad"];
+const DEFAULT_VISIBLE = ["indicadores", "plazos", "agenda", "tareas", "revisar", "parados", "cobros", "correo", "actividad"];
 const DEFAULT_ORDER   = [
-  "indicadores", "plazos", "agenda", "tareas", "revisar", "correo", "actividad",
+  "indicadores", "plazos", "agenda", "tareas", "revisar", "parados", "cobros", "correo", "actividad",
   "chat", "whatsapp", "facturacion",
 ];
 // Widgets nuevos (15/12/2026): a quien ya tenía su selección guardada se le
 // añaden una sola vez, para que los vea sin tener que ir a buscarlos.
 const NUEVOS_KEY = "dashboard_widgets_nuevos_2026_12";
 const WIDGETS_NUEVOS = ["indicadores", "plazos", "revisar"];
+// Segunda tanda (15/12/2026, tarde): parados y cobros, también una sola vez.
+const NUEVOS_KEY_2 = "dashboard_widgets_nuevos_2026_12b";
+const WIDGETS_NUEVOS_2 = ["parados", "cobros"];
 const VALID_WIDGET_IDS = new Set(ALL_WIDGETS.map((widget) => widget.id));
 function sanitizeWidgetIds(ids: string[], fallback: string[]) {
   const filtered = ids.filter((id, index) => VALID_WIDGET_IDS.has(id) && ids.indexOf(id) === index);
@@ -132,9 +138,15 @@ function loadVisible(): string[]  {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
         localStorage.setItem(NUEVOS_KEY, "1");
       }
+      if (!localStorage.getItem(NUEVOS_KEY_2)) {
+        ids = [...ids, ...WIDGETS_NUEVOS_2.filter((id) => !ids.includes(id))];
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
+        localStorage.setItem(NUEVOS_KEY_2, "1");
+      }
       return ids;
     }
     localStorage.setItem(NUEVOS_KEY, "1");
+    localStorage.setItem(NUEVOS_KEY_2, "1");
   } catch {/**/}
   return DEFAULT_VISIBLE;
 }
@@ -156,7 +168,7 @@ function columnasPara(ancho: number) {
 // Altura aproximada de cada widget, para repartirlos sin que una columna
 // quede mucho más larga que las demás.
 const PESO: Record<string, number> = {
-  plazos: 4, agenda: 3.5, tareas: 4, revisar: 3, correo: 5, actividad: 4, facturacion: 6, chat: 2.5, whatsapp: 3,
+  plazos: 4, agenda: 3.5, tareas: 4, revisar: 3, parados: 3, cobros: 3, correo: 5, actividad: 4, facturacion: 6, chat: 2.5, whatsapp: 3,
 };
 const peso = (id: string, alturas?: Record<string, number>) => alturas?.[id] ?? (PESO[id] ?? 3) * 80;
 const claveColumnas = (n: number) => `${COLUMNS_KEY}_${n}`;
@@ -375,8 +387,8 @@ function EmailPreviewModal({
 // ── Piezas comunes de los widgets (15/12/2026) ───────────────────────────────
 // Misma cabecera en todos: asa para arrastrar, icono, título, contador y
 // enlace «ver todo» a la derecha.
-function CabeceraWidget({ handle, icon, titulo, to, contador, contadorRojo }: {
-  handle: ReactNode; icon: ReactNode; titulo: string; to?: string; contador?: number; contadorRojo?: boolean;
+function CabeceraWidget({ handle, icon, titulo, to, contador, contadorRojo, extra }: {
+  handle: ReactNode; icon: ReactNode; titulo: string; to?: string; contador?: number; contadorRojo?: boolean; extra?: ReactNode;
 }) {
   return (
     <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
@@ -388,11 +400,14 @@ function CabeceraWidget({ handle, icon, titulo, to, contador, contadorRojo }: {
           <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${contadorRojo ? "bg-rose-100 text-rose-700" : "bg-slate-100 text-slate-600"}`}>{contador}</span>
         )}
       </div>
-      {to && (
-        <Link to={to} onClick={(e) => e.stopPropagation()} className="shrink-0 text-xs font-semibold text-slate-400 hover:text-red-600 flex items-center gap-0.5">
-          {t("Ver todo")}<ChevronRight size={12} />
-        </Link>
-      )}
+      <div className="flex shrink-0 items-center gap-2">
+        {extra}
+        {to && (
+          <Link to={to} onClick={(e) => e.stopPropagation()} className="shrink-0 text-xs font-semibold text-slate-400 hover:text-red-600 flex items-center gap-0.5">
+            {t("Ver todo")}<ChevronRight size={12} />
+          </Link>
+        )}
+      </div>
     </div>
   );
 }
@@ -413,6 +428,45 @@ function ChipPlazo({ fecha, hoy }: { fecha: string | null; hoy: string }) {
       <span className="text-[9px] font-bold">{mes}</span>
       <span className="text-base font-bold">{dd}</span>
       <span className="text-[9px] font-semibold opacity-80">{nota}</span>
+    </span>
+  );
+}
+
+/** ✓ hecha y aplazar (mañana, +3 días, +1 semana) sin salir del Dashboard. */
+function AccionesTarea({ onHecha, onAplazar }: { onHecha: () => void; onAplazar: (dias: number) => void }) {
+  const [abierto, setAbierto] = useState(false);
+  return (
+    <span className="relative flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+      <button type="button" title={t("Marcar como hecha")} aria-label={t("Marcar como hecha")} onClick={onHecha}
+        className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-600">
+        <Check size={13} />
+      </button>
+      <button type="button" title={t("Aplazar")} aria-label={t("Aplazar")} onClick={() => setAbierto((v) => !v)}
+        className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:bg-slate-50 hover:text-slate-700">
+        <Clock size={12} />
+      </button>
+      {abierto && (
+        <span className="absolute right-0 top-8 z-20 w-36 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
+          {[[1, "Mañana"], [3, "+3 días"], [7, "+1 semana"]].map(([d, l]) => (
+            <button key={String(d)} type="button" onClick={() => { setAbierto(false); onAplazar(Number(d)); }}
+              className="block w-full px-3 py-1.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50">{t(String(l))}</button>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** «Mío / Despacho» para propietario y administradores. */
+function SelectorAmbito({ ambito, onCambio }: { ambito: string; onCambio: (a: "mio" | "despacho") => void }) {
+  return (
+    <span className="inline-flex rounded-lg border border-slate-200 p-0.5 text-[11px] font-semibold" onClick={(e) => e.stopPropagation()}>
+      {(["mio", "despacho"] as const).map((a) => (
+        <button key={a} type="button" onClick={() => onCambio(a)}
+          className={`rounded-md px-2 py-0.5 ${ambito === a ? "bg-red-600 text-white" : "text-slate-500 hover:text-slate-800"}`}>
+          {a === "mio" ? t("Mío") : t("Despacho")}
+        </button>
+      ))}
     </span>
   );
 }
@@ -558,6 +612,11 @@ interface Hoy {
   notificaciones: any[];
   firmas: any[];
   indicadores: { expedientes: { abiertos: number; nuevos_mes: number } | null; clientes: { total: number; nuevos_mes: number } | null };
+  ambito?: "mio" | "despacho";
+  puedeVerDespacho?: boolean;
+  correosJuzgado?: any[];
+  parados?: any[];
+  cobros?: { lista: any[]; total_pendiente: number; total_sin_facturar: number } | null;
 }
 
 export default function DashboardHome() {
@@ -612,6 +671,10 @@ export default function DashboardHome() {
   const [agendaLoading, setAgendaLoading] = useState(true);
   // Plazos, tareas, pendientes de revisar e indicadores: GET /api/dashboard/hoy
   const [hoy,           setHoy]           = useState<Hoy | null>(null);
+  // «Mío» o «Despacho» (solo propietario/admin; el servidor lo vuelve a comprobar)
+  const [ambito, setAmbitoState] = useState<"mio" | "despacho">(() => (localStorage.getItem("dashboard_ambito") === "despacho" ? "despacho" : "mio"));
+  const ambitoRef = useRef(ambito);
+  ambitoRef.current = ambito;
   const [vistasPend,    setVistasPend]    = useState<any[]>([]);
   const taskStats = {
     vencidas: hoy?.tareas.vencidas ?? 0, proximas: hoy?.tareas.semana ?? 0, urgentes: hoy?.tareas.urgentes ?? 0,
@@ -681,9 +744,9 @@ export default function DashboardHome() {
         } catch { return { ok: false, d: {} }; }
       };
       const nada = Promise.resolve(null);
-      const necesitaHoy = ["indicadores", "plazos", "tareas", "revisar"].some(ver);
+      const necesitaHoy = ["indicadores", "plazos", "tareas", "revisar", "parados", "cobros"].some(ver);
       const [hoyR, actR, agendaR, billingR, chatR, chatUnreadR, waStatusR, waSchedR, emailStatsR, emailAccR, emailMsgsR, vistasR] = await Promise.all([
-        necesitaHoy ? pedir("/api/dashboard/hoy") : nada,
+        necesitaHoy ? pedir(`/api/dashboard/hoy${ambitoRef.current === "despacho" ? "?ambito=despacho" : ""}`) : nada,
         ver("actividad") ? pedir("/api/activity/me?limit=10&sin_sesiones=1") : nada,
         ver("agenda") ? pedir("/api/agenda/upcoming?limit=4") : nada,
         ver("facturacion") && isAdmin ? pedir("/api/facturacion/bootstrap") : nada,
@@ -956,6 +1019,30 @@ export default function DashboardHome() {
     }
   }, [getToken]);
 
+  const setAmbito = (a: "mio" | "despacho") => { setAmbitoState(a); ambitoRef.current = a; localStorage.setItem("dashboard_ambito", a); void fetchData(true); };
+  // Acciones rápidas de tareas (las mismas rutas que el módulo de Tareas)
+  const completarTarea = async (id: string) => {
+    setHoy((h) => (h ? { ...h, tareas: { ...h.tareas, lista: h.tareas.lista.filter((x) => x.id !== id) }, plazos: h.plazos.filter((x) => !(x.origen === "tarea" && x.id === id)) } : h));
+    try {
+      const token = await getToken({ skipCache: true });
+      const r = await fetch(`/api/tasks/${id}/estado`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ estado: "completada" }) });
+      if (!r.ok) throw new Error();
+      aviso.ok(t("Tarea completada"));
+    } catch { aviso.error(t("No se pudo completar la tarea.")); }
+    void fetchData(true);
+  };
+  const aplazarTarea = async (id: string, plazo: string | null, dias: number) => {
+    const base = plazo && hoy && plazo > hoy.hoy ? plazo : hoy?.hoy || new Date().toISOString().slice(0, 10);
+    const [y, m, d] = base.split("-").map(Number);
+    const nueva = new Date(Date.UTC(y, m - 1, d + dias)).toISOString().slice(0, 10);
+    try {
+      const token = await getToken({ skipCache: true });
+      const r = await fetch(`/api/tasks/${id}/plazo`, { method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ plazo: nueva }) });
+      if (!r.ok) throw new Error();
+      aviso.ok(t("Aplazada al {f}", { f: nueva.split("-").reverse().join("/") }));
+    } catch { aviso.error(t("No se pudo aplazar la tarea.")); }
+    void fetchData(true);
+  };
   const visiblesKey = visibleWidgets.join(",");
   useEffect(() => { fetchData(); }, [fetchData, visiblesKey]);
   useAutoRefresh(() => fetchData(true), { intervalMs: 60_000 });
@@ -963,8 +1050,8 @@ export default function DashboardHome() {
   // Tesorería (widget "Facturación") solo cuenta como "visible" para el
   // reparto en columnas si el usuario es admin -- igual que antes.
   const effectiveVisible = useMemo(
-    () => visibleWidgets.filter(id => (id !== "facturacion" || isAdmin) && !FUERA_DE_COLUMNAS.has(id)),
-    [visibleWidgets, isAdmin],
+    () => visibleWidgets.filter(id => (id !== "facturacion" || isAdmin) && (id !== "cobros" || !hoy || !!hoy.cobros) && !FUERA_DE_COLUMNAS.has(id)),
+    [visibleWidgets, isAdmin, hoy],
   );
   const effectiveVisibleKey = effectiveVisible.join(",");
   // Nunca más columnas que widgets: con 2 widgets, 2 columnas anchas y no 4 con huecos.
@@ -1165,14 +1252,15 @@ export default function DashboardHome() {
         return (
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
             <CabeceraWidget handle={handle} icon={<Clock size={15} />} titulo={t("Plazos que vencen")} to="/dashboard/tareas"
-              contador={lista.length} contadorRojo={lista.some((x) => x.fecha < (hoy?.hoy || ""))} />
+              contador={lista.length} contadorRojo={lista.some((x) => x.fecha < (hoy?.hoy || ""))}
+              extra={hoy?.ambito === "despacho" ? <span className="rounded-md bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-600">{t("Despacho")}</span> : undefined} />
             {!hoy ? <div className="flex items-center justify-center py-8"><Spinner size="sm" muted /></div>
               : lista.length === 0 ? <VacioWidget icono="🎉" texto={t("Ningún plazo en los próximos días")} />
               : (
                 <ul className="divide-y divide-slate-50 max-h-[360px] overflow-y-auto">
                   {lista.map((x: any) => (
-                    <li key={x.origen + x.id}>
-                      <button type="button" className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50"
+                    <li key={x.origen + x.id} className="flex items-center gap-2 pr-3 hover:bg-slate-50">
+                      <button type="button" className="flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 text-left"
                         onClick={() => goTo(x.expediente_id ? `/dashboard/expedientes/${x.expediente_id}?tab=${x.origen === "notificacion" ? "notificaciones" : "plazos"}` : "/dashboard/tareas")}>
                         <ChipPlazo fecha={x.fecha} hoy={hoy.hoy} />
                         <span className="min-w-0 flex-1">
@@ -1180,9 +1268,11 @@ export default function DashboardHome() {
                           <span className="block truncate text-xs text-slate-500">
                             {x.origen === "notificacion" ? t("Notificación") : t("Plazo")}
                             {x.expediente_ref ? ` · ${x.expediente_ref}` : ""}{x.expediente_desc ? ` · ${x.expediente_desc}` : x.cliente ? ` · ${x.cliente}` : ""}
+                            {x.responsable ? ` · ${x.responsable}` : ""}
                           </span>
                         </span>
                       </button>
+                      {x.origen === "tarea" && <AccionesTarea onHecha={() => void completarTarea(x.id)} onAplazar={(d) => void aplazarTarea(x.id, x.plazo, d)} />}
                     </li>
                   ))}
                 </ul>
@@ -1192,8 +1282,8 @@ export default function DashboardHome() {
       }
 
       case "revisar": {
-        const notifs = hoy?.notificaciones || [], firmas = hoy?.firmas || [];
-        const total = notifs.length + firmas.length + vistasPend.length;
+        const notifs = hoy?.notificaciones || [], firmas = hoy?.firmas || [], cj = hoy?.correosJuzgado || [];
+        const total = notifs.length + firmas.length + vistasPend.length + cj.length;
         const Grupo = ({ titulo, n, children }: { titulo: string; n: number; children: ReactNode }) => n ? (
           <div className="px-4 py-2.5">
             <p className="mb-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">{titulo} · {n}</p>
@@ -1219,6 +1309,12 @@ export default function DashboardHome() {
                         onClick={() => goTo(`/dashboard/expedientes/${n.expediente_id}?tab=notificaciones`)} />
                     ))}
                   </Grupo>
+                  <Grupo titulo={t("Correos del juzgado sin apuntar")} n={cj.length}>
+                    {cj.slice(0, 4).map((m: any) => (
+                      <Fila key={m.id} texto={m.subject || t("(sin asunto)")} sub={[m.from_name || m.from_email, m.expediente_ref].filter(Boolean).join(" · ")}
+                        onClick={() => goTo(m.expediente_id ? `/dashboard/expedientes/${m.expediente_id}?tab=notificaciones` : `/dashboard/correo?openEmail=${m.id}`)} />
+                    ))}
+                  </Grupo>
                   <Grupo titulo={t("Vistas por aceptar")} n={vistasPend.length}>
                     {vistasPend.slice(0, 3).map((v: any) => (
                       <Fila key={v.id} texto={v.subject || t("Señalamiento")} sub={v.juzgado || undefined} onClick={() => goTo("/dashboard/vistas")} />
@@ -1236,11 +1332,78 @@ export default function DashboardHome() {
         );
       }
 
+      case "parados": {
+        const lista = hoy?.parados || [];
+        return (
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <CabeceraWidget handle={handle} icon={<History size={14} />} titulo={t("Expedientes parados")} to="/dashboard/expedientes" contador={lista.length} />
+            {!hoy ? <div className="flex items-center justify-center py-8"><Spinner size="sm" muted /></div>
+              : lista.length === 0 ? <VacioWidget icono="🏃" texto={t("Todos los expedientes abiertos se han movido en los últimos 60 días")} />
+              : (
+                <ul className="divide-y divide-slate-50">
+                  {lista.map((x: any) => (
+                    <li key={x.id}>
+                      <button type="button" onClick={() => goTo(`/dashboard/expedientes/${x.id}?tab=linea_tiempo`)} className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-slate-50">
+                        <span className="w-[58px] shrink-0 rounded-md bg-slate-100 py-1 text-center leading-tight text-slate-600">
+                          <span className="block text-base font-bold">{x.dias}</span><span className="block text-[9px] font-semibold">{t("días")}</span>
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-slate-800">{x.ref} · {x.descripcion || t("Sin descripción")}</span>
+                          <span className="block truncate text-[11px] text-slate-500">{[x.cliente, x.abogado, x.ultima_actividad ? t("último movimiento {f}", { f: String(x.ultima_actividad).split("-").reverse().join("/") }) : null].filter(Boolean).join(" · ")}</span>
+                        </span>
+                        {x.mio && <span className="shrink-0 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-600">{t("tuyo")}</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+          </div>
+        );
+      }
+
+      case "cobros": {
+        const c = hoy?.cobros;
+        if (hoy && !c) return null; // sin permiso: no se pinta
+        const eur = (n: number) => `${Number(n || 0).toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+        return (
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <CabeceraWidget handle={handle} icon={<Receipt size={14} />} titulo={t("Pendiente de cobro")} to="/dashboard/facturacion" contador={c?.lista.length} />
+            {!c ? <div className="flex items-center justify-center py-8"><Spinner size="sm" muted /></div>
+              : c.lista.length === 0 ? <VacioWidget icono="💶" texto={t("Nada pendiente de cobrar ni de facturar")} />
+              : (
+                <>
+                  <div className="grid grid-cols-2 border-b border-slate-100 text-center">
+                    <div className="px-2 py-2.5"><p className="text-base font-bold text-rose-600 whitespace-nowrap">{eur(c.total_pendiente)}</p><p className="text-[10px] font-semibold text-slate-400">{t("por cubrir")}</p></div>
+                    <div className="px-2 py-2.5"><p className="text-base font-bold text-amber-600 whitespace-nowrap">{eur(c.total_sin_facturar)}</p><p className="text-[10px] font-semibold text-slate-400">{t("sin facturar")}</p></div>
+                  </div>
+                  <ul className="divide-y divide-slate-50">
+                    {c.lista.map((x: any) => (
+                      <li key={x.id}>
+                        <button type="button" onClick={() => goTo(`/dashboard/expedientes/${x.id}?tab=economico`)} className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-slate-50">
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium text-slate-800">{x.ref} · {x.descripcion || t("Sin descripción")}</span>
+                            <span className="block truncate text-[11px] text-slate-500">{x.cliente || "—"}</span>
+                          </span>
+                          <span className="shrink-0 text-right text-[11px] leading-tight">
+                            {Number(x.saldo) < 0 && <span className="block font-bold text-rose-600 whitespace-nowrap">{eur(-x.saldo)}</span>}
+                            {Number(x.sin_facturar) > 0 && <span className="block text-amber-600 whitespace-nowrap">{t("{n} sin facturar", { n: eur(x.sin_facturar) })}</span>}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+          </div>
+        );
+      }
+
       case "tareas": {
         const lista = (hoy?.tareas.lista || []).slice(0, 6);
         return (
           <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <CabeceraWidget handle={handle} icon={<CheckCircle2 size={14} />} titulo={t("Tareas")} to="/dashboard/tareas" />
+            <CabeceraWidget handle={handle} icon={<CheckCircle2 size={14} />} titulo={t("Tareas")} to="/dashboard/tareas"
+              extra={hoy?.puedeVerDespacho ? <SelectorAmbito ambito={ambito} onCambio={setAmbito} /> : undefined} />
             <div className="grid grid-cols-5 border-b border-slate-100 text-center">
               {[
                 { n: taskStats.vencidas, l: t("Vencidas"), c: taskStats.vencidas ? "text-rose-600" : "text-slate-300" },
@@ -1260,15 +1423,16 @@ export default function DashboardHome() {
               : (
                 <ul className="divide-y divide-slate-50">
                   {lista.map((x: any) => (
-                    <li key={x.id}>
-                      <button type="button" className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-slate-50"
+                    <li key={x.id} className="flex items-center gap-2 pr-3 hover:bg-slate-50">
+                      <button type="button" className="flex min-w-0 flex-1 items-center gap-3 py-2 pl-4 text-left"
                         onClick={() => goTo(x.expediente_id ? `/dashboard/expedientes/${x.expediente_id}?tab=plazos` : "/dashboard/tareas")}>
                         <ChipPlazo fecha={x.plazo} hoy={hoy.hoy} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium text-slate-800">{x.titulo}</span>
-                          <span className="block truncate text-[11px] text-slate-500">{[x.expediente_ref, x.cliente].filter(Boolean).join(" · ") || t("Sin expediente")}</span>
+                          <span className="block truncate text-[11px] text-slate-500">{[x.expediente_ref, x.cliente, x.responsable].filter(Boolean).join(" · ") || t("Sin expediente")}</span>
                         </span>
                       </button>
+                      <AccionesTarea onHecha={() => void completarTarea(x.id)} onAplazar={(d) => void aplazarTarea(x.id, x.plazo, d)} />
                     </li>
                   ))}
                 </ul>
