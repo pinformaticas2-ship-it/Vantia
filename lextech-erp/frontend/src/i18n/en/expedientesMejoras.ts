@@ -49,4 +49,7 @@ registrarEn({
   "Externo o sin usuario (escribir el nombre)": "External or no user (type the name)",
   "Usuario de Vantia": "Vantia user",
   "Externo": "External",
+  "No está en el Directorio · añadir": "Not in the Directory · add",
+  "Col. nº {n}": "Bar no. {n}",
+  "Ficha del Directorio": "Directory record",
 });

@@ -7,6 +7,7 @@ import { asegurarDocsBase } from '../services/docsBaseExpediente';
 import { emitirConCliente, emitirEvento } from '../services/motorAutomatizaciones';
 import { rehacerDesdeCampos, listarContrarios, guardarContrarios } from '../services/contrariosExpediente';
 import { indicadoresDeExpedientes } from '../services/expedientesIndicadores';
+import { resolveEffectivePermission, nivelCubre } from '../config/permissions';
 
 function reqUserName(req: any): string {
   const c = req.auth?.sessionClaims;
@@ -1420,4 +1421,51 @@ export const borrarVistaGuardada = async (req: any, res: Response) => {
     await pool.query(`DELETE FROM expediente_vistas_guardadas WHERE id = $1 AND organizacion_id = $2 AND user_id = $3`, [req.params.vistaId, req.organizacionId, req.auth?.userId]);
     res.json({ data: { ok: true } });
   } catch (e: any) { res.status(500).json({ error: e.message }); }
+};
+
+// ── Abogado y procurador enlazados al Directorio (15/12/2026) ───────────────
+// GET /api/expedientes/:id/profesionales — cada nombre del expediente (abogado,
+// procurador y los de cada parte contraria) con su ficha del Directorio si hay
+// una con el mismo nombre (sin tildes ni mayúsculas). Sin permiso de ver el
+// Directorio, solo los nombres.
+export const verProfesionalesExpediente = async (req: any, res: Response) => {
+  try {
+    const org = req.organizacionId;
+    const { rows: [exp] } = await pool.query(
+      `SELECT abogado_propio, procurador FROM expedientes WHERE id = $1 AND organizacion_id = $2`, [req.params.id, org],
+    );
+    if (!exp) return res.status(404).json({ error: 'Expediente no encontrado' });
+    const contrarios = await listarContrarios(org, req.params.id).catch(() => [] as any[]);
+    const nivel = await resolveEffectivePermission(org, req.auth?.userId, req.organizacionRol, 'directorio' as any).catch(() => 'ninguno' as const);
+    const verFichas = nivelCubre(nivel as any, 'lectura');
+    const ficha = async (tipo: string, nombre?: string | null) => {
+      const n = String(nombre || '').trim();
+      if (!n || !verFichas) return null;
+      const { rows } = await pool.query(
+        `SELECT id, tipo, first_name, last_name, colegio, num_colegiado, despacho, email, phone_1, mobile
+           FROM directorio_profesionales
+          WHERE organizacion_id = $1 AND UPPER(tipo) = $2 AND deleted_at IS NULL
+            AND unaccent(LOWER(TRIM(COALESCE(first_name,'') || ' ' || COALESCE(last_name,'')))) = unaccent(LOWER($3))
+          LIMIT 1`,
+        [org, tipo, n],
+      ).catch(() => ({ rows: [] as any[] }));
+      return rows[0] || null;
+    };
+    res.json({
+      data: {
+        abogado: { nombre: exp.abogado_propio || null, ficha: await ficha('ABOGADO', exp.abogado_propio) },
+        procurador: { nombre: exp.procurador || null, ficha: await ficha('PROCURADOR', exp.procurador) },
+        contrarios: await Promise.all(contrarios.map(async (c: any) => ({
+          id: c.id,
+          nombre: c.nombre,
+          ficha: await ficha('CONTRARIO', c.nombre),
+          abogado: c.abogado ? { nombre: c.abogado, ficha: await ficha('ABOGADO', c.abogado) } : null,
+          procurador: c.procurador ? { nombre: c.procurador, ficha: await ficha('PROCURADOR', c.procurador) } : null,
+        }))),
+        puedeVerDirectorio: verFichas,
+      },
+    });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
 };

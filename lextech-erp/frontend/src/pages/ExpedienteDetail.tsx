@@ -86,6 +86,7 @@ import DocumentosBaseExpediente from "../components/DocumentosBaseExpediente";
 import CorreosAdjuntos from "../components/CorreosAdjuntos";
 import ClientesVinculados from "../components/expediente/ClientesVinculados";
 import PartesContrarias from "../components/expediente/PartesContrarias";
+import { ContactoDirectorio, useProfesionalesExpediente } from "../components/expediente/ContactoDirectorio";
 import DatosDocumentosExpediente from "../components/DatosDocumentosExpediente";
 import ResumenExpediente, { type Resumen } from "../components/expediente/ResumenExpediente";
 import NotificacionesExpediente from "../components/expediente/NotificacionesExpediente";
@@ -3642,6 +3643,8 @@ function TabClienteVinculado({ exp, clientes, linkedClient, linkedClientDisplayN
   const [linkSaving, setLinkSaving] = useState(false);
   const [abogadoEdit, setAbogadoEdit] = useState(false);
   const [abogadoVal, setAbogadoVal] = useState(exp.abogado_propio || "");
+  // Contacto del Directorio de abogado y procurador (15/12/2026)
+  const prof = useProfesionalesExpediente(expedienteId, exp.updated_at);
   // Abogado responsable como usuario de Vantia (15/12/2026): "" = externo (solo nombre)
   const [abogadoUser, setAbogadoUser] = useState<string>(exp.abogado_user_id || "");
   const [miembros, setMiembros] = useState<{ userId: string; nombre: string }[]>([]);
@@ -3828,12 +3831,15 @@ function TabClienteVinculado({ exp, clientes, linkedClient, linkedClientDisplayN
               </button>
             </div>
           ) : exp.abogado_propio ? (
-            <p className="text-sm font-medium text-slate-800 flex flex-wrap items-center gap-2">
-              {exp.abogado_propio}
-              {exp.abogado_user_id
-                ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">{t("Usuario de Vantia")}</span>
-                : <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">{t("Externo")}</span>}
-            </p>
+            <>
+              <p className="text-sm font-medium text-slate-800 flex flex-wrap items-center gap-2">
+                {exp.abogado_propio}
+                {exp.abogado_user_id
+                  ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">{t("Usuario de Vantia")}</span>
+                  : <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">{t("Externo")}</span>}
+              </p>
+              <ContactoDirectorio ficha={prof?.abogado.ficha} tipo="ABOGADO" puedeVer={prof?.puedeVerDirectorio} compacto={!!exp.abogado_user_id} />
+            </>
           ) : (
             <p className="text-sm text-slate-400 italic">{t("Sin abogado asignado")}</p>
           )}
@@ -3876,7 +3882,10 @@ function TabClienteVinculado({ exp, clientes, linkedClient, linkedClientDisplayN
               </button>
             </div>
           ) : exp.procurador ? (
-            <p className="text-sm font-medium text-slate-800">{exp.procurador}</p>
+            <>
+              <p className="text-sm font-medium text-slate-800">{exp.procurador}</p>
+              <ContactoDirectorio ficha={prof?.procurador.ficha} tipo="PROCURADOR" puedeVer={prof?.puedeVerDirectorio} />
+            </>
           ) : (
             <p className="text-sm text-slate-400 italic">{t("Sin procurador asignado")}</p>
           )}

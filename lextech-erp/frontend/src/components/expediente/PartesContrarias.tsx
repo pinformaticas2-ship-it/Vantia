@@ -6,6 +6,7 @@ import { aviso, confirmar } from "../../lib/avisos";
 import { t } from "../../lib/i18n";
 import { ProfesionalInput, useProfesionalesOptions } from "../ProfesionalInput";
 import { ConflictoAviso } from "./PartesExtras";
+import { ContactoDirectorio, useProfesionalesExpediente } from "./ContactoDirectorio";
 
 // ── Partes contrarias (15/12/2026) ──────────────────────────────────────────
 // Antes había un solo contrario (un campo de texto). Ahora una lista, cada una
@@ -41,6 +42,7 @@ export default function PartesContrarias({ expedienteId, locked, actualizado, on
   const [lista, setLista] = useState<Contrario[] | null>(null);
   const [borrador, setBorrador] = useState<Contrario[] | null>(null);
   const [guardando, setGuardando] = useState(false);
+  const prof = useProfesionalesExpediente(expedienteId, `${actualizado || ""}|${lista?.length ?? ""}`);
 
   const cargar = useCallback(async () => {
     const r = await apiFetch(`/api/expedientes/${expedienteId}/contrarios`, { getToken }).catch(() => null);
@@ -201,10 +203,13 @@ export default function PartesContrarias({ expedienteId, locked, actualizado, on
                   {c.nif && <span className="font-mono text-xs text-slate-500">{c.nif}</span>}
                   {i === 0 && lista.length > 1 && <span className="text-[10px] font-semibold text-slate-400">{t("principal")}</span>}
                 </div>
+                <ContactoDirectorio ficha={prof?.contrarios[i]?.ficha} tipo="CONTRARIO" puedeVer={prof?.puedeVerDirectorio} compacto />
                 {(c.abogado || c.procurador || c.notas) && (
-                  <div className="mt-1.5 grid gap-x-6 gap-y-0.5 text-xs text-slate-500 sm:grid-cols-2">
-                    {c.abogado && <span>{t("Abogado:")} <span className="text-slate-700">{c.abogado}</span></span>}
-                    {c.procurador && <span>{t("Procurador:")} <span className="text-slate-700">{c.procurador}</span></span>}
+                  <div className="mt-1.5 grid gap-x-6 gap-y-1 text-xs text-slate-500 sm:grid-cols-2">
+                    {c.abogado && <div>{t("Abogado:")} <span className="text-slate-700">{c.abogado}</span>
+                      <ContactoDirectorio ficha={prof?.contrarios[i]?.abogado?.ficha} tipo="ABOGADO" puedeVer={prof?.puedeVerDirectorio} compacto /></div>}
+                    {c.procurador && <div>{t("Procurador:")} <span className="text-slate-700">{c.procurador}</span>
+                      <ContactoDirectorio ficha={prof?.contrarios[i]?.procurador?.ficha} tipo="PROCURADOR" puedeVer={prof?.puedeVerDirectorio} compacto /></div>}
                     {c.notas && <span className="sm:col-span-2 italic">{c.notas}</span>}
                   </div>
                 )}
