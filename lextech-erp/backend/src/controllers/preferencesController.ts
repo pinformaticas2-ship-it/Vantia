@@ -115,6 +115,8 @@ export interface PrefsExtras {
   vistaAgenda: 'month' | 'week' | 'day';
   /** Pedir confirmación antes de enviar un correo. */
   confirmarEnvio: boolean;
+  /** Resumen semanal por correo los lunes (15/12/2026). */
+  resumenSemanal: boolean;
   /** Datos de letrado para notas de honorarios y escritos (Calculadora). */
   letradoNombre: string;
   colegiado: string;
@@ -123,7 +125,7 @@ export interface PrefsExtras {
 
 export const EXTRAS_POR_DEFECTO: PrefsExtras = {
   modo: 'claro', inicio: '/dashboard', primerDia: 'lunes', atajos: true, cargo: '', telefono: '', texto: 'normal', menosAnimaciones: false,
-  idioma: 'es', zonaHoraria: '', formatoHora: '24h', duracionEvento: 60, vistaAgenda: 'week', confirmarEnvio: false,
+  idioma: 'es', zonaHoraria: '', formatoHora: '24h', duracionEvento: 60, vistaAgenda: 'week', confirmarEnvio: false, resumenSemanal: false,
   letradoNombre: '', colegiado: '', colegio: '',
 };
 
@@ -150,6 +152,7 @@ export function normalizarExtras(raw: any, base: PrefsExtras = EXTRAS_POR_DEFECT
     duracionEvento: DURACIONES_EVENTO.includes(r.duracionEvento) ? r.duracionEvento : base.duracionEvento,
     vistaAgenda: ['month', 'week', 'day'].includes(r.vistaAgenda) ? r.vistaAgenda : base.vistaAgenda,
     confirmarEnvio: typeof r.confirmarEnvio === 'boolean' ? r.confirmarEnvio : base.confirmarEnvio,
+    resumenSemanal: typeof r.resumenSemanal === 'boolean' ? r.resumenSemanal : base.resumenSemanal,
     letradoNombre: typeof r.letradoNombre === 'string' ? r.letradoNombre.trim().slice(0, 150) : base.letradoNombre,
     colegiado: typeof r.colegiado === 'string' ? r.colegiado.trim().slice(0, 30) : base.colegiado,
     colegio: typeof r.colegio === 'string' ? r.colegio.trim().slice(0, 200) : base.colegio,

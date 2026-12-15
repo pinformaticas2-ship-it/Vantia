@@ -95,4 +95,6 @@ registrarEn({
   "por cubrir": "to cover",
   "sin facturar": "unbilled",
   "{n} sin facturar": "{n} unbilled",
+  "Resumen semanal por correo": "Weekly summary by email",
+  "Cada lunes por la mañana: tus tareas vencidas, los plazos y citas de la semana y tus expedientes parados. Sale de tu propia cuenta de correo conectada en Vantia; si la semana está tranquila, no llega nada.": "Every Monday morning: your overdue tasks, the week's deadlines and appointments, and your stalled cases. It is sent from your own email account connected in Vantia; if the week is quiet, nothing is sent.",
 });

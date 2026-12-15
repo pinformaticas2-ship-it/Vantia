@@ -32,6 +32,8 @@ export interface Preferencias {
   vistaAgenda: 'month' | 'week' | 'day';
   /** Pedir confirmación antes de enviar un correo. */
   confirmarEnvio: boolean;
+  /** Resumen semanal por correo los lunes (15/12/2026). */
+  resumenSemanal: boolean;
   /** Datos de letrado para notas de honorarios y escritos (Calculadora). */
   letradoNombre: string;
   colegiado: string;
@@ -48,7 +50,7 @@ export const TAMANOS_TEXTO: { valor: TamanoTexto; label: string; px: number }[] 
 
 export const PREFERENCIAS_POR_DEFECTO: Preferencias = {
   modo: 'claro', inicio: '/dashboard', primerDia: 'lunes', atajos: true, cargo: '', telefono: '', texto: 'normal', menosAnimaciones: false,
-  idioma: 'es', zonaHoraria: '', formatoHora: '24h', duracionEvento: 60, vistaAgenda: 'week', confirmarEnvio: false,
+  idioma: 'es', zonaHoraria: '', formatoHora: '24h', duracionEvento: 60, vistaAgenda: 'week', confirmarEnvio: false, resumenSemanal: false,
   letradoNombre: '', colegiado: '', colegio: '',
 };
 
@@ -83,6 +85,7 @@ function normalizar(raw: any): Preferencias {
     duracionEvento: DURACIONES_EVENTO.includes(p.duracionEvento) ? p.duracionEvento : 60,
     vistaAgenda: p.vistaAgenda === 'month' || p.vistaAgenda === 'day' ? p.vistaAgenda : 'week',
     confirmarEnvio: p.confirmarEnvio === true,
+    resumenSemanal: p.resumenSemanal === true,
     letradoNombre: typeof p.letradoNombre === 'string' ? p.letradoNombre : '',
     colegiado: typeof p.colegiado === 'string' ? p.colegiado : '',
     colegio: typeof p.colegio === 'string' ? p.colegio : '',

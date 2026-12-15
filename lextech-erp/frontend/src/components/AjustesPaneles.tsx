@@ -464,6 +464,10 @@ export function PreferenciasTrabajoPanel() {
           <Texto titulo={t('Confirmar antes de enviar')} desc={t('Antes de enviar un correo te pregunta, con el destinatario y el asunto a la vista. Evita envíos por error.')} />
           <Interruptor activo={prefs.confirmarEnvio} etiqueta={t('Confirmar antes de enviar')} onClick={() => void cambiar({ confirmarEnvio: !prefs.confirmarEnvio })} />
         </div>
+        <div className={fila}>
+          <Texto titulo={t('Resumen semanal por correo')} desc={t('Cada lunes por la mañana: tus tareas vencidas, los plazos y citas de la semana y tus expedientes parados. Sale de tu propia cuenta de correo conectada en Vantia; si la semana está tranquila, no llega nada.')} />
+          <Interruptor activo={prefs.resumenSemanal} etiqueta={t('Resumen semanal por correo')} onClick={() => void cambiar({ resumenSemanal: !prefs.resumenSemanal })} />
+        </div>
       </Tarjeta>
 
       <Tarjeta titulo={t('Atajos de teclado')}>
