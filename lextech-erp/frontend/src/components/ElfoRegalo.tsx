@@ -198,13 +198,28 @@ function guardarVisitas(clave: string, v: { n: number; ultima: number }) {
 
 const hoyClave = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" }).format(new Date());
 
+function barajar(): number[] {
+  const m = FRASES.map((_, i) => i);
+  for (let i = m.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [m[i], m[j]] = [m[j], m[i]]; }
+  return m;
+}
 function fraseAlAzar(): string {
-  // Al azar cada vez; solo se evita repetir la última que salió.
+  // Como una baraja: no se repite ninguna hasta que han salido todas; luego se
+  // vuelve a barajar (evitando que la primera nueva sea la última que salió).
+  const CLAVE = "vantia-elfo-mazo";
+  let mazo: number[] = [];
+  try {
+    const v = JSON.parse(localStorage.getItem(CLAVE) || "[]");
+    if (Array.isArray(v)) mazo = v.filter((i) => Number.isInteger(i) && i >= 0 && i < FRASES.length);
+  } catch { /* nada */ }
   let ultima = -1;
   try { ultima = Number(localStorage.getItem("vantia-elfo-ultima") ?? -1); } catch { /* nada */ }
-  let i = Math.floor(Math.random() * FRASES.length);
-  if (i === ultima) i = (i + 1 + Math.floor(Math.random() * (FRASES.length - 1))) % FRASES.length;
-  try { localStorage.setItem("vantia-elfo-ultima", String(i)); } catch { /* nada */ }
+  if (!mazo.length) {
+    mazo = barajar();
+    if (mazo[0] === ultima && mazo.length > 1) [mazo[0], mazo[1]] = [mazo[1], mazo[0]];
+  }
+  const i = mazo.shift()!;
+  try { localStorage.setItem(CLAVE, JSON.stringify(mazo)); localStorage.setItem("vantia-elfo-ultima", String(i)); } catch { /* nada */ }
   return FRASES[i];
 }
 
