@@ -183,6 +183,7 @@ const DESPEDIDAS_ENFADADO = [
 const VISITAS_DIA = 200;
 const ENTRE_VISITAS = 5 * 60 * 1000;    // cada 5 min
 const PAUSA_SI_ECHAS = 30 * 60 * 1000;   // si se le echa con la «x», media hora
+const SE_CANSA = 3 * 60 * 1000;          // si nadie le hace caso, se va solo a los 3 min
 
 function leerVisitas(clave: string): { n: number; ultima: number } {
   try {
@@ -343,19 +344,26 @@ export default function ElfoRegalo() {
   const indiceEspera = useRef(0);
   const temporizadores = useRef<number[]>([]);
   const despues = useCallback((ms: number, fn: () => void) => { temporizadores.current.push(window.setTimeout(fn, ms)); }, []);
+  const limpiar = useCallback(() => { temporizadores.current.forEach((x) => clearTimeout(x)); temporizadores.current = []; }, []);
+  // Fase actual para los temporizadores (no deben volver a traerlo si ya está en pantalla)
+  const faseRef = useRef<Fase>("fuera");
+  useEffect(() => { faseRef.current = fase; }, [fase]);
   useEffect(() => () => temporizadores.current.forEach((x) => clearTimeout(x)), []);
 
   // Viene varias veces al día (hasta VISITAS_DIA, separadas al menos
   // ENTRE_VISITAS) mientras la app está abierta. La visita se apunta al
   // llegar, así con varias pestañas abiertas no aparece en todas a la vez.
   const venir = useCallback(() => {
-    setFrase(null); setLluvia(false); indiceEspera.current = 0;
+    limpiar();
+    setFrase(null); setLluvia(false); setBocadillo(null); indiceEspera.current = 0;
+    faseRef.current = "entrando";
     setFase("entrando");
     despues(2150, () => { setFase("esperando"); setBocadillo(t("¡Un regalo para ti! Ábrelo, anda…")); });
-  }, [despues]);
+  }, [despues, limpiar]);
   useEffect(() => {
     if (forzar) { despues(800, venir); return; }
     const mirar = () => {
+      if (faseRef.current !== "fuera") return; // ya está aquí: no reiniciarlo
       const r = leerVisitas(clave);
       if (r.n >= VISITAS_DIA || Date.now() - r.ultima < ENTRE_VISITAS) return;
       guardarVisitas(clave, { n: r.n + 1, ultima: Date.now() });
@@ -373,8 +381,22 @@ export default function ElfoRegalo() {
       setBocadillo(t(ESPERANDO[indiceEspera.current % ESPERANDO.length]));
       indiceEspera.current++;
     }, 14000);
-    return () => clearInterval(id);
-  }, [fase]);
+    // Si en un rato nadie le hace caso, se marcha solo (sin enfadarse)
+    const cansado = window.setTimeout(() => {
+      setBocadillo(t("Vale, lo dejo aquí al lado. ¡Luego vuelvo! 🎁"));
+      despues(1800, () => { setBocadillo(null); setFase("saliendo"); despues(1600, () => setFase("fuera")); });
+    }, SE_CANSA);
+    return () => { clearInterval(id); clearTimeout(cansado); };
+  }, [fase, despues]);
+  // Con el regalo abierto, si no se pulsa «gracias», se despide solo al minuto
+  useEffect(() => {
+    if (fase !== "abierto") return;
+    const id = window.setTimeout(() => {
+      setFrase(null); setBocadillo(t("¡Hasta luego! 😘"));
+      despues(1200, () => { setBocadillo(null); setFase("saliendo"); despues(1600, () => setFase("fuera")); });
+    }, 60000);
+    return () => clearTimeout(id);
+  }, [fase, despues]);
 
 
   const abrir = () => {

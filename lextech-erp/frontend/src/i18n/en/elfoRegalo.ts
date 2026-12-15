@@ -57,6 +57,7 @@ registrarEn({
   "Vale, espero. Horas extra sin cotizar, como siempre.": "Fine, I'll wait. Unpaid overtime, as usual.",
   "Tú te lo pierdes. Se lo doy a Contabilidad.": "Your loss. I'll give it to Accounting.",
   "Desistimiento aceptado. Luego vuelvo con costas.": "Withdrawal accepted. I'll be back later with costs.",
+  "Vale, lo dejo aquí al lado. ¡Luego vuelvo! 🎁": "Fine, I will leave it right here. Back later! 🎁",
   "Me voy, pero que conste en acta.": "I'm leaving, but let the record show it.",
   "Te traigo un plazo de gracia. No es procesal, es de turrón.": "Here's a grace period. Not a procedural one, a nougat one.",
   "Papá Noel ha firmado la hoja de encargo. Honorarios: galletas y leche.": "Santa signed the engagement letter. Fees: cookies and milk.",
