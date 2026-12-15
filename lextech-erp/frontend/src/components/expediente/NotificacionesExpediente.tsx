@@ -271,8 +271,8 @@ export default function NotificacionesExpediente({ expediente, locked = false, o
         </div>
       )}
 
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="min-w-0 flex-1 basis-64">
           <h3 className="text-sm font-bold text-slate-800">{t("Notificaciones judiciales")}</h3>
           <p className="text-xs text-slate-500">{t("Al apuntar una con su plazo, Vantia calcula el vencimiento en días hábiles y crea la tarea y el aviso en la Agenda.")}</p>
         </div>
@@ -484,7 +484,7 @@ export default function NotificacionesExpediente({ expediente, locked = false, o
       {lista === null ? (
         <div className="flex items-center justify-center py-14"><Loader2 size={18} className="animate-spin text-slate-300" /></div>
       ) : visibles.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-14 gap-2 text-slate-400">
+        <div className="flex flex-col items-center justify-center py-14 gap-2 text-slate-400 rounded-2xl border border-dashed border-slate-200 bg-white">
           <Clock size={30} className="opacity-30" />
           <p className="text-sm font-medium">{t("Sin notificaciones registradas")}</p>
           {!locked && (

@@ -16,7 +16,7 @@ export interface Resumen {
   notificaciones: { pendientes?: number; total?: number };
   ultimaActuacion: { id: string; titulo: string; fecha: string; created_by: string } | null;
   docsPorCompletar: number;
-  adjuntos: number; notas: number; correos: number; correosJuzgado: number;
+  adjuntos: number; notas: number; correos: number; correosJuzgado: number; correosAdjuntos?: number;
   firmas: { pendientes: number; firmados: number };
   relacionados: number;
   proximos: { origen: "tarea" | "agenda"; id: string; titulo: string; fecha: string; tipo: string; estado: string }[];
@@ -148,7 +148,8 @@ export default function ResumenExpediente({ expediente, resumen, locked, onIr, o
               { l: t("Tareas pendientes"), n: r.tareas.pendientes || 0, tab: "plazos", sub: "tareas" },
               { l: t("Notificaciones"), n: r.notificaciones.total || 0, tab: "notificaciones" },
               { l: t("Adjuntos"), n: r.adjuntos, tab: "documentos" },
-              { l: t("Correos"), n: r.correos, tab: "comunicaciones", sub: "correo" },
+              // Los de la bandeja enlazados al expediente y los guardados en «Correos adjuntos»
+              { l: t("Correos"), n: (r.correos || 0) + (r.correosAdjuntos || 0), tab: r.correosAdjuntos ? "correos" : "comunicaciones", sub: r.correosAdjuntos ? undefined : "correo" },
               { l: t("Notas"), n: r.notas, tab: "comunicaciones", sub: "notas" },
               { l: t("Relacionados"), n: r.relacionados, tab: "relacionados" },
             ].map((x) => (

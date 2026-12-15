@@ -211,6 +211,7 @@ export async function verResumen(req: Request, res: Response) {
     if (!exp) return res.status(404).json({ success: false, error: 'Expediente no encontrado' });
     const proximos = (prox as any[]).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))).slice(0, 5);
     const juzgado = await correosJuzgado(o, id, uid(req)).then((r) => r.length).catch(() => 0);
+    const adjCorreos = await q(`SELECT COUNT(*)::int AS n FROM correos_adjuntos WHERE expediente_id = $1 AND organizacion_id = $2`, [id, o]);
     res.json({
       success: true,
       data: {
@@ -221,6 +222,7 @@ export async function verResumen(req: Request, res: Response) {
         docsPorCompletar: docs[0]?.por_completar || 0,
         adjuntos: adj[0]?.n || 0, notas: notas[0]?.n || 0, correos: correos[0]?.n || 0,
         correosJuzgado: juzgado,
+        correosAdjuntos: adjCorreos[0]?.n || 0,
         firmas: firmas[0] || { pendientes: 0, firmados: 0 },
         relacionados: rel[0]?.n || 0,
         proximos,

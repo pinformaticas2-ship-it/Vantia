@@ -4676,6 +4676,12 @@ export default function ExpedienteList() {
   useEffect(() => {
     if (isMobile && viewMode === "list") setViewMode("detail");
   }, [isMobile, viewMode]);
+  // En pantallas medianas la tabla (1100 px) no cabe sin desplazarse de lado:
+  // se empieza en tarjetas, aunque se puede volver a la tabla con su botón.
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 1180 && !isMobile) setViewMode((v) => (v === "list" ? "detail" : v));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const PAGE_SIZE = 12;
   const [currentPage, setCurrentPage] = useState(1);
@@ -7542,13 +7548,13 @@ export default function ExpedienteList() {
                       </td>}
 
                       {/* Ref */}
-                      {visibleColumns.ref_propia && <td className="px-3 py-3 font-mono text-slate-400">
+                      {visibleColumns.ref_propia && <td className="px-3 py-3 font-mono text-slate-400 whitespace-nowrap">
                         {exp.ref_propia || <span className="text-slate-200">—</span>}
                       </td>}
 
                       {/* Descripción */}
                       {visibleColumns.descripcion && <td className="px-3 py-3">
-                        <span className={`font-semibold truncate block max-w-[220px] ${isSel ? colorStyle.descriptionSelected : "text-slate-800"}`}>
+                        <span title={exp.descripcion || undefined} className={`font-semibold truncate block max-w-[220px] xl:max-w-[300px] 2xl:max-w-[420px] ${isSel ? colorStyle.descriptionSelected : "text-slate-800"}`}>
                           {exp.descripcion || <span className="text-slate-300 font-normal">{t("Sin descripción")}</span>}
                         </span>
                       </td>}
@@ -7563,7 +7569,8 @@ export default function ExpedienteList() {
                         {exp.cliente_id ? (
                           <button
                             onClick={e => { e.stopPropagation(); navigate(`/dashboard/clientes/${exp.cliente_id}`); }}
-                            className="appearance-none p-0 leading-normal text-blue-600 hover:text-blue-800 hover:underline font-semibold text-left truncate block max-w-[130px]">
+                            title={exp.cliente_nombre || undefined}
+                            className="appearance-none p-0 leading-normal text-blue-600 hover:text-blue-800 hover:underline font-semibold text-left truncate block max-w-[130px] 2xl:max-w-[220px]">
                             {exp.cliente_nombre || t("Ver")}
                           </button>
                         ) : (
@@ -7574,22 +7581,22 @@ export default function ExpedienteList() {
                       </td>}
 
                       {/* Contrario */}
-                      {visibleColumns.contrario && <td className="px-3 py-3 text-slate-500 truncate max-w-[130px]">
+                      {visibleColumns.contrario && <td title={exp.contrario || undefined} className="px-3 py-3 text-slate-500 truncate max-w-[130px] 2xl:max-w-[200px]">
                         {exp.contrario || <span className="text-slate-200">—</span>}
                       </td>}
 
                       {/* Procurador */}
-                      {visibleColumns.procurador && <td className="px-3 py-3 text-slate-400 truncate max-w-[120px]">
+                      {visibleColumns.procurador && <td title={exp.procurador || undefined} className="px-3 py-3 text-slate-400 truncate max-w-[120px] 2xl:max-w-[200px]">
                         {exp.procurador || <span className="text-slate-200">—</span>}
                       </td>}
 
                       {/* Juzgado */}
-                      {visibleColumns.juzgado && <td className="px-3 py-3 text-slate-400 truncate max-w-[150px]">
+                      {visibleColumns.juzgado && <td title={exp.juzgado || undefined} className="px-3 py-3 text-slate-400 truncate max-w-[150px] 2xl:max-w-[240px]">
                         {exp.juzgado || <span className="text-slate-200">—</span>}
                       </td>}
 
                       {/* Tipo proc */}
-                      {visibleColumns.tipo_proc && <td className="px-3 py-3 text-slate-400 uppercase whitespace-nowrap">
+                      {visibleColumns.tipo_proc && <td title={exp.tipo_proc || undefined} className="px-3 py-3 text-slate-400 uppercase whitespace-nowrap truncate max-w-[170px] 2xl:max-w-[260px]">
                         {exp.tipo_proc || <span className="text-slate-200">—</span>}
                       </td>}
 

@@ -2993,12 +2993,12 @@ function TabActuacion({
             </div>
           ) : (
             <div className="rounded-2xl border border-slate-200 overflow-hidden">
-              <div className="grid grid-cols-[140px_1.8fr_1.1fr_140px_140px] gap-0 bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="grid grid-cols-[88px_minmax(0,1fr)_96px] lg:grid-cols-[100px_minmax(0,1fr)_minmax(0,150px)_104px_112px] gap-0 bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 <div className="px-4 py-3">{t("Fecha")}</div>
                 <div className="px-4 py-3">{t("Descripción")}</div>
-                <div className="px-4 py-3">{t("Usuario")}</div>
+                <div className="hidden lg:block px-4 py-3">{t("Usuario")}</div>
                 <div className="px-4 py-3">{t("Estado")}</div>
-                <div className="px-4 py-3">{t("Tipo")}</div>
+                <div className="hidden lg:block px-4 py-3">{t("Tipo")}</div>
               </div>
               <div className="divide-y divide-slate-200">
               {actuaciones.map((item) => (
@@ -3006,25 +3006,25 @@ function TabActuacion({
                   key={item.id}
                   type="button"
                   onClick={() => handleOpenExisting(item)}
-                  className={`grid w-full grid-cols-[140px_1.8fr_1.1fr_140px_140px] gap-0 text-left transition-colors ${
+                  className={`grid w-full grid-cols-[88px_minmax(0,1fr)_96px] lg:grid-cols-[100px_minmax(0,1fr)_minmax(0,150px)_104px_112px] gap-0 text-left transition-colors ${
                     selectedId === item.id
                       ? "bg-red-50/60"
                       : "bg-white hover:bg-slate-50"
                   }`}
                 >
-                  <div className="px-4 py-3 text-sm text-slate-700">{item.plazo ? fmtDate(item.plazo) : "—"}</div>
+                  <div className="px-4 py-3 text-sm tabular-nums text-slate-700 whitespace-nowrap">{item.plazo ? new Date(String(item.plazo).slice(0, 10) + "T12:00:00").toLocaleDateString(undefined, { day: "2-digit", month: "2-digit", year: "numeric" }) : "—"}</div>
                   <div className="px-4 py-3">
                     <p className="text-sm font-semibold text-slate-800 truncate">{item.titulo}</p>
                     <p className="mt-0.5 text-xs text-slate-500 truncate">{item.descripcion || t("Sin descripción")}</p>
                   </div>
-                  <div className="px-4 py-3 text-sm text-slate-600 truncate">{item.created_by || t("Usuario")}</div>
+                  <div className="hidden lg:block px-4 py-3 text-sm text-slate-600 truncate">{item.created_by || t("Usuario")}</div>
                   <div className="px-4 py-3">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
+                    <span className="whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">
                       {item.estado === "completada" ? t("Realizada") : item.estado}
                     </span>
                   </div>
-                  <div className="px-4 py-3">
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${TIPO_CONFIG[item.tipo]?.color || "bg-slate-100 text-slate-500"}`}>
+                  <div className="hidden lg:block px-4 py-3">
+                    <span className={`whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold ${TIPO_CONFIG[item.tipo]?.color || "bg-slate-100 text-slate-500"}`}>
                       {TIPO_CONFIG[item.tipo]?.label || t("Actuación")}
                     </span>
                   </div>
@@ -3767,6 +3767,8 @@ function TabClienteVinculado({ exp, clientes, linkedClient, linkedClientDisplayN
         </div>
       </div>
 
+      {/* Abogado y procurador, uno al lado del otro cuando hay sitio */}
+      <div className="grid gap-4 xl:grid-cols-2">
       {/* ── Abogado propio ── */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div className="px-5 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
@@ -3851,6 +3853,7 @@ function TabClienteVinculado({ exp, clientes, linkedClient, linkedClientDisplayN
             <p className="text-sm text-slate-400 italic">{t("Sin procurador asignado")}</p>
           )}
         </div>
+      </div>
       </div>
     </div>
   );
@@ -4183,13 +4186,13 @@ function TabApuntesEconomicos({ expedienteId, locked = false, onCambio }: { expe
                           {a.notas && <p className="text-xs text-slate-400 mt-0.5">{a.notas}</p>}
                         </td>
                         <td className="py-3 pr-4">
-                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${cfg.badge}`}>
+                          <span className={`inline-flex items-center gap-1 whitespace-nowrap px-2 py-0.5 rounded-full text-[10px] font-bold ${cfg.badge}`}>
                             <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
                             {t(CATEGORIAS_APUNTE.find((c) => c.k === claveApunte(a))?.l || cfg.label)}
                             {a.factura_id && <span className="ml-1 opacity-70">· {t("facturado")}</span>}
                           </span>
                         </td>
-                        <td className={`py-3 text-right font-bold text-sm ${a.tipo === "abono" ? "text-emerald-600" : "text-red-600"}`}>
+                        <td className={`py-3 text-right font-bold text-sm whitespace-nowrap tabular-nums ${a.tipo === "abono" ? "text-emerald-600" : "text-red-600"}`}>
                           {cfg.sign}{fmtMoney(a.importe)}
                         </td>
                         {!locked && (
@@ -4208,7 +4211,7 @@ function TabApuntesEconomicos({ expedienteId, locked = false, onCambio }: { expe
                   <tr className="border-t-2 border-slate-200">
                     <td colSpan={2} className="pt-3 text-xs font-bold text-slate-500 uppercase tracking-wider">{t("Cargos − abonos")}</td>
                     <td />
-                    <td className={`pt-3 text-right text-base font-bold ${saldo > 0 ? "text-amber-600" : "text-slate-500"}`}>{fmtMoney(saldo)}</td>
+                    <td className={`pt-3 text-right text-base font-bold whitespace-nowrap tabular-nums ${saldo > 0 ? "text-amber-600" : "text-slate-500"}`}>{fmtMoney(saldo)}</td>
                     {!locked && <td />}
                   </tr>
                 </tfoot>
@@ -5316,14 +5319,14 @@ export default function ExpedienteDetail() {
     <div className="flex flex-col h-full overflow-hidden">
 
       {/* ── Sticky header ── */}
-      <div className="anim-fade-up px-6 sm:px-8 py-4 bg-white border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 flex-shrink-0 shadow-sm z-20">
+      <div className="anim-fade-up px-4 sm:px-8 py-4 bg-white border-b border-slate-200 flex flex-col xl:flex-row xl:items-center justify-between gap-3 xl:gap-4 flex-shrink-0 shadow-sm z-20">
         <div className="flex items-center gap-4 min-w-0">
           <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-red-500 to-red-600 text-white flex items-center justify-center shadow-md shadow-red-500/20 flex-shrink-0">
             <FolderOpen size={22} />
           </div>
           <div className="flex flex-col justify-center min-w-0">
             <div className="flex items-center gap-2 mb-1 flex-wrap">
-              <h1 className="text-xl font-extrabold text-slate-800 leading-none tracking-tight truncate">
+              <h1 className="text-lg sm:text-xl font-extrabold text-slate-800 leading-tight tracking-tight line-clamp-2 break-words" title={exp.descripcion || undefined}>
                 {exp.descripcion || t("Sin descripción")}
               </h1>
               <span className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-widest leading-none ${estadoConf.color}`}>
@@ -5336,11 +5339,11 @@ export default function ExpedienteDetail() {
             <div className="flex items-center gap-4 text-[11px] font-medium text-slate-500 flex-wrap">
               {exp.tipos_asunto && <span className="font-bold text-slate-700 tracking-wide uppercase">{exp.tipos_asunto}</span>}
               <span className="flex items-center gap-1.5"><Hash size={11} className="text-slate-400" /> {exp.anio}/{exp.num_exp}</span>
-              {exp.fecha_inicio && <span className="flex items-center gap-1.5"><Calendar size={11} className="text-slate-400" />{" "}{t("Alta:")}{" "}{fmtDate(exp.fecha_inicio)}</span>}
+              {exp.fecha_inicio && <span className="flex items-center gap-1.5 whitespace-nowrap"><Calendar size={11} className="text-slate-400" />{" "}{t("Alta:")}{" "}{fmtDate(exp.fecha_inicio)}</span>}
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 xl:gap-2.5 xl:shrink-0">
           {exp.google_drive_folder_id && (
             <a
               href={`https://drive.google.com/drive/folders/${exp.google_drive_folder_id}`}
@@ -5400,10 +5403,11 @@ export default function ExpedienteDetail() {
                   : tabItem.key === "actuacion" ? (r.tareas.actuaciones ? { n: r.tareas.actuaciones } : null)
                   : tabItem.key === "economico" ? (r.economico?.superaProvision ? { n: "!", rojo: true } : null)
                   : tabItem.key === "relacionados" ? (r.relacionados ? { n: r.relacionados } : null)
+                  : tabItem.key === "correos" ? (r.correosAdjuntos ? { n: r.correosAdjuntos } : null)
                   : null;
                 return (
                   <React.Fragment key={tabItem.key}>
-                    {i === 9 && <><div className="hidden lg:block h-px w-full bg-slate-200 my-1.5" /><div className="shrink-0 w-px self-stretch bg-slate-200 lg:hidden" /></>}
+                    {tabItem.key === "relacionados" && <><div className="hidden lg:block h-px w-full bg-slate-200 my-1.5" /><div className="shrink-0 w-px self-stretch bg-slate-200 lg:hidden" /></>}
                     <button onClick={() => ir(tabItem.key)} aria-current={active ? "page" : undefined}
                       className={`shrink-0 rounded-xl px-4 py-2.5 flex items-center gap-2 lg:gap-3 text-sm whitespace-nowrap transition-all text-left ${active ? "bg-white text-red-600 shadow-sm ring-1 ring-slate-200/50 font-semibold" : "text-slate-600 hover:bg-white hover:shadow-sm hover:text-slate-900 font-medium"}`}
                     >
@@ -5771,7 +5775,7 @@ export default function ExpedienteDetail() {
                       {/* Day separator */}
                       <div className="flex items-center gap-3 mb-3 sticky top-0 z-10 bg-white/90 backdrop-blur-sm py-1 -mx-1 px-1">
                         <div className="h-px flex-1 bg-slate-100" />
-                        <span className="text-[11px] font-extrabold text-slate-400 uppercase tracking-widest shrink-0 capitalize">
+                        <span className="text-[11px] font-extrabold text-slate-400 uppercase tracking-widest shrink-0">
                           {group.label}
                         </span>
                         <div className="h-px flex-1 bg-slate-100" />

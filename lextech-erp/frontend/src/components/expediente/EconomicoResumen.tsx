@@ -81,7 +81,7 @@ export default function EconomicoResumen({ expediente, recarga }: { expediente: 
         {tarjetas.map((c) => (
           <div key={c.l} className="rounded-2xl border border-slate-200 bg-white p-4">
             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5"><c.icon size={12} />{c.l}</p>
-            <p className={`mt-1 text-xl font-bold ${c.cls}`}>{euros(c.v)}</p>
+            <p className={`mt-1 text-xl font-bold whitespace-nowrap tabular-nums ${c.cls}`}>{euros(c.v)}</p>
             {c.sub && <p className="text-xs text-slate-500 mt-0.5">{c.sub}</p>}
           </div>
         ))}
