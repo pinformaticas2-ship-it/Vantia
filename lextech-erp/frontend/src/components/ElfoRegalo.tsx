@@ -180,6 +180,44 @@ const DESPEDIDAS_ENFADADO = [
   "Me voy, pero que conste en acta.",
 ];
 
+// Para ser borde con el elfo: lo que le puedes soltar y lo que te contesta
+const BORDERIAS = [
+  "Otra vez tú…",
+  "Déjame, que estoy trabajando.",
+  "No quiero tu regalo.",
+  "¿No tienes otro despacho al que ir?",
+  "Vete con Contabilidad.",
+  "Elfo, no me hagas perder el tiempo.",
+  "Esto no lo cubre mi minuta.",
+  "Tengo un plazo que vence. Fuera.",
+];
+const REPLICAS = [
+  "Protesto, señoría: trato vejatorio al elfo.",
+  "Tomo nota. Se lo cuento a Papá Noel con acuse de recibo.",
+  "Que conste en acta que yo venía en son de paz.",
+  "Recurriré esa contestación en reposición.",
+  "Vale, pero el regalo lo dejo depositado en el juzgado.",
+  "Pues me voy… a la sala de juntas, que allí hay turrón.",
+  "Me han tratado peor en un juicio rápido.",
+  "Admito la impugnación. Pero vuelvo, ¿eh?",
+  "Huy, qué humor. ¿Te ha tocado guardia?",
+  "Me retiro, pero me reservo acciones.",
+];
+const QUEJAS_CHISTE = ["Vaya chiste más malo.", "¿Esto es lo mejor que tienes?", "No me he reído nada."];
+const REPLICAS_CHISTE = [
+  "Los chistes buenos van aparte, según minuta.",
+  "Es humor jurídico: se entiende en segunda instancia.",
+  "Reclamaciones, por escrito y en plazo.",
+  "Pues a Contabilidad le encantó.",
+  "Sin ánimo de ofender: el público de hoy está difícil.",
+];
+const alAzar = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
+function dosAlAzar(a: string[]): string[] {
+  const i = Math.floor(Math.random() * a.length);
+  let j = Math.floor(Math.random() * (a.length - 1)); if (j >= i) j++;
+  return [a[i], a[j]];
+}
+
 const VISITAS_DIA = 200;
 const ENTRE_VISITAS = 5 * 60 * 1000;    // cada 5 min
 const PAUSA_SI_ECHAS = 30 * 60 * 1000;   // si se le echa con la «x», media hora
@@ -356,6 +394,8 @@ export default function ElfoRegalo() {
   const [bocadillo, setBocadillo] = useState<string | null>(null);
   const [frase, setFrase] = useState<string | null>(null);
   const [lluvia, setLluvia] = useState(false);
+  const [bordes, setBordes] = useState<string[]>([]);
+  const [queja, setQueja] = useState("");
   const indiceEspera = useRef(0);
   const temporizadores = useRef<number[]>([]);
   const despues = useCallback((ms: number, fn: () => void) => { temporizadores.current.push(window.setTimeout(fn, ms)); }, []);
@@ -371,6 +411,7 @@ export default function ElfoRegalo() {
   const venir = useCallback(() => {
     limpiar();
     setFrase(null); setLluvia(false); setBocadillo(null); indiceEspera.current = 0;
+    setBordes(dosAlAzar(BORDERIAS)); setQueja(alAzar(QUEJAS_CHISTE));
     faseRef.current = "entrando";
     setFase("entrando");
     despues(2150, () => { setFase("esperando"); setBocadillo(t("¡Un regalo para ti! Ábrelo, anda…")); });
@@ -437,6 +478,19 @@ export default function ElfoRegalo() {
     despues(1200, () => { setBocadillo(null); setFase("saliendo"); despues(1600, () => setFase("fuera")); });
   };
 
+  // Ser borde: el elfo contesta, se ofende y se va (y tarda en volver, como con la «x»)
+  const serBorde = (trasElChiste: boolean) => {
+    if (fase !== "esperando" && fase !== "abierto") return;
+    if (!trasElChiste) {
+      const r = leerVisitas(clave);
+      guardarVisitas(clave, { n: r.n, ultima: Date.now() + (PAUSA_SI_ECHAS - ENTRE_VISITAS) });
+    }
+    setFrase(null); setLluvia(false);
+    setBocadillo(t(alAzar(trasElChiste ? REPLICAS_CHISTE : REPLICAS)));
+    setFase("enfadado");
+    despues(3200, () => { setBocadillo(null); setFase("saliendo"); despues(1600, () => setFase("fuera")); });
+  };
+
   if (fase === "fuera") return null;
   const corriendo = fase === "entrando" || fase === "saliendo";
 
@@ -453,6 +507,14 @@ export default function ElfoRegalo() {
               <button type="button" onClick={() => irse(true)} title={t("Ahora no")} aria-label={t("Ahora no")}
                 className="absolute -right-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-slate-200 text-[11px] leading-none text-slate-600 hover:bg-slate-300">×</button>
             )}
+            {fase === "esperando" && (
+              <div className="mt-2 flex flex-wrap gap-1">
+                {bordes.map((b) => (
+                  <button key={b} type="button" onClick={() => serBorde(false)}
+                    className="rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-200">{t(b)}</button>
+                ))}
+              </div>
+            )}
           </div>
         )}
         {/* La sorpresa al abrirlo */}
@@ -463,6 +525,10 @@ export default function ElfoRegalo() {
             <p className="mt-1.5 text-sm font-semibold leading-snug">{frase}</p>
             <button type="button" onClick={() => irse(false)}
               className="mt-3 rounded-xl bg-white/20 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/30">{t("Jajaja, gracias, elfo")}</button>
+            {queja && (
+              <button type="button" onClick={() => serBorde(true)}
+                className="ml-2 mt-3 rounded-xl px-2 py-1.5 text-xs font-semibold text-white/80 underline-offset-2 hover:underline">{t(queja)}</button>
+            )}
           </div>
         )}
         {fase === "abierto" && <Confeti />}
