@@ -3408,6 +3408,8 @@ export async function runMigrations(): Promise<void> {
       await client.query(`CREATE INDEX IF NOT EXISTS idx_crm_oportunidades_cliente ON crm_oportunidades (organizacion_id, cliente_id) WHERE cliente_id IS NOT NULL`);
       await client.query(`CREATE INDEX IF NOT EXISTS idx_crm_etapas_embudo ON crm_etapas (embudo_id, orden)`);
       await client.query(`CREATE INDEX IF NOT EXISTS idx_crm_oportunidades_etapa ON crm_oportunidades (etapa_id, estado)`);
+      // Seguimientos del Dashboard (16/12/2026): lo consulta cada usuario cada minuto.
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_crm_oportunidades_seguimientos ON crm_oportunidades (organizacion_id, responsable_user_id, proxima_accion_at) WHERE estado = 'abierta'`);
     } catch (e: any) {
       console.warn('⚠️  crm:', e?.message || e);
     }

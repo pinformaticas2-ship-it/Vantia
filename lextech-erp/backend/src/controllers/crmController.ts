@@ -190,14 +190,33 @@ function avisarResponsable(o: any, etapa: any) {
   }).catch(() => {});
 }
 
-async function guardarCambios(org: string, id: string, cambios: Record<string, any>) {
+/**
+ * Guarda los cambios. Con «si», solo si la fila sigue como se leyó (mucha
+ * gente a la vez): etapa/estado iguales y, si se pasa, la misma versión
+ * (updated_at, a precisión de milisegundo como viaja en JSON). Si otra
+ * persona se adelantó devuelve null y no escribe nada.
+ */
+async function guardarCambios(org: string, id: string, cambios: Record<string, any>,
+  si?: { etapa_id?: string | null; estado?: string; version?: string }) {
   const cols = Object.keys(cambios);
+  const params: any[] = [id, org, ...cols.map((c) => cambios[c])];
+  const cond: string[] = [];
+  if (si && 'etapa_id' in si) { params.push(si.etapa_id ?? null); cond.push(`etapa_id IS NOT DISTINCT FROM $${params.length}::uuid`); }
+  if (si?.estado) { params.push(si.estado); cond.push(`estado = $${params.length}`); }
+  if (si?.version) { params.push(si.version); cond.push(`ABS(EXTRACT(EPOCH FROM (updated_at - $${params.length}::timestamptz))) < 0.001`); }
   const { rows } = await pool.query(
     `UPDATE crm_oportunidades SET ${cols.map((c, i) => `${c} = $${i + 3}`).join(', ')}, updated_at = NOW()
-      WHERE id = $1 AND organizacion_id = $2 RETURNING *`,
-    [id, org, ...cols.map((c) => cambios[c])],
+      WHERE id = $1 AND organizacion_id = $2${cond.map((c) => ` AND ${c}`).join('')} RETURNING *`,
+    params,
   );
-  return rows[0];
+  return rows[0] || null;
+}
+
+/** 409 «otra persona se ha adelantado», diciendo quién si se sabe. */
+async function conflicto(res: Response, oportunidadId: string, mensaje: string) {
+  const { rows: [ult] } = await pool.query(
+    `SELECT user_name FROM crm_actividades WHERE oportunidad_id = $1 ORDER BY created_at DESC LIMIT 1`, [oportunidadId]).catch(() => ({ rows: [] as any[] }));
+  return res.status(409).json({ success: false, conflicto: true, quien: ult?.user_name || null, error: mensaje });
 }
 
 async function laOportunidad(req: Request, id: string) {
@@ -318,6 +337,8 @@ export async function borrarEmbudo(req: Request, res: Response) {
     if (!emb) { await client.query('ROLLBACK'); return fallo(res, 'Embudo no encontrado.', 404); }
     const { rows: [n] } = await client.query(`SELECT COUNT(*)::int AS total FROM crm_embudos WHERE organizacion_id = $1`, [org]);
     if (n.total <= 1) { await client.query('ROLLBACK'); return fallo(res, 'Es el único embudo: no se puede borrar.', 409); }
+    await client.query(`SELECT id FROM crm_embudos WHERE id = $1 FOR UPDATE`, [id]);
+    await client.query(`SELECT id FROM crm_etapas WHERE embudo_id = $1 AND organizacion_id = $2 FOR UPDATE`, [id, org]);
     const { rows: [u] } = await client.query(`SELECT COUNT(*)::int AS n FROM crm_oportunidades WHERE embudo_id = $1 AND organizacion_id = $2`, [id, org]);
     if (u.n) { await client.query('ROLLBACK'); return fallo(res, `Tiene ${u.n} oportunidades. Muévelas a otro embudo o bórralas antes.`, 409); }
     await client.query(`DELETE FROM crm_etapas WHERE embudo_id = $1 AND organizacion_id = $2`, [id, org]);
@@ -428,12 +449,30 @@ export async function resumenCrm(req: Request, res: Response) {
  * por qué se pierden y cómo va cada persona. «Entradas» cuenta las creadas en
  * el periodo; «ganadas/perdidas» las cerradas en el periodo.
  */
+// Con mucha gente mirando los informes a la vez, cada combinación
+// despacho/embudo/periodo se calcula una vez cada 30 s (y si ya se está
+// calculando, se espera a ese cálculo en vez de lanzar otro).
+const CACHE_INFORMES = new Map<string, { t: number; p: Promise<any> }>();
 export async function informesCrm(req: Request, res: Response) {
   const org = (req as any).organizacionId;
-  try {
+  const embudo = esUuid(req.query.embudo) ? String(req.query.embudo) : null;
+  const dias = Math.min(Math.max(parseInt(String(req.query.dias || '90'), 10) || 90, 7), 3650);
+  const clave = `${org}|${embudo}|${dias}`;
+  const hay = CACHE_INFORMES.get(clave);
+  let p: Promise<any>;
+  if (hay && Date.now() - hay.t < 30_000) p = hay.p;
+  else {
+    p = calcularInformes(org, embudo, dias);
+    CACHE_INFORMES.set(clave, { t: Date.now(), p });
+    p.catch(() => CACHE_INFORMES.delete(clave));
+    if (CACHE_INFORMES.size > 500) for (const [k, v] of CACHE_INFORMES) if (Date.now() - v.t > 30_000) CACHE_INFORMES.delete(k);
+  }
+  try { return ok(res, await p); } catch (e: any) { return fallo(res, e.message); }
+}
+
+async function calcularInformes(org: string, embudo: string | null, dias: number) {
+  {
     await asegurarEmbudos(org);
-    const embudo = esUuid(req.query.embudo) ? String(req.query.embudo) : null;
-    const dias = Math.min(Math.max(parseInt(String(req.query.dias || '90'), 10) || 90, 7), 3650);
     const p = [org, embudo, dias];
     const base = `FROM crm_oportunidades o WHERE o.organizacion_id = $1 AND ($2::uuid IS NULL OR o.embudo_id = $2)`;
     const enPeriodo = `o.created_at > NOW() - make_interval(days => $3::int)`;
@@ -478,7 +517,7 @@ export async function informesCrm(req: Request, res: Response) {
     ]);
     const conv = (g: number, pe: number) => (g + pe ? Math.round((g / (g + pe)) * 100) : null);
     const t = tot.rows[0];
-    return ok(res, {
+    return ({
       dias,
       totales: { ...t, conversion: conv(t.ganadas, t.perdidas) },
       origenes: origen.rows.filter((r) => r.entradas || r.ganadas || r.perdidas)
@@ -489,7 +528,7 @@ export async function informesCrm(req: Request, res: Response) {
       etapas: etapas.rows,
       mensual: mensual.rows,
     });
-  } catch (e: any) { return fallo(res, e.message); }
+  }
 }
 
 /**
@@ -677,7 +716,11 @@ export async function crearOportunidad(req: Request, res: Response) {
     emitirOportunidad(org, 'oportunidad.creada', o, etapa.nombre, null, (req as any).auth?.userId);
     void logActivityForReq(req, `CRM: nueva oportunidad «${nombre}»`, 'CRM', o.id, nombre).catch(() => {});
     return ok(res, o, 201);
-  } catch (e: any) { return fallo(res, e.message); }
+  } catch (e: any) {
+    // Su etapa o embudo se ha borrado justo a la vez (otra persona en Configuración).
+    if (e?.code === '23503') return fallo(res, 'Esa etapa o embudo se acaba de eliminar. Recarga y elige otro.', 409);
+    return fallo(res, e.message);
+  }
 }
 
 /** PUT /api/crm/oportunidades/:id — solo cambia lo que llega. */
@@ -689,11 +732,9 @@ export async function actualizarOportunidad(req: Request, res: Response) {
     const b = req.body || {};
     // Quien edita la ficha manda la versión que cargó: si otra persona la ha
     // cambiado mientras tanto, se avisa en vez de pisar sus cambios.
-    if (b.version && new Date(b.version).getTime() !== new Date(o.updated_at).getTime()) {
-      const { rows: [ult] } = await pool.query(
-        `SELECT user_name FROM crm_actividades WHERE oportunidad_id = $1 ORDER BY created_at DESC LIMIT 1`, [o.id]).catch(() => ({ rows: [] as any[] }));
-      return res.status(409).json({ success: false, conflicto: true, quien: ult?.user_name || null,
-        error: 'Otra persona ha cambiado esta oportunidad mientras la editabas.' });
+    const version = b.version && !isNaN(Date.parse(b.version)) ? new Date(b.version).toISOString() : undefined;
+    if (version && Math.abs(new Date(version).getTime() - new Date(o.updated_at).getTime()) >= 1) {
+      return conflicto(res, o.id, 'Otra persona ha cambiado esta oportunidad mientras la editabas.');
     }
     const cambios: Record<string, any> = {};
     if ('nombre' in b) { const n = texto(b.nombre, 200); if (!n) return fallo(res, 'El nombre no puede quedar vacío.', 400); cambios.nombre = n; }
@@ -735,7 +776,22 @@ export async function actualizarOportunidad(req: Request, res: Response) {
       avisos[avisos.length - 1] += `. Motivo: ${texto(b.motivo_perdida) || o.motivo_perdida}`;
     }
     if (!Object.keys(cambios).length) return ok(res, o);
-    const nueva = await guardarCambios(org, o.id, cambios);
+    // Si cambia de etapa o de estado, solo si nadie la ha movido entretanto:
+    // así dos personas arrastrando la misma tarjeta (o un doble clic) no
+    // disparan dos veces el aviso, el historial y las automatizaciones.
+    const transicion = !!etapaNueva || 'estado' in cambios;
+    const nueva = await guardarCambios(org, o.id, cambios,
+      transicion || version ? { ...(transicion ? { etapa_id: o.etapa_id, estado: o.estado } : {}), version } : undefined);
+    if (!nueva) {
+      const ahora = await laOportunidad(req, o.id);
+      if (!ahora) return fallo(res, 'Oportunidad no encontrada.', 404);
+      // Otra persona ya la dejó justo donde se pedía: no hay nada que hacer.
+      const yaEsta = transicion && !version
+        && (!etapaNueva || ahora.etapa_id === etapaNueva.id) && (!('estado' in cambios) || ahora.estado === cambios.estado);
+      if (yaEsta) return ok(res, ahora);
+      return conflicto(res, o.id, version ? 'Otra persona ha cambiado esta oportunidad mientras la editabas.'
+        : 'Otra persona acaba de mover esta oportunidad. Vuelve a intentarlo.');
+    }
     if (avisos.length) {
       const yo = await quien(req);
       await apuntar(org, o.id, 'etapa', avisos.join('. '), yo);
@@ -868,7 +924,8 @@ export async function moverOportunidadAEtapa(org: string, id: string, etapaId: s
   if (etapa.tipo === 'perdida') throw new Error('Para marcarla como perdida hace falta un motivo: hazlo a mano.');
   const anterior = await etapaDelDespacho(org, o.etapa_id);
   if (o.etapa_id === etapa.id) return { antes: anterior?.nombre || '', despues: etapa.nombre };
-  const nueva = await guardarCambios(org, id, alEntrarEn(etapa));
+  const nueva = await guardarCambios(org, id, alEntrarEn(etapa), { etapa_id: o.etapa_id, estado: o.estado });
+  if (!nueva) return { antes: anterior?.nombre || '', despues: etapa.nombre }; // alguien la movió a la vez: manda su cambio
   await apuntar(org, id, 'etapa', `Automatización: ${anterior?.nombre || 'Sin etapa'} → ${etapa.nombre}`, { userId: null, nombre: 'Vantia' });
   avisarResponsable(nueva, etapa);
   emitirOportunidad(org, 'crm.etapa', nueva, etapa.nombre, anterior?.nombre || null, null, profundidad + 1);

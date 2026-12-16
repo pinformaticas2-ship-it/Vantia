@@ -138,4 +138,11 @@ registrarEn({
   "{e} nuevas · {g} ganadas": "{e} new · {g} won",
   "Nuevas": "New",
   "Seguimientos": "Follow-ups",
+  "Tiene {n} oportunidades. Muévelas a otro embudo o bórralas antes.": "It has {n} opportunities. Move them to another pipeline or delete them first.",
+  "Es el único embudo: no se puede borrar.": "It is the only pipeline: it cannot be deleted.",
+  "Embudo no encontrado.": "Pipeline not found.",
+  "Esa etapa o embudo se acaba de eliminar. Recarga y elige otro.": "That stage or pipeline has just been deleted. Reload and choose another.",
+  "Otra persona acaba de mover esta oportunidad. Vuelve a intentarlo.": "Someone else has just moved this opportunity. Please try again.",
+  "Otra persona ha cambiado esta oportunidad mientras la editabas.": "Someone else changed this opportunity while you were editing it.",
+  "El propietario tiene que ser alguien del despacho.": "The owner must be someone from the firm.",
 });

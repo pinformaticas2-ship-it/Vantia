@@ -87,6 +87,12 @@ const aInputFecha = (v: string | null) => {
   const d = new Date(v);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 };
+/** Los mensajes del servidor vienen en español: se traducen los conocidos. */
+const errorApi = (e: any) => {
+  const m = String(e || "");
+  const tiene = /^Tiene (\d+) oportunidades\. Muévelas a otro embudo o bórralas antes\.$/.exec(m);
+  return tiene ? t("Tiene {n} oportunidades. Muévelas a otro embudo o bórralas antes.", { n: tiene[1] }) : t(m);
+};
 const vencida = (v: string | null) => !!v && new Date(v) < new Date();
 /** Enlace de WhatsApp (wa.me) para un teléfono español o con prefijo. */
 const enlaceWhatsApp = (tel: string | null) => {
@@ -214,7 +220,7 @@ export default function Crm() {
     if (destino.tipo === "perdida") { setPerder({ o, etapaId: destino.id }); return; }
     setLista((prev) => prev.map((x) => (x.id === o.id ? { ...x, etapa_id: destino.id } : x)));
     const r = await apiFetch(`/api/crm/oportunidades/${o.id}`, { method: "PUT", getToken, body: JSON.stringify({ etapa_id: destino.id }) });
-    if (r?.success === false) { aviso.error(r.error); void cargar(); return; }
+    if (r?.success === false) { aviso.error(errorApi(r.error)); void cargar(); return; }
     if (destino.tipo === "ganada" && !o.cliente_id && await confirmar({
       titulo: t("¿Dar de alta a «{nombre}» como cliente?", { nombre: o.nombre }),
       mensaje: t("Se crea su ficha de cliente con el nombre, el teléfono y el correo de la oportunidad."),
@@ -526,7 +532,7 @@ function NuevaOportunidad({ config, embudoId, miembros, inicial, onClose, onCrea
     const r = await apiFetch("/api/crm/oportunidades", { method: "POST", getToken, body: JSON.stringify(cuerpo) });
     setGuardando(false);
     if (r?.duplicados) { setDup(r.duplicados); aviso.error(t(r.error)); return; }
-    if (r?.success === false || !r?.data) { aviso.error(r?.error || t("No se pudo crear")); return; }
+    if (r?.success === false || !r?.data) { aviso.error(r?.error ? errorApi(r.error) : t("No se pudo crear")); return; }
     aviso.ok(t("Oportunidad creada"));
     onCreada(r.data.id);
   };
@@ -618,7 +624,7 @@ function FichaOportunidad({ id, config, editable, miembros, onClose, onCambio, o
       if (recargar) { await cargar(); onCambio(); }
       return false;
     }
-    if (r?.success === false) { aviso.error(r.error); return false; }
+    if (r?.success === false) { aviso.error(errorApi(r.error)); return false; }
     aviso.ok(mensaje); await cargar(); onCambio();
     return true;
   };
@@ -644,25 +650,25 @@ function FichaOportunidad({ id, config, editable, miembros, onClose, onCambio, o
   const convertir = async () => {
     if (!o || !(await confirmar({ titulo: t("¿Dar de alta a «{nombre}» como cliente?", { nombre: o.nombre }), mensaje: t("Se crea su ficha de cliente y la oportunidad queda ganada."), confirmar: t("Sí, es cliente") }))) return;
     const r = await apiFetch(`/api/crm/oportunidades/${id}/convertir`, { method: "POST", getToken, body: "{}" });
-    if (r?.success === false) { aviso.error(r.error); return; }
+    if (r?.success === false) { aviso.error(errorApi(r.error)); return; }
     aviso.ok(r.data?.enlazado ? t("«{nombre}» enlazada con su ficha de cliente, que ya existía", { nombre: o.nombre }) : t("«{nombre}» ya es cliente", { nombre: o.nombre }));
     await cargar(); onCambio();
   };
   const borrar = async () => {
     if (!o || !(await confirmar({ titulo: t("¿Eliminar la oportunidad «{nombre}»?", { nombre: o.nombre }), mensaje: t("Se borra con todo su historial. Si no salió adelante, mejor márcala como perdida o abandonada."), confirmar: t("Eliminar"), peligro: true }))) return;
     const r = await apiFetch(`/api/crm/oportunidades/${id}`, { method: "DELETE", getToken });
-    if (r?.success === false) { aviso.error(r.error); return; }
+    if (r?.success === false) { aviso.error(errorApi(r.error)); return; }
     aviso.ok(t("Oportunidad eliminada")); onCambio(); onClose();
   };
   const anadir = async () => {
     if (!nota.trim()) return;
     const r = await apiFetch(`/api/crm/oportunidades/${id}/actividades`, { method: "POST", getToken, body: JSON.stringify({ tipo, texto: nota }) });
-    if (r?.success === false) { aviso.error(r.error); return; }
+    if (r?.success === false) { aviso.error(errorApi(r.error)); return; }
     if (siguiente && o?.estado === "abierta") {
       // A las 10:00 del día elegido (hora del navegador).
       const d = new Date(); d.setDate(d.getDate() + siguiente); d.setHours(10, 0, 0, 0);
       const s = await apiFetch(`/api/crm/oportunidades/${id}`, { method: "PUT", getToken,
-        body: JSON.stringify({ proxima_accion: o.proxima_accion || t("Seguimiento"), proxima_accion_at: d.toISOString() }) });
+        body: JSON.stringify({ ...(o.proxima_accion ? {} : { proxima_accion: t("Seguimiento") }), proxima_accion_at: d.toISOString() }) });
       if (s?.success === false) aviso.error(s.error);
     }
     setNota(""); setSiguiente(null); await cargar(); onCambio();
@@ -798,7 +804,7 @@ function MotivoPerdida({ o, etapaId, estado, onClose, onHecho }: { o: Oportunida
     if (etapaId) cuerpo.etapa_id = etapaId; else cuerpo.estado = estado || "perdida";
     const r = await apiFetch(`/api/crm/oportunidades/${o.id}`, { method: "PUT", getToken, body: JSON.stringify(cuerpo) });
     setGuardando(false);
-    if (r?.success === false) { aviso.error(r.error); return; }
+    if (r?.success === false) { aviso.error(errorApi(r.error)); return; }
     aviso.ok(abandono ? t("«{nombre}» marcada como abandonada", { nombre: o.nombre }) : t("«{nombre}» marcada como perdida", { nombre: o.nombre }));
     onHecho();
   };
@@ -844,18 +850,18 @@ function ConfiguracionCrm({ config, embudoId, setEmbudoId, onGuardado }: { confi
     setGuardando("embudo");
     const r = await apiFetch(`/api/crm/embudos/${embudo.id}`, { method: "PUT", getToken, body: JSON.stringify({ nombre, etapas }) });
     setGuardando("");
-    if (r?.success === false) { aviso.error(r.error); return; }
+    if (r?.success === false) { aviso.error(errorApi(r.error)); return; }
     aviso.ok(t("Embudo guardado")); onGuardado();
   };
   const nuevoEmbudo = async () => {
     const r = await apiFetch("/api/crm/embudos", { method: "POST", getToken, body: JSON.stringify({ nombre: `Embudo ${config.embudos.length + 1}` }) });
-    if (r?.success === false) { aviso.error(r.error); return; }
+    if (r?.success === false) { aviso.error(errorApi(r.error)); return; }
     aviso.ok(t("Embudo creado: ponle nombre y sus etapas")); setEmbudoId(r.data.id); onGuardado();
   };
   const borrarEmbudo = async () => {
     if (!(await confirmar({ titulo: t("¿Eliminar el embudo «{nombre}»?", { nombre: embudo.nombre }), mensaje: t("Solo se puede si no tiene oportunidades. Se borran también sus etapas."), confirmar: t("Eliminar"), peligro: true }))) return;
     const r = await apiFetch(`/api/crm/embudos/${embudo.id}`, { method: "DELETE", getToken });
-    if (r?.success === false) { aviso.error(r.error); return; }
+    if (r?.success === false) { aviso.error(errorApi(r.error)); return; }
     aviso.ok(t("Embudo eliminado")); setEmbudoId(config.embudos.find((e) => e.id !== embudo.id)?.id || ""); onGuardado();
   };
   const guardarCampos = async () => {
@@ -863,7 +869,7 @@ function ConfiguracionCrm({ config, embudoId, setEmbudoId, onGuardado }: { confi
     const lista = campos.map((c) => ({ id: c.id, nombre: c.nombre, tipo: c.tipo, opciones: String(c.opcionesTexto || "").split("\n").map((s: string) => s.trim()).filter(Boolean) }));
     const r = await apiFetch("/api/crm/campos", { method: "PUT", getToken, body: JSON.stringify({ campos: lista }) });
     setGuardando("");
-    if (r?.success === false) { aviso.error(r.error); return; }
+    if (r?.success === false) { aviso.error(errorApi(r.error)); return; }
     aviso.ok(t("Cuestionario guardado")); onGuardado();
   };
 
