@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import pool from '../config/database';
+import { ibanDespacho } from '../utils/ibanDespacho';
 import { UPLOADS_ORG_LOGOS_ROOT } from '../config/paths';
 import { claveCanonica, medidasImagen } from './plantillasWord';
 import { evaluarFormula } from './plantillasFormulas';
@@ -313,14 +314,10 @@ export async function contextoPlantilla(organizacionId: string, expedienteId?: s
   const { rows: org } = await pool.query(`SELECT nombre, nif_cif, direccion_fiscal, telefono, email_contacto, web FROM organizaciones WHERE id = $1`, [organizacionId]);
   const o = org[0] || {};
   // IBAN del despacho: su cuenta de Facturación o, si no tiene, la de Quipu.
-  const ibanDe = (sql: string) => pool.query(sql, [organizacionId]).then((r) => r.rows[0]?.iban || '').catch(() => '');
-  const ibanDespacho = (await ibanDe(`SELECT iban FROM billing_bank_accounts
-        WHERE organizacion_id = $1 AND COALESCE(iban, '') <> '' ORDER BY created_at LIMIT 1`))
-    || (await ibanDe(`SELECT q.iban FROM quipu_bank_accounts q JOIN quipu_settings s ON s.id = q.quipu_setting_id
-        WHERE s.organizacion_id = $1 AND COALESCE(q.iban, '') <> '' ORDER BY q.created_at LIMIT 1`));
+  const ibanDespachoOrg = await ibanDespacho(organizacionId);
   const ctx: Contexto = {
     org: {
-      nombre: o.nombre || '', nif: o.nif_cif || '', iban: ibanDespacho,
+      nombre: o.nombre || '', nif: o.nif_cif || '', iban: ibanDespachoOrg,
       telefono: o.telefono || '', email: o.email_contacto || '', web: o.web || '',
       ...partirDireccion(o.direccion_fiscal),
     },

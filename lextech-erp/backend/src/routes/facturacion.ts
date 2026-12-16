@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/auth';
 import { requireModulePermission } from '../middleware/requireModulePermission';
+import { ibanDespacho } from '../utils/ibanDespacho';
 import {
   createFactura,
   createGasto,
@@ -45,6 +46,11 @@ router.put('/presupuestos/:id', requireAuth, updatePresupuesto);
 router.delete('/presupuestos/:id', requireAuth, deletePresupuesto);
 
 router.get('/bank-accounts', requireAuth, listBankAccounts);
+// IBAN del despacho para la nota de pago de una factura nueva (16/12/2026)
+router.get('/iban-despacho', requireAuth, async (req: any, res: any) => {
+  try { res.json({ data: { iban: await ibanDespacho(req.organizacionId) } }); }
+  catch (e: any) { res.status(500).json({ error: e.message }); }
+});
 router.post('/bank-accounts', requireAuth, createBankAccount);
 router.put('/bank-accounts/:id', requireAuth, updateBankAccount);
 router.delete('/bank-accounts/:id', requireAuth, deleteBankAccount);

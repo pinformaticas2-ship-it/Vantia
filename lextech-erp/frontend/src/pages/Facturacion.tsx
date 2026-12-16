@@ -1149,8 +1149,29 @@ function FacturaWorkspacePage({
     descuentoPct: String(initialValues?.descuentoPct ?? 0),
     ivaPct: String(initialValues?.ivaPct ?? 21),
     irpfPct: String(initialValues?.irpfPct ?? 0),
-    notas: initialValues?.notas ?? ((initialValues?.notasExtra ? `${initialValues.notasExtra}\n\n` : "") + "INGRESAR EN EL SIGUIENTE NÚMERO DE CUENTA:    ES53 0081 1428 2100 0115 3516\nINDICAR EN EL CONCEPTO NUESTRA REFERENCIA:"),
+    notas: initialValues?.notas ?? (initialValues?.notasExtra ? `${initialValues.notasExtra}` : ""),
   });
+  // Nota de pago con el IBAN del propio despacho (16/12/2026). Antes iba un IBAN
+  // fijo, el mismo para todas las organizaciones. Solo en facturas nuevas y si
+  // la nota no se ha tocado todavía.
+  const { getToken: getTokenIban } = useAuth();
+  const notasTocadas = useRef(false);
+  const [sinIban, setSinIban] = useState(false);
+  useEffect(() => {
+    // Solo facturas nuevas: al editar una existente (aunque tenga las notas vacías) no se toca.
+    if (initialValues?.id || initialValues?.notas != null) return;
+    let vivo = true;
+    apiFetch("/api/facturacion/iban-despacho", { getToken: getTokenIban })
+      .then((r) => {
+        if (!vivo || notasTocadas.current) return;
+        const iban = String(r?.data?.iban || "").trim();
+        if (!iban) { setSinIban(true); return; }
+        const pago = `${t("INGRESAR EN EL SIGUIENTE NÚMERO DE CUENTA:")}    ${iban}\n${t("INDICAR EN EL CONCEPTO NUESTRA REFERENCIA:")}`;
+        setForm((f) => ({ ...f, notas: f.notas ? `${f.notas}\n\n${pago}` : pago }));
+      })
+      .catch(() => {});
+    return () => { vivo = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setField = (field: string, value: any) => setForm((current) => ({ ...current, [field]: value }));
   const blockInvalidKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -1473,11 +1494,16 @@ function FacturaWorkspacePage({
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("Notas")}</span>
                 <textarea
                   value={form.notas}
-                  onChange={(e) => setField("notas", e.target.value)}
+                  onChange={(e) => { notasTocadas.current = true; setField("notas", e.target.value); }}
                   rows={5}
                   placeholder={t("Observaciones para el cliente, instrucciones de pago o aclaraciones internas visibles en la factura.")}
                   className="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm"
                 />
+                {sinIban && (
+                  <span className="block text-xs text-amber-700">
+                    {t("El despacho no tiene IBAN guardado: añádelo en Tesorería → Cuentas para que la nota de pago salga sola.")}
+                  </span>
+                )}
               </label>
             </div>
           </section>
