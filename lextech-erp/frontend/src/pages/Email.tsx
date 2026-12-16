@@ -12,7 +12,8 @@ import React, {
   useState, useEffect, useRef, useCallback, useMemo,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useOrganizacion } from '../lib/useOrganizacion';
 import { useAuth, useUser } from '@clerk/clerk-react';
 import {
   fetchSharedTemplates, createSharedTemplate as apiCreateTpl,
@@ -26,7 +27,7 @@ import {
   MoreVertical, AlertCircle, Eye, EyeOff,
   AlertTriangle, Stethoscope, ChevronLeft, ChevronRight, Edit3, Tag, Wifi, Zap, Pin, FolderPlus, RotateCcw, Folder, Archive,
   AtSign, Shield, Filter, LogIn, Maximize2, Minimize2, Bold, Italic, Underline,
-  AlignLeft, AlignCenter, AlignRight, List, Pencil, Sun, Moon, Download, Briefcase, FolderTree, type LucideIcon,
+  AlignLeft, AlignCenter, AlignRight, List, Pencil, Sun, Moon, Download, Briefcase, FolderTree, HeartHandshake, type LucideIcon,
 } from 'lucide-react';
 import MailboxProbeModal from '../components/MailboxProbeModal';
 import CorreoArbol, { type CuentaArbol, type CarpetaImap } from '../components/CorreoArbol';
@@ -2248,6 +2249,17 @@ function EmailReader({
   savingAttachmentIndex?: number | null;
 }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  // «Añadir al CRM» (16/12/2026): abre el alta de oportunidad con el remitente.
+  // Solo con permiso de edición en Clientes y si el correo no es de uno mismo.
+  const { puede } = useOrganizacion();
+  const enlaceCrm = useMemo(() => {
+    const correo = String(email.from || '').trim();
+    if (!puede('clientes', 'edicion') || !correo.includes('@')) return null;
+    if (viewerEmail && correo.toLowerCase() === String(viewerEmail).toLowerCase()) return null;
+    const p = new URLSearchParams({ nueva: '1', origen: 'correo', email: correo, nombre: email.fromName || correo.split('@')[0] });
+    if (email.subject) p.set('asunto', String(email.subject).slice(0, 300));
+    return `/dashboard/crm?${p}`;
+  }, [email.from, email.fromName, email.subject, viewerEmail, puede]);
   const [iframeH, setIframeH] = useState(300);
   const [showRaw, setShowRaw] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -2732,6 +2744,11 @@ function EmailReader({
 
                 {!bodyLoading && (
                   <div className="flex flex-wrap items-center justify-end gap-2 px-5 sm:px-7 pt-3 text-xs">
+                    {enlaceCrm && (
+                      <Link to={enlaceCrm} title={t("Crear una oportunidad en el CRM con el remitente de este correo")}
+                        className="mr-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1 font-semibold text-slate-600 hover:bg-slate-50">
+                        <HeartHandshake size={13} />{" "}{t("Añadir al CRM")}</Link>
+                    )}
                     {verTraduccion && traduccionActual ? (
                       <>
                         <span className="inline-flex items-center gap-1.5 rounded-lg bg-sky-50 px-2.5 py-1 font-semibold text-sky-800">

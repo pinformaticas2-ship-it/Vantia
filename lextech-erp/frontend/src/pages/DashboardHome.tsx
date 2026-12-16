@@ -9,7 +9,7 @@ import {
   ChevronDown, FileSpreadsheet, ClipboardList,
   ScanLine, ExternalLink, MoreHorizontal, LayoutGrid, X, GripVertical,
   History, MessageSquare, MessageCircle, Mail,
-  Receipt, Reply, MailOpen, ArrowRight, Check, Trash2, AlertTriangle,
+  Receipt, Reply, MailOpen, ArrowRight, Check, Trash2, AlertTriangle, HeartHandshake,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { safeJson } from "../lib/api";
@@ -102,6 +102,7 @@ const ALL_WIDGETS = [
   { id:"revisar",     label:"Pendiente de revisar", desc:"Notificaciones del juzgado, firmas y vistas por aceptar",      icon:"📥" },
   { id:"parados",     label:"Expedientes parados", desc:"Abiertos y sin movimiento en 60 días o más",                    icon:"💤" },
   { id:"cobros",      label:"Pendiente de cobro",  desc:"Expedientes con trabajo sin facturar o provisión superada (administración)", icon:"💶" },
+  { id:"crm",         label:"Seguimientos del CRM", desc:"Tus oportunidades con la próxima acción vencida o para hoy", icon:"🤝" },
   { id:"agenda",      label:"Agenda",            desc:"Próximas citas, vistas y calendario inmediato",        icon:"📅" },
   { id:"tareas",      label:"Tareas",            desc:"Urgentes, vencidas y pendientes del usuario",          icon:"✅" },
   { id:"actividad",   label:"Actividad reciente", desc:"Tus últimas acciones en el ERP",                      icon:"⚡" },
@@ -111,9 +112,9 @@ const ALL_WIDGETS = [
   { id:"facturacion", label:"Facturación",       desc:"Totales facturados, cobrados y pendientes",            icon:"💶" },
 ];
 const STORAGE_KEY = "dashboard_visible_widgets";
-const DEFAULT_VISIBLE = ["indicadores", "plazos", "agenda", "tareas", "revisar", "parados", "cobros", "correo", "actividad"];
+const DEFAULT_VISIBLE = ["indicadores", "plazos", "agenda", "tareas", "revisar", "crm", "parados", "cobros", "correo", "actividad"];
 const DEFAULT_ORDER   = [
-  "indicadores", "plazos", "agenda", "tareas", "revisar", "parados", "cobros", "correo", "actividad",
+  "indicadores", "plazos", "agenda", "tareas", "revisar", "crm", "parados", "cobros", "correo", "actividad",
   "chat", "whatsapp", "facturacion",
 ];
 // Widgets nuevos (15/12/2026): a quien ya tenía su selección guardada se le
@@ -123,6 +124,9 @@ const WIDGETS_NUEVOS = ["indicadores", "plazos", "revisar"];
 // Segunda tanda (15/12/2026, tarde): parados y cobros, también una sola vez.
 const NUEVOS_KEY_2 = "dashboard_widgets_nuevos_2026_12b";
 const WIDGETS_NUEVOS_2 = ["parados", "cobros"];
+// Tercera (16/12/2026): seguimientos del CRM. Sin permiso de Clientes no se pinta.
+const NUEVOS_KEY_3 = "dashboard_widgets_nuevos_2026_12c";
+const WIDGETS_NUEVOS_3 = ["crm"];
 const VALID_WIDGET_IDS = new Set(ALL_WIDGETS.map((widget) => widget.id));
 function sanitizeWidgetIds(ids: string[], fallback: string[]) {
   const filtered = ids.filter((id, index) => VALID_WIDGET_IDS.has(id) && ids.indexOf(id) === index);
@@ -143,10 +147,16 @@ function loadVisible(): string[]  {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
         localStorage.setItem(NUEVOS_KEY_2, "1");
       }
+      if (!localStorage.getItem(NUEVOS_KEY_3)) {
+        ids = [...ids, ...WIDGETS_NUEVOS_3.filter((id) => !ids.includes(id))];
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(ids));
+        localStorage.setItem(NUEVOS_KEY_3, "1");
+      }
       return ids;
     }
     localStorage.setItem(NUEVOS_KEY, "1");
     localStorage.setItem(NUEVOS_KEY_2, "1");
+    localStorage.setItem(NUEVOS_KEY_3, "1");
   } catch {/**/}
   return DEFAULT_VISIBLE;
 }
@@ -168,7 +178,7 @@ function columnasPara(ancho: number) {
 // Altura aproximada de cada widget, para repartirlos sin que una columna
 // quede mucho más larga que las demás.
 const PESO: Record<string, number> = {
-  plazos: 4, agenda: 3.5, tareas: 4, revisar: 3, parados: 3, cobros: 3, correo: 5, actividad: 4, facturacion: 6, chat: 2.5, whatsapp: 3,
+  plazos: 4, agenda: 3.5, tareas: 4, revisar: 3, crm: 3, parados: 3, cobros: 3, correo: 5, actividad: 4, facturacion: 6, chat: 2.5, whatsapp: 3,
 };
 const peso = (id: string, alturas?: Record<string, number>) => alturas?.[id] ?? (PESO[id] ?? 3) * 80;
 const claveColumnas = (n: number) => `${COLUMNS_KEY}_${n}`;
@@ -671,6 +681,8 @@ export default function DashboardHome() {
   const [agendaLoading, setAgendaLoading] = useState(true);
   // Plazos, tareas, pendientes de revisar e indicadores: GET /api/dashboard/hoy
   const [hoy,           setHoy]           = useState<Hoy | null>(null);
+  // Seguimientos del CRM: null = cargando, false = sin permiso (no se pinta).
+  const [crmSeg,        setCrmSeg]        = useState<any[] | false | null>(null);
   // «Mío» o «Despacho» (solo propietario/admin; el servidor lo vuelve a comprobar)
   const [ambito, setAmbitoState] = useState<"mio" | "despacho">(() => (localStorage.getItem("dashboard_ambito") === "despacho" ? "despacho" : "mio"));
   const ambitoRef = useRef(ambito);
@@ -745,7 +757,7 @@ export default function DashboardHome() {
       };
       const nada = Promise.resolve(null);
       const necesitaHoy = ["indicadores", "plazos", "tareas", "revisar", "parados", "cobros"].some(ver);
-      const [hoyR, actR, agendaR, billingR, chatR, chatUnreadR, waStatusR, waSchedR, emailStatsR, emailAccR, emailMsgsR, vistasR] = await Promise.all([
+      const [hoyR, actR, agendaR, billingR, chatR, chatUnreadR, waStatusR, waSchedR, emailStatsR, emailAccR, emailMsgsR, vistasR, crmR] = await Promise.all([
         necesitaHoy ? pedir(`/api/dashboard/hoy${ambitoRef.current === "despacho" ? "?ambito=despacho" : ""}`) : nada,
         ver("actividad") ? pedir("/api/activity/me?limit=10&sin_sesiones=1") : nada,
         ver("agenda") ? pedir("/api/agenda/upcoming?limit=4") : nada,
@@ -758,7 +770,9 @@ export default function DashboardHome() {
         ver("correo") ? pedir("/api/email/accounts") : nada,
         ver("correo") ? pedir("/api/email/messages?folder=INBOX&limit=5") : nada,
         ver("revisar") || ver("indicadores") ? pedir("/api/vistas/avisos") : nada,
+        ver("crm") ? pedir("/api/crm/seguimientos") : nada,
       ]);
+      if (crmR) setCrmSeg(crmR.ok ? crmR.d.data || [] : false);
       if (hoyR?.ok) setHoy(hoyR.d.data || null);
       if (vistasR?.ok) setVistasPend((vistasR.d.data || []).filter((v: any) => v.estado === "pendiente"));
       if (actR?.ok) {
@@ -1327,6 +1341,41 @@ export default function DashboardHome() {
                     ))}
                   </Grupo>
                 </div>
+              )}
+          </div>
+        );
+      }
+
+      case "crm": {
+        if (crmSeg === false) return null; // sin permiso de Clientes
+        const lista = crmSeg || [];
+        const finHoy = new Date(); finHoy.setHours(0, 0, 0, 0);
+        return (
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <CabeceraWidget handle={handle} icon={<HeartHandshake size={14} />} titulo={t("Seguimientos")} to="/dashboard/crm" contador={lista.length} />
+            {crmSeg === null ? <div className="flex items-center justify-center py-8"><Spinner size="sm" muted /></div>
+              : lista.length === 0 ? <VacioWidget icono="🤝" texto={t("Ningún seguimiento pendiente para hoy")} />
+              : (
+                <ul className="divide-y divide-slate-50">
+                  {lista.map((o: any) => {
+                    const at = new Date(o.proxima_accion_at);
+                    const vencido = at < new Date();
+                    return (
+                      <li key={o.id}>
+                        <button type="button" onClick={() => goTo(`/dashboard/crm?o=${o.id}`)} className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-slate-50">
+                          <span className={`w-[58px] shrink-0 rounded-md py-1 text-center text-[11px] font-bold leading-tight ${vencido ? "peligro bg-rose-50 text-rose-600" : "bg-amber-50 text-amber-700"}`}>
+                            {at < finHoy ? at.toLocaleDateString(locale(), { day: "numeric", month: "short" }) : at.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium text-slate-800">{o.nombre}</span>
+                            <span className="block truncate text-[11px] text-slate-500">{[o.proxima_accion, o.etapa_nombre ? t(o.etapa_nombre) : null].filter(Boolean).join(" · ")}</span>
+                          </span>
+                          {o.telefono && <a href={`tel:${String(o.telefono).replace(/\s/g, "")}`} onClick={(e) => e.stopPropagation()} aria-label={t("Llamar")} className="shrink-0 rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><Phone size={13} /></a>}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
               )}
           </div>
         );

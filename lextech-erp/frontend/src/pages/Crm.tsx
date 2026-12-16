@@ -3,13 +3,14 @@ import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "@clerk/clerk-react";
 import {
-  AlertTriangle, ArrowDown, ArrowUp, Bell, CalendarClock, Check, ExternalLink, Euro, HeartHandshake, LayoutGrid, List,
+  AlertTriangle, ArrowDown, ArrowUp, BarChart3, Bell, Download, CalendarClock, Check, ExternalLink, Euro, HeartHandshake, LayoutGrid, List,
   Instagram, Loader2, Mail, MessageCircle, Phone, Plus, Search, Settings2, StickyNote, Tag, Trash2, TrendingUp, UserCheck, Users, X, XCircle, Zap,
 } from "lucide-react";
 import { apiFetch } from "../lib/api";
 import { aviso, confirmar } from "../lib/avisos";
 import { useOrganizacion } from "../lib/useOrganizacion";
-import { t, tn } from '../lib/i18n';
+import { locale, t, tn } from '../lib/i18n';
+import InformesCrm from "../components/crm/InformesCrm";
 
 // ── CRM (23/10/2026) ─────────────────────────────────────────────────────────
 // Misma estructura que el CRM de GoHighLevel del despacho: embudos con sus
@@ -61,8 +62,26 @@ const TIPOS_ACTIVIDAD: Record<string, { label: string; Icon: any }> = {
   whatsapp: { label: "WhatsApp", Icon: MessageCircle }, reunion: { label: "Reunión", Icon: Users }, etapa: { label: "Cambio", Icon: TrendingUp },
 };
 
-const euros = (v: any) => Number(v || 0).toLocaleString("es-ES", { style: "currency", currency: "EUR" });
-const fechaCorta = (v: string) => new Date(v).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const euros = (v: any) => Number(v || 0).toLocaleString(locale(), { style: "currency", currency: "EUR" });
+const fechaCorta = (v: string) => new Date(v).toLocaleString(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+/** La próxima acción solo cuenta mientras la oportunidad sigue abierta. */
+const textoAccion = (o: Oportunidad) => (o.estado === "abierta" && o.proxima_accion ? `${o.proxima_accion}${o.proxima_accion_at ? ` · ${fechaCorta(o.proxima_accion_at)}` : ""}` : "");
+/** Exporta la lista tal como se ve (filtros incluidos) a CSV para Excel. */
+function exportarCsv(lista: Oportunidad[], nombreEtapa: (id: string | null) => string) {
+  const cab = ["Oportunidad", "Etapa", "Estado", "Valor", "Fuente", "Propietario", "Teléfono", "Correo", "Qué necesita", "Etiquetas", "Próxima acción", "Creada", "Motivo"].map((h) => t(h));
+  const filas = lista.map((o) => [
+    o.nombre, t(o.etapa_nombre || nombreEtapa(o.etapa_id)), nombreEstado(o.estado), String(Number(o.valor_estimado || 0)).replace(".", locale() === "es-ES" ? "," : "."),
+    t(ORIGENES[o.origen] || o.origen), o.responsable_nombre || "", o.telefono || "", o.email || "", o.asunto || "", (o.etiquetas || []).join(", "),
+    textoAccion(o), new Date(o.created_at).toLocaleDateString(locale()), o.motivo_perdida || "",
+  ]);
+  const celda = (v: string) => (/[";\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const csv = "\ufeff" + [cab, ...filas].map((f) => f.map((v) => celda(String(v ?? ""))).join(";")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = `${t("oportunidades")}-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 const aInputFecha = (v: string | null) => {
   if (!v) return "";
   const d = new Date(v);
@@ -120,7 +139,7 @@ export default function Crm() {
   const { puede } = useOrganizacion();
   const editable = puede("clientes", "edicion");
   const [params, setParams] = useSearchParams();
-  const [pestana, setPestana] = useState<"oportunidades" | "configuracion">("oportunidades");
+  const [pestana, setPestana] = useState<"oportunidades" | "informes" | "configuracion">("oportunidades");
   const [config, setConfig] = useState<Config | null>(null);
   const [embudoId, setEmbudoId] = useState<string>("");
   const [lista, setLista] = useState<Oportunidad[]>([]);
@@ -129,7 +148,7 @@ export default function Crm() {
   const [q, setQ] = useState("");
   const [mias, setMias] = useState(false);
   const [estado, setEstado] = useState<Estado | "todas">("abierta");
-  const [vista, setVista] = useState<"tablero" | "lista">("tablero");
+  const [vista, setVista] = useState<"tablero" | "lista">(() => (typeof window !== "undefined" && window.innerWidth < 768 ? "lista" : "tablero"));
   const [miembros, setMiembros] = useState<Miembro[]>([]);
   const [nueva, setNueva] = useState(false);
   const [arrastrando, setArrastrando] = useState<string | null>(null);
@@ -216,7 +235,7 @@ export default function Crm() {
           <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white"><HeartHandshake size={19} className="text-red-600" /></div>
           <h1 className="text-xl font-extrabold text-slate-900">{t("CRM")}</h1>
           <nav className="flex gap-1">
-            {[["oportunidades", t("Oportunidades")], ...(editable ? [["configuracion", t("Embudos y cuestionario")]] : [])].map(([id, label]) => (
+            {[["oportunidades", t("Oportunidades")], ["informes", t("Informes")], ...(editable ? [["configuracion", t("Embudos y cuestionario")]] : [])].map(([id, label]) => (
               <button key={id} onClick={() => setPestana(id as any)}
                 className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${pestana === id ? "bg-red-50 text-red-700" : "text-slate-500 hover:text-slate-800"}`}>{label}</button>
             ))}
@@ -227,7 +246,9 @@ export default function Crm() {
         )}
       </div>
 
-      {pestana === "configuracion" && config ? (
+      {pestana === "informes" && config ? (
+        <InformesCrm embudos={config.embudos} embudoId={embudoId} setEmbudoId={setEmbudoId} />
+      ) : pestana === "configuracion" && config ? (
         <ConfiguracionCrm config={config} embudoId={embudoId} setEmbudoId={setEmbudoId} onGuardado={() => { void cargarConfig(); void cargar(); }} />
       ) : (
         <>
@@ -236,7 +257,9 @@ export default function Crm() {
               {config?.embudos.map((e) => <option key={e.id} value={e.id}>{t(e.nombre)}</option>)}
             </select>
             <span className="rounded-full bg-sky-50 px-3 py-1 text-xs font-bold text-sky-700">{tn(lista.length, "{n} oportunidad", "{n} oportunidades")}</span>
-            <div className="ml-auto flex overflow-hidden rounded-lg border border-slate-200">
+            <button onClick={() => exportarCsv(lista, nombreEtapa)} disabled={!lista.length} className={`${botonSec} ml-auto`} title={t("Exportar la lista a Excel (CSV)")}>
+              <Download size={14} />{" "}<span className="hidden sm:inline">{t("Exportar")}</span></button>
+            <div className="flex overflow-hidden rounded-lg border border-slate-200">
               {([["tablero", LayoutGrid], ["lista", List]] as const).map(([v, Icon]) => (
                 <button key={v} onClick={() => setVista(v)} aria-label={v === "tablero" ? t("Vista de tablero") : t("Vista de lista")} aria-pressed={vista === v}
                   className={`px-2.5 py-2 ${vista === v ? "bg-red-50 text-red-600" : "bg-white text-slate-500 hover:bg-slate-50"}`}><Icon size={15} /></button>
@@ -278,7 +301,28 @@ export default function Crm() {
           {cargando || !config ? (
             <div className="flex items-center gap-2 py-16 text-sm text-slate-500"><Loader2 size={16} className="animate-spin" />{" "}{t("Cargando oportunidades…")}</div>
           ) : vista === "lista" ? (
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+            <>
+            <div className="space-y-2 sm:hidden">
+              {lista.map((o) => (
+                <button key={o.id} type="button" onClick={() => abrir(o.id)}
+                  className={`grid w-full gap-1 rounded-xl border bg-white p-3 text-left ${vencida(o.proxima_accion_at) && o.estado === "abierta" ? "border-rose-200" : "border-slate-200"}`}>
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="min-w-0 truncate text-sm font-bold text-slate-800">{o.nombre}</span>
+                    <span className="shrink-0 tabular-nums text-sm font-semibold text-slate-700">{euros(o.valor_estimado)}</span>
+                  </span>
+                  <span className="flex flex-wrap items-center gap-1.5 text-[12px] text-slate-500">
+                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${ESTILO_ESTADO[o.estado]}`}>{nombreEstado(o.estado)}</span>
+                    <span>{t(o.etapa_nombre || nombreEtapa(o.etapa_id))}</span><span>·</span><span>{t(ORIGENES[o.origen] || o.origen)}</span>
+                  </span>
+                  {textoAccion(o) && (
+                    <span className={`flex items-start gap-1 text-[11px] ${vencida(o.proxima_accion_at) ? "peligro font-semibold text-rose-600" : "text-slate-500"}`}>
+                      <CalendarClock size={12} className="mt-px shrink-0" />{textoAccion(o)}</span>
+                  )}
+                </button>
+              ))}
+              {!lista.length && <p className="py-10 text-center text-sm text-slate-400">{t("No hay oportunidades con estos filtros")}</p>}
+            </div>
+            <div className="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white sm:block">
               <table className="w-full min-w-[880px] text-sm">
                 <thead><tr className="border-b border-slate-200 text-left text-[11px] font-bold uppercase tracking-wider text-slate-500">
                   {["Oportunidad", "Etapa", "Estado", "Valor", "Fuente", "Propietario", "Próxima acción"].map((h) => <th key={h} className="px-3 py-2.5">{t(h)}</th>)}
@@ -293,7 +337,7 @@ export default function Crm() {
                       <td className="px-3 py-2.5 text-slate-600">{t(ORIGENES[o.origen] || o.origen)}</td>
                       <td className="px-3 py-2.5 text-slate-600">{o.responsable_nombre || "—"}</td>
                       <td className={`px-3 py-2.5 ${vencida(o.proxima_accion_at) && o.estado === "abierta" ? "peligro font-semibold text-rose-600" : "text-slate-500"}`}>
-                        {o.proxima_accion ? `${o.proxima_accion}${o.proxima_accion_at ? ` · ${fechaCorta(o.proxima_accion_at)}` : ""}` : "—"}
+                        {textoAccion(o) || "—"}
                       </td>
                     </tr>
                   ))}
@@ -301,6 +345,7 @@ export default function Crm() {
                 </tbody>
               </table>
             </div>
+            </>
           ) : (
             <div className="overflow-x-auto pb-3">
               <div className="flex gap-3" style={{ width: "max-content" }}>
@@ -542,6 +587,7 @@ function FichaOportunidad({ id, config, editable, miembros, onClose, onCambio, o
   const [guardando, setGuardando] = useState(false);
   const [tipo, setTipo] = useState("llamada");
   const [nota, setNota] = useState("");
+  const [siguiente, setSiguiente] = useState<number | null>(null);
 
   const cargar = useCallback(async () => {
     const r = await apiFetch(`/api/crm/oportunidades/${id}`, { getToken });
@@ -562,6 +608,16 @@ function FichaOportunidad({ id, config, editable, miembros, onClose, onCambio, o
     setGuardando(true);
     const r = await apiFetch(`/api/crm/oportunidades/${id}`, { method: "PUT", getToken, body: JSON.stringify(cuerpo) });
     setGuardando(false);
+    if (r?.conflicto) {
+      const recargar = await confirmar({
+        titulo: t("Otra persona ha cambiado esta oportunidad"),
+        mensaje: r.quien ? t("{quien} la ha modificado mientras la editabas. Si la recargas verás sus cambios, pero perderás los tuyos sin guardar.", { quien: r.quien })
+          : t("Alguien la ha modificado mientras la editabas. Si la recargas verás sus cambios, pero perderás los tuyos sin guardar."),
+        confirmar: t("Recargar"), cancelar: t("Seguir editando"),
+      });
+      if (recargar) { await cargar(); onCambio(); }
+      return false;
+    }
     if (r?.success === false) { aviso.error(r.error); return false; }
     aviso.ok(mensaje); await cargar(); onCambio();
     return true;
@@ -571,6 +627,7 @@ function FichaOportunidad({ id, config, editable, miembros, onClose, onCambio, o
     for (const k of CLAVES) cuerpo[k] = v[k];
     cuerpo.etiquetas = v.etiquetas; cuerpo.campos = v.campos;
     if (!cuerpo.responsable_user_id) delete cuerpo.responsable_user_id;
+    cuerpo.version = o?.updated_at;
     return enviar(cuerpo);
   };
   const cambiarEtapa = (etapaId: string) => {
@@ -601,7 +658,14 @@ function FichaOportunidad({ id, config, editable, miembros, onClose, onCambio, o
     if (!nota.trim()) return;
     const r = await apiFetch(`/api/crm/oportunidades/${id}/actividades`, { method: "POST", getToken, body: JSON.stringify({ tipo, texto: nota }) });
     if (r?.success === false) { aviso.error(r.error); return; }
-    setNota(""); await cargar(); onCambio();
+    if (siguiente && o?.estado === "abierta") {
+      // A las 10:00 del día elegido (hora del navegador).
+      const d = new Date(); d.setDate(d.getDate() + siguiente); d.setHours(10, 0, 0, 0);
+      const s = await apiFetch(`/api/crm/oportunidades/${id}`, { method: "PUT", getToken,
+        body: JSON.stringify({ proxima_accion: o.proxima_accion || t("Seguimiento"), proxima_accion_at: d.toISOString() }) });
+      if (s?.success === false) aviso.error(s.error);
+    }
+    setNota(""); setSiguiente(null); await cargar(); onCambio();
   };
 
   return (
@@ -684,7 +748,18 @@ function FichaOportunidad({ id, config, editable, miembros, onClose, onCambio, o
                   })}
                 </div>
                 <textarea id="crm-nota" value={nota} onChange={(e) => setNota(e.target.value)} rows={2} placeholder={t("¿Qué se ha hablado?")} className={campo} />
-                <button onClick={() => void anadir()} disabled={!nota.trim()} className={botonSec}>{t("Añadir al historial")}</button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button onClick={() => void anadir()} disabled={!nota.trim()} className={botonSec}>{t("Añadir al historial")}</button>
+                  {o.estado === "abierta" && (
+                    <>
+                      <span className="ml-1 text-[11px] text-slate-500">{t("Siguiente seguimiento:")}</span>
+                      {[[1, t("mañana")], [3, t("en 3 días")], [7, t("en una semana")]].map(([d, l]) => (
+                        <button key={d} type="button" onClick={() => setSiguiente((x) => (x === d ? null : (d as number)))} aria-pressed={siguiente === d}
+                          className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${siguiente === d ? "border-red-200 bg-red-50 text-red-700" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>{l}</button>
+                      ))}
+                    </>
+                  )}
+                </div>
               </div>
             )}
             <ol className="space-y-3">
@@ -777,6 +852,12 @@ function ConfiguracionCrm({ config, embudoId, setEmbudoId, onGuardado }: { confi
     if (r?.success === false) { aviso.error(r.error); return; }
     aviso.ok(t("Embudo creado: ponle nombre y sus etapas")); setEmbudoId(r.data.id); onGuardado();
   };
+  const borrarEmbudo = async () => {
+    if (!(await confirmar({ titulo: t("¿Eliminar el embudo «{nombre}»?", { nombre: embudo.nombre }), mensaje: t("Solo se puede si no tiene oportunidades. Se borran también sus etapas."), confirmar: t("Eliminar"), peligro: true }))) return;
+    const r = await apiFetch(`/api/crm/embudos/${embudo.id}`, { method: "DELETE", getToken });
+    if (r?.success === false) { aviso.error(r.error); return; }
+    aviso.ok(t("Embudo eliminado")); setEmbudoId(config.embudos.find((e) => e.id !== embudo.id)?.id || ""); onGuardado();
+  };
   const guardarCampos = async () => {
     setGuardando("campos");
     const lista = campos.map((c) => ({ id: c.id, nombre: c.nombre, tipo: c.tipo, opciones: String(c.opcionesTexto || "").split("\n").map((s: string) => s.trim()).filter(Boolean) }));
@@ -794,11 +875,14 @@ function ConfiguracionCrm({ config, embudoId, setEmbudoId, onGuardado }: { confi
         <div className="flex flex-wrap items-end gap-3">
           <label><span className={etiqueta}>{t("Embudo")}</span>
             <select id="crm-cfg-embudo" value={embudo.id} onChange={(e) => setEmbudoId(e.target.value)} className={`${campo} min-w-[200px]`}>
-              {config.embudos.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
+              {config.embudos.map((e) => <option key={e.id} value={e.id}>{t(e.nombre)}</option>)}
             </select></label>
           <label className="min-w-[220px] flex-1"><span className={etiqueta}>{t("Nombre")}</span>
             <input id="crm-cfg-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} className={campo} /></label>
           <button onClick={() => void nuevoEmbudo()} className={botonSec}><Plus size={14} />{" "}{t("Nuevo embudo")}</button>
+          {config.embudos.length > 1 && (
+            <button onClick={() => void borrarEmbudo()} className={`${botonSec} peligro text-red-600`}><Trash2 size={14} />{" "}{t("Eliminar embudo")}</button>
+          )}
         </div>
         <p className="text-xs text-slate-500">{t("Cada etapa puede tener reglas:")}{" "}<b>{t("avisar al propietario")}</b>{" "}{t("cuando una oportunidad entra, poner una")}{" "}<b>{t("próxima acción")}</b>{" "}{t("automática y, si sigue sin moverse unas horas,")}{" "}<b>{t("pasarla a otra etapa")}</b>{" "}{t("(por ejemplo, «No respondió» → «No respondió (48h)»). Las de tipo Ganada o Perdida cambian el estado.")}</p>
         <div className="space-y-2">
