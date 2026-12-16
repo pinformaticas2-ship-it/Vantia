@@ -1,0 +1,6 @@
+{
+  // El editor usa el TypeScript del frontend (el mismo con el que se compila),
+  // no el que trae VS Code: así no marca errores que el proyecto no tiene.
+  "typescript.tsdk": "lextech-erp/frontend/node_modules/typescript/lib",
+  "typescript.enablePromptUseWorkspaceTsdk": true
+}
