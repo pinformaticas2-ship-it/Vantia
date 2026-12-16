@@ -4004,6 +4004,10 @@ export async function runMigrations(): Promise<void> {
         `CREATE INDEX IF NOT EXISTS idx_exp_vistas_user ON expediente_vistas_guardadas (organizacion_id, user_id)`,
         // Idioma del correo y de la página de firma (16/12/2026)
         `ALTER TABLE firmas_documentos ADD COLUMN IF NOT EXISTS idioma VARCHAR(5)`,
+        // Adjuntos de tareas también en Drive/Dropbox del despacho (16/12/2026)
+        `ALTER TABLE task_files ADD COLUMN IF NOT EXISTS storage_provider VARCHAR(20)`,
+        `ALTER TABLE task_files ADD COLUMN IF NOT EXISTS drive_file_id VARCHAR(200)`,
+        `ALTER TABLE task_files ADD COLUMN IF NOT EXISTS dropbox_file_id VARCHAR(300)`,
         `CREATE TABLE IF NOT EXISTS resumen_semanal_envios (
            organizacion_id  UUID NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
            user_id          VARCHAR(150) NOT NULL,

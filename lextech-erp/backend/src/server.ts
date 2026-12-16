@@ -68,6 +68,7 @@ import { startPlazoPushScheduler } from './services/plazoPushScheduler';
 import { startSoporteRetencionScheduler } from './services/soporteRetencion';
 import { startVistasScheduler } from './services/vistasAutomation';
 import { startResumenSemanalScheduler } from './services/resumenSemanal';
+import { startSubidaPendientesTareas } from './services/archivosTareaNube';
 import { startImapAutoSync } from './services/imapAutoSync';
 import { startVistasIdle } from './services/vistasIdle';
 import { heartbeatEnd } from './utils/heartbeat';
@@ -466,6 +467,7 @@ runMigrations().then(() => {
     startVistasScheduler();
     startRecordatoriosClientesScheduler();
     startResumenSemanalScheduler();
+    startSubidaPendientesTareas();
     startMotorAutomatizaciones();
     startCrmReglas();
     // ...y aviso inmediato (IMAP IDLE) en cuanto entra un correo al buzón vigilado.

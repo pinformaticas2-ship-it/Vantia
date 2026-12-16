@@ -74,7 +74,7 @@ function ensureClientDir(clientId: string) {
 // adjuntos de EXPEDIENTES se guardan en Drive (alcance acordado); los de
 // clientes (DNI, etc.) siguen solo en disco local. Por eso primero hay que
 // comprobar si el id es un expediente antes de intentar nada con Drive.
-async function getExpedienteDriveContext(clientId: string): Promise<{ organizacionId: string; expedienteName: string } | null> {
+export async function getExpedienteDriveContext(clientId: string): Promise<{ organizacionId: string; expedienteName: string } | null> {
   const r = await pool.query(
     `SELECT organizacion_id, anio, num_exp, descripcion FROM expedientes WHERE id = $1`,
     [clientId],

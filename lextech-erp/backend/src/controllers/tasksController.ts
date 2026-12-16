@@ -7,6 +7,7 @@ import { TEMP_ROOT, UPLOADS_CLIENTS_ROOT as CLIENT_UPLOADS_ROOT } from '../confi
 import { logActivity, logActivityForReq, resolveUserName } from './activityController';
 import { setFlagsFromString } from 'v8';
 import { emitirConCliente, emitirEvento } from '../services/motorAutomatizaciones';
+import { asegurarArchivoTareaEnDisco, subirArchivoTareaANube, borrarArchivoTareaDeNube } from '../services/archivosTareaNube';
 
 const LIBREOFFICE_ENABLED =
   String(process.env.ENABLE_LIBREOFFICE_PREVIEW || "true").trim().toLowerCase() !== "false";
@@ -434,6 +435,8 @@ export const uploadTaskFiles = async (req: any, res: Response) => {
       );
       inserted.push(result.rows[0]);
     }
+    // A la nube del despacho, sin esperar (si la tarea es de un expediente)
+    for (const f of inserted) void subirArchivoTareaANube(id, f.stored_name);
 
     await logActivityForReq(req, `Adjuntos añadidos a actuación`, 'TASK', id);
     res.status(201).json({ success: true, data: inserted });
@@ -481,7 +484,7 @@ export const downloadTaskFile = async (req: any, res: Response) => {
     }
 
     const { stored_name, original_name, mimetype } = fileRow;
-    const filePath = path.join(TASK_FILES_ROOT, id, stored_name);
+    const filePath = await asegurarArchivoTareaEnDisco(id, stored_name);
     if (!fs.existsSync(filePath)) {
       return res.status(404).json({ success: false, error: 'Archivo no encontrado en disco.' });
     }
@@ -527,7 +530,7 @@ export const downloadTaskFileByToken = async (req: any, res: Response) => {
     }
 
     const { stored_name, original_name, mimetype } = fileRow;
-    const filePath = path.join(TASK_FILES_ROOT, data.taskId, stored_name);
+    const filePath = await asegurarArchivoTareaEnDisco(data.taskId, stored_name);
     if (!fs.existsSync(filePath)) {
       return res.status(404).json({ success: false, error: 'Archivo no encontrado en disco.' });
     }
@@ -566,7 +569,7 @@ export const syncTaskFileByToken = async (req: any, res: Response) => {
     }
 
     const { stored_name, original_name } = fileRow.rows[0];
-    const filePath = path.join(TASK_FILES_ROOT, data.taskId, stored_name);
+    const filePath = await asegurarArchivoTareaEnDisco(data.taskId, stored_name);
     if (!fs.existsSync(filePath)) {
       return res.status(404).json({ success: false, error: 'Archivo no encontrado en disco.' });
     }
@@ -577,6 +580,7 @@ export const syncTaskFileByToken = async (req: any, res: Response) => {
     }
 
     fs.writeFileSync(filePath, body);
+    void subirArchivoTareaANube(data.taskId, stored_name);
     const stat = fs.statSync(filePath);
 
     await pool.query(
@@ -747,7 +751,7 @@ export const previewTaskWordAsPdf = async (req: any, res: Response) => {
       return res.status(400).json({ success: false, error: 'Este archivo no es Word.' });
     }
 
-    const sourcePath = path.join(TASK_FILES_ROOT, id, stored_name);
+    const sourcePath = await asegurarArchivoTareaEnDisco(id, stored_name);
     if (!fs.existsSync(sourcePath)) {
       return res.status(404).json({ success: false, error: 'Archivo no encontrado en disco.' });
     }
@@ -915,7 +919,7 @@ export const previewTaskWordAsHtml = async (req: any, res: Response) => {
       return res.status(400).json({ success: false, error: 'Este archivo no es Word.' });
     }
 
-    const filePath = path.join(TASK_FILES_ROOT, id, stored_name);
+    const filePath = await asegurarArchivoTareaEnDisco(id, stored_name);
     if (!fs.existsSync(filePath)) {
       return res.status(404).json({ success: false, error: 'Archivo no encontrado en disco.' });
     }
@@ -1135,7 +1139,7 @@ export const deleteTaskFile = async (req: any, res: Response) => {
     const result = await pool.query(
       `DELETE FROM task_files
        WHERE id = $1 AND task_id = $2
-       RETURNING stored_name, original_name`,
+       RETURNING stored_name, original_name, storage_provider, drive_file_id, dropbox_file_id`,
       [fileId, id]
     );
     if (!result.rows.length) {
@@ -1143,6 +1147,8 @@ export const deleteTaskFile = async (req: any, res: Response) => {
     }
 
     const { stored_name, original_name } = result.rows[0];
+    const { rows: [tk] } = await pool.query(`SELECT expediente_id FROM client_tasks WHERE id = $1`, [id]);
+    borrarArchivoTareaDeNube(result.rows[0], tk?.expediente_id || null);
     const filePath = path.join(TASK_FILES_ROOT, id, stored_name);
     if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
 

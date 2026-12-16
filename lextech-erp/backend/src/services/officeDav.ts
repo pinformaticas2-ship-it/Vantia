@@ -18,7 +18,7 @@ import path from 'path';
 import express, { Router, Request, Response } from 'express';
 import pool from '../config/database';
 import { ensureFileOnDisk, overwriteClientFileContent } from '../controllers/filesController';
-import { TASK_FILES_ROOT } from '../controllers/tasksController';
+import { asegurarArchivoTareaEnDisco, subirArchivoTareaANube } from './archivosTareaNube';
 import { logActivity, resolveUserName } from '../controllers/activityController';
 
 const TTL_MS = 24 * 60 * 60 * 1000;
@@ -96,7 +96,7 @@ export async function archivoDe(o: DavObjetivo): Promise<Archivo | null> {
       WHERE tf.id::text = $1 AND tf.task_id::text = $2 AND t.organizacion_id = $3 LIMIT 1`, [o.f, o.p, o.o]);
   const r = rows[0];
   if (!r) return null;
-  const ruta = path.join(TASK_FILES_ROOT, o.p, r.stored_name);
+  const ruta = await asegurarArchivoTareaEnDisco(o.p, r.stored_name);
   if (!fs.existsSync(ruta)) return null;
   const st = fs.statSync(ruta);
   return { ruta, nombre: r.original_name, mime: r.mimetype || 'application/octet-stream', tam: st.size, mtime: st.mtime };
@@ -110,6 +110,7 @@ export async function guardar(o: DavObjetivo, cuerpo: Buffer, origen = 'Office d
   const a = await archivoDe(o);
   if (!a) return 404;
   fs.writeFileSync(a.ruta, cuerpo);
+  void subirArchivoTareaANube(o.p, path.basename(a.ruta));
   await pool.query(`UPDATE task_files SET size_bytes = $1, updated_at = NOW() WHERE id = $2 AND task_id = $3`, [cuerpo.length, o.f, o.p]);
   await logActivity(o.u, await nombreDe(o.u), `Adjunto actualizado desde ${origen}: ${a.nombre}`, 'TASK', o.p, a.nombre, { eventType: 'UPDATE' }).catch(() => {});
   return 200;
