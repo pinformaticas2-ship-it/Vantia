@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@clerk/clerk-react";
-import { CheckCircle2, Clock, Copy, FileSignature, Loader2, Send, X, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, Copy, FileSignature, Loader2, PenTool, Send, X, XCircle } from "lucide-react";
 import { apiFetch } from "../../lib/api";
 import { aviso, confirmar } from "../../lib/avisos";
 import { t } from "../../lib/i18n";
@@ -11,6 +11,9 @@ import { t } from "../../lib/i18n";
 // genera un enlace personal (y lo envía por correo con la cuenta del despacho
 // si se pide); quien firma lo lee y firma con el dedo o el ratón, y el PDF
 // firmado —con su hoja de evidencias— aparece solo en los adjuntos.
+// «Firmar aquí» (16/12/2026) abre ese mismo enlace en este equipo, para que la
+// persona firme en el despacho con la tableta Wacom STU (o en la pantalla).
+const firmarAqui = (enlace: string) => window.open(enlace, "_blank", "noopener");
 
 const ESTADO: Record<string, { l: string; cls: string; icon: any }> = {
   pendiente: { l: "Esperando firma", cls: "bg-amber-50 text-amber-700 border-amber-200", icon: Clock },
@@ -73,6 +76,8 @@ export default function FirmasExpediente({ expediente, cliente, locked, onCambio
                   <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold ${e.cls}`}><e.icon size={11} />{t(e.l)}</span>
                   {f.estado === "pendiente" && (
                     <>
+                      <button type="button" onClick={() => firmarAqui(`${base}/firmar/${f.token}`)} title={t("Firmar aquí ahora, en este equipo (con la Wacom o en la pantalla)")}
+                        className="inline-flex h-7 items-center gap-1 rounded-lg border border-violet-200 bg-violet-50 px-2 text-[11px] font-bold text-violet-700 hover:bg-violet-100"><PenTool size={12} />{t("Firmar aquí")}</button>
                       <button type="button" onClick={() => void copiar(f.token)} title={t("Copiar enlace")} className="h-7 w-7 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center"><Copy size={13} /></button>
                       {!locked && <button type="button" onClick={() => void anular(f)} title={t("Anular")} className="peligro h-7 w-7 rounded-lg border border-slate-200 text-slate-400 hover:text-red-600 flex items-center justify-center"><X size={13} /></button>}
                     </>
@@ -130,6 +135,10 @@ function NuevaFirma({ expediente, cliente, onClose }: { expediente: any; cliente
               <input readOnly value={hecho.enlace} aria-label={t("Enlace")} className={inp + " font-mono text-xs"} onFocus={(e) => e.target.select()} />
               <button type="button" onClick={() => navigator.clipboard.writeText(hecho.enlace).then(() => aviso.ok(t("Enlace copiado")))} className="rounded-lg border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"><Copy size={13} /></button>
             </div>
+            <button type="button" onClick={() => firmarAqui(hecho.enlace)}
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-bold text-white hover:bg-violet-700">
+              <PenTool size={13} />{t("Firmar aquí ahora (Wacom o pantalla)")}
+            </button>
             <a href={`https://wa.me/?text=${encodeURIComponent(`${t("Hola, te envío este documento para que lo leas y lo firmes:")} ${hecho.enlace}`)}`} target="_blank" rel="noopener noreferrer"
               className="inline-flex text-xs font-bold text-emerald-700 hover:underline">{t("Mandarlo por WhatsApp")}</a>
             <p className="text-xs text-slate-500">{t("Caduca en 30 días. Cuando lo firmen, el PDF firmado aparecerá en Adjuntos y te llegará un aviso.")}</p>

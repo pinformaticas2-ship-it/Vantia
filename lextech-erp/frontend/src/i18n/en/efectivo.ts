@@ -53,4 +53,9 @@ registrarEn({
   "Se ha desconectado la tableta de firma.": "The signature pad has been disconnected.", "No se pudo conectar la tableta.": "Could not connect the pad.",
   "No se pudo abrir la tableta de firma. Cierra cualquier otro programa de Wacom que la esté usando y vuelve a intentarlo. ({e})":
     "Could not open the signature pad. Close any other Wacom software using it and try again. ({e})",
+  // Wacom en el editor de PDF y en las firmas del expediente (16/12/2026)
+  "Firma en la tableta Wacom, con el ratón o con el dedo. Después pulsa en el PDF donde quieras ponerla.":
+    "Sign on the Wacom pad, with the mouse or with your finger. Then click on the PDF where you want to place it.",
+  "Firmar aquí": "Sign here now", "Firmar aquí ahora (Wacom o pantalla)": "Sign here now (Wacom or screen)",
+  "Firmar aquí ahora, en este equipo (con la Wacom o en la pantalla)": "Sign here now, on this computer (with the Wacom or on screen)",
 });

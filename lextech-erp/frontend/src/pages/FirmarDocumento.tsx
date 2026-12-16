@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { CheckCircle2, Eraser, FileSignature, Loader2, ShieldCheck } from "lucide-react";
+import { CheckCircle2, FileSignature, Loader2, ShieldCheck } from "lucide-react";
+import PanelFirma, { type PanelFirmaRef } from "../components/PanelFirma";
 import { t } from "../lib/i18n";
 
 // ── Página pública para firmar un documento (01/12/2026) ────────────────────
 // Se abre con el enlace personal que manda el despacho. Muestra el documento
 // (con pdf.js, para que se vea también en el móvil), pide confirmar que se ha
-// leído y una firma dibujada con el dedo o el ratón.
+// leído y una firma: con el dedo o el ratón, o con una tableta Wacom STU si
+// quien firma está en un ordenador con ella (por ejemplo, en el despacho).
 
 let pdfjsPromise: Promise<any> | null = null;
 function cargarPdfjs() {
@@ -57,51 +59,12 @@ function PaginasPdf({ url }: { url: string }) {
   );
 }
 
-function LienzoFirma({ onCambio }: { onCambio: (png: string | null) => void }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const dibujando = useRef(false);
-  const trazos = useRef(0);
-  useEffect(() => {
-    const c = ref.current!;
-    const ajustar = () => {
-      const r = c.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      c.width = r.width * dpr; c.height = r.height * dpr;
-      const ctx = c.getContext("2d")!;
-      ctx.scale(dpr, dpr); ctx.lineWidth = 2.2; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#0f172a";
-      trazos.current = 0; onCambio(null);
-    };
-    ajustar();
-    window.addEventListener("resize", ajustar);
-    return () => window.removeEventListener("resize", ajustar);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const pos = (e: React.PointerEvent) => { const r = ref.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-  const down = (e: React.PointerEvent) => {
-    e.preventDefault(); ref.current!.setPointerCapture(e.pointerId); dibujando.current = true;
-    const ctx = ref.current!.getContext("2d")!; const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 0.1, p.y + 0.1); ctx.stroke();
-  };
-  const move = (e: React.PointerEvent) => { if (!dibujando.current) return; const ctx = ref.current!.getContext("2d")!; const p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); };
-  const up = () => {
-    if (!dibujando.current) return;
-    dibujando.current = false; trazos.current++;
-    onCambio(trazos.current >= 1 ? ref.current!.toDataURL("image/png") : null);
-  };
-  const borrar = () => { const c = ref.current!; c.getContext("2d")!.clearRect(0, 0, c.width, c.height); trazos.current = 0; onCambio(null); };
-  return (
-    <div>
-      <canvas ref={ref} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}
-        aria-label={t("Zona para firmar")} role="img"
-        className="w-full h-44 rounded-xl border-2 border-dashed border-slate-300 bg-white touch-none cursor-crosshair" />
-      <button type="button" onClick={borrar} className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-800"><Eraser size={12} />{t("Borrar y repetir")}</button>
-    </div>
-  );
-}
-
 export default function FirmarDocumento() {
   const { token } = useParams<{ token: string }>();
   const [info, setInfo] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
-  const [firma, setFirma] = useState<string | null>(null);
+  const [hayFirma, setHayFirma] = useState(false);
+  const panel = useRef<PanelFirmaRef>(null);
   const [acepto, setAcepto] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [firmado, setFirmado] = useState(false);
@@ -113,6 +76,7 @@ export default function FirmarDocumento() {
   }, [token]);
 
   const enviar = async () => {
+    const firma = panel.current?.png();
     if (!firma || !acepto) return;
     setEnviando(true); setError(null);
     try {
@@ -151,13 +115,13 @@ export default function FirmarDocumento() {
             <PaginasPdf url={`/api/public/firma/${token}/pdf`} />
             <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
               <h2 className="text-sm font-bold text-slate-900">{t("Tu firma")}</h2>
-              <LienzoFirma onCambio={setFirma} />
+              <PanelFirma ref={panel} deshabilitado={enviando} onCambio={(hay) => setHayFirma(hay)} />
               <label className="flex items-start gap-2 text-sm text-slate-700">
                 <input type="checkbox" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} className="mt-1 accent-red-600" />
                 <span>{t("He leído el documento y lo firmo como {n}{nif}.", { n: info.firmante, nif: info.nif ? ` (${info.nif})` : "" })}</span>
               </label>
               {error && <p className="text-sm text-red-700">{error}</p>}
-              <button type="button" onClick={() => void enviar()} disabled={!firma || !acepto || enviando}
+              <button type="button" onClick={() => void enviar()} disabled={!hayFirma || !acepto || enviando}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-3 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50">
                 {enviando ? <Loader2 size={16} className="animate-spin" /> : <FileSignature size={16} />}{t("Firmar")}
               </button>

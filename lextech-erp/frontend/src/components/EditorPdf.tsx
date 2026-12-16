@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   X, Loader2, MousePointer2, Type, Highlighter, PenLine, Check, PenTool, Undo2, Trash2, RotateCw,
-  ZoomIn, ZoomOut, Save, Copy, Download, ExternalLink, ListChecks, Eraser, AlertTriangle,
+  ZoomIn, ZoomOut, Save, Copy, Download, ExternalLink, ListChecks, AlertTriangle,
 } from "lucide-react";
 import { t } from "../lib/i18n";
 import { confirmar } from "../lib/avisos";
+import PanelFirma, { type PanelFirmaRef } from "./PanelFirma";
 
 // ── Editor de PDF dentro de Vantia (09/12/2026) ─────────────────────────────
 // Abrir un PDF sin instalar nada y: escribir texto, resaltar, dibujar a mano,
@@ -471,44 +472,22 @@ function PaginaPdf({ pg, indice, zoom, cursor, items, seleccion, editando, rotac
 }
 
 // ── Firma a mano ────────────────────────────────────────────────────────────
+// Con la tableta Wacom STU (si está conectada) o con el ratón, el lápiz o el
+// dedo: el mismo panel que los recibos en efectivo (16/12/2026).
 function PedirFirma({ onCancelar, onListo }: { onCancelar: () => void; onListo: (png: string, aspecto: number) => void }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const dibujando = useRef(false);
+  const panel = useRef<PanelFirmaRef>(null);
   const [vacia, setVacia] = useState(true);
-  const caja = useRef({ x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity });
-  useEffect(() => {
-    const c = ref.current!;
-    const r = c.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    c.width = r.width * dpr; c.height = r.height * dpr;
-    const ctx = c.getContext("2d")!;
-    ctx.scale(dpr, dpr); ctx.lineWidth = 2.4; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#0f172a";
-  }, []);
-  const pos = (e: React.PointerEvent) => { const r = ref.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-  const anotar = (p: { x: number; y: number }) => { const b = caja.current; b.x1 = Math.min(b.x1, p.x); b.y1 = Math.min(b.y1, p.y); b.x2 = Math.max(b.x2, p.x); b.y2 = Math.max(b.y2, p.y); };
-  const down = (e: React.PointerEvent) => { e.preventDefault(); ref.current!.setPointerCapture(e.pointerId); dibujando.current = true; const ctx = ref.current!.getContext("2d")!; const p = pos(e); anotar(p); ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 0.1, p.y + 0.1); ctx.stroke(); };
-  const move = (e: React.PointerEvent) => { if (!dibujando.current) return; const ctx = ref.current!.getContext("2d")!; const p = pos(e); anotar(p); ctx.lineTo(p.x, p.y); ctx.stroke(); };
-  const up = () => { if (dibujando.current) { dibujando.current = false; setVacia(false); } };
-  const borrar = () => { const c = ref.current!; c.getContext("2d")!.clearRect(0, 0, c.width, c.height); caja.current = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity }; setVacia(true); };
-  // Se recorta a lo dibujado, con fondo transparente.
   const listo = () => {
-    const c = ref.current!; const dpr = window.devicePixelRatio || 1; const b = caja.current; const m = 6;
-    const x = Math.max(0, (b.x1 - m) * dpr), y = Math.max(0, (b.y1 - m) * dpr);
-    const w = Math.min(c.width - x, (b.x2 - b.x1 + 2 * m) * dpr), h = Math.min(c.height - y, (b.y2 - b.y1 + 2 * m) * dpr);
-    const o = document.createElement("canvas"); o.width = Math.max(1, w); o.height = Math.max(1, h);
-    o.getContext("2d")!.drawImage(c, x, y, w, h, 0, 0, w, h);
-    onListo(o.toDataURL("image/png"), Math.max(0.5, w / Math.max(1, h)));
+    const f = panel.current?.firma();
+    if (f) onListo(f.png, f.aspecto);
   };
   return (
     <div className="fixed inset-0 z-[10045] flex items-center justify-center bg-slate-900/40 p-4" onPointerDown={onCancelar}>
-      <div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl" onPointerDown={(e) => e.stopPropagation()}>
+      <div className="w-full max-w-xl rounded-2xl bg-white p-5 shadow-2xl" onPointerDown={(e) => e.stopPropagation()}>
         <p className="text-sm font-bold text-slate-900">{t("Tu firma")}</p>
-        <p className="mb-3 mt-0.5 text-xs text-slate-500">{t("Firma con el ratón o con el dedo. Después pulsa en el PDF donde quieras ponerla.")}</p>
-        <canvas ref={ref} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}
-          className="h-44 w-full cursor-crosshair touch-none rounded-xl border-2 border-dashed border-slate-300 bg-white" aria-label={t("Zona para firmar")} role="img" />
-        <div className="mt-3 flex items-center gap-2">
-          <button type="button" onClick={borrar} className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-slate-800"><Eraser size={12} />{t("Borrar y repetir")}</button>
-          <span className="flex-1" />
+        <p className="mb-3 mt-0.5 text-xs text-slate-500">{t("Firma en la tableta Wacom, con el ratón o con el dedo. Después pulsa en el PDF donde quieras ponerla.")}</p>
+        <PanelFirma ref={panel} onCambio={(hay) => setVacia(!hay)} />
+        <div className="mt-3 flex items-center justify-end gap-2">
           <button type="button" onClick={onCancelar} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">{t("Cancelar")}</button>
           <button type="button" disabled={vacia} onClick={listo} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50">{t("Usar esta firma")}</button>
         </div>
