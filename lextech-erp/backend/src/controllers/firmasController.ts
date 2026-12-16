@@ -71,7 +71,22 @@ export async function crearFirma(req: Request, res: Response) {
        RETURNING id, documento, token, estado, firmante_nombre, firmante_email, firmante_nif, expires_at, created_at`,
       [org(req), req.params.id, fileId, documento.slice(0, 300), token, firmante, correo || null, String(nif || '').trim().slice(0, 30) || null, hash, pdf, uid(req)]);
     const base = /^https?:\/\/[^\s/]+$/i.test(String(enlaceBase || '')) ? String(enlaceBase) : (process.env.FRONTEND_URL || '').replace(/\/$/, '');
-    const enlace = `${base}/firmar/${token}`;
+    // Idioma de quien firma (16/12/2026): el que se pida o el de su ficha de
+    // cliente (mismo correo); si no, español. Correo y página de firma, en ese idioma.
+    let idioma = req.body?.idioma === 'en' || req.body?.idioma === 'es' ? req.body.idioma : null;
+    if (!idioma && correo) {
+      const { rows: [c] } = await pool.query(
+        // Varias fichas pueden compartir correo (p. ej. familiares): primero la de su nombre, luego el titular.
+        `SELECT idioma FROM entities en WHERE organizacion_id = $1 AND lower(email) = lower($2)
+          ORDER BY (unaccent(lower(TRIM(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')))) = unaccent(lower($4))) DESC,
+                   (en.id = (SELECT cliente_id FROM expedientes WHERE id = $3)) DESC
+          LIMIT 1`, [org(req), correo, req.params.id, firmante]).catch(() => ({ rows: [] as any[] }));
+      idioma = c?.idioma === 'en' ? 'en' : 'es';
+    }
+    idioma = idioma || 'es';
+    await pool.query(`UPDATE firmas_documentos SET idioma = $2 WHERE id = $1`, [firma.id, idioma]).catch(() => {});
+    const enlace = `${base}/firmar/${token}${idioma === 'en' ? '?lang=en' : ''}`;
+    const en = idioma === 'en';
     let enviado: string | null = null;
     let avisoEnvio: string | null = null;
     if (enviar && correo) {
@@ -79,12 +94,12 @@ export async function crearFirma(req: Request, res: Response) {
         const { rows: [o] } = await pool.query(`SELECT nombre FROM organizaciones WHERE id = $1`, [org(req)]);
         await enviarCorreoDelDespacho(org(req), {
           to: [correo],
-          subject: `Documento para firmar: ${documento}`,
-          html: `<p>Hola, ${escaparHtml(firmante)}:</p>
-<p>${escaparHtml(o?.nombre || 'El despacho')} te envía <strong>${escaparHtml(documento)}</strong> para que lo leas y lo firmes.</p>
+          subject: en ? `Document to sign: ${documento}` : `Documento para firmar: ${documento}`,
+          html: `<p>${en ? 'Hello' : 'Hola'}, ${escaparHtml(firmante)}:</p>
+<p>${escaparHtml(o?.nombre || (en ? 'The firm' : 'El despacho'))} ${en ? 'is sending you' : 'te envía'} <strong>${escaparHtml(documento)}</strong> ${en ? 'to read and sign.' : 'para que lo leas y lo firmes.'}</p>
 ${mensaje ? `<p>${escaparHtml(String(mensaje).slice(0, 2000)).replace(/\n/g, '<br>')}</p>` : ''}
-<p><a href="${escaparHtml(enlace)}" style="display:inline-block;padding:10px 18px;background:#b91c1c;color:#fff;border-radius:8px;text-decoration:none;font-weight:bold">Leer y firmar</a></p>
-<p style="color:#64748b;font-size:12px">El enlace es personal y caduca en 30 días. Si no esperabas este correo, ignóralo.</p>`,
+<p><a href="${escaparHtml(enlace)}" style="display:inline-block;padding:10px 18px;background:#b91c1c;color:#fff;border-radius:8px;text-decoration:none;font-weight:bold">${en ? 'Read and sign' : 'Leer y firmar'}</a></p>
+<p style="color:#64748b;font-size:12px">${en ? 'This link is personal and expires in 30 days. If you were not expecting this email, please ignore it.' : 'El enlace es personal y caduca en 30 días. Si no esperabas este correo, ignóralo.'}</p>`,
         });
         enviado = correo;
       } catch (e: any) {

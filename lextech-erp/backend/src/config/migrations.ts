@@ -4002,6 +4002,8 @@ export async function runMigrations(): Promise<void> {
            created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
          )`,
         `CREATE INDEX IF NOT EXISTS idx_exp_vistas_user ON expediente_vistas_guardadas (organizacion_id, user_id)`,
+        // Idioma del correo y de la página de firma (16/12/2026)
+        `ALTER TABLE firmas_documentos ADD COLUMN IF NOT EXISTS idioma VARCHAR(5)`,
         `CREATE TABLE IF NOT EXISTS resumen_semanal_envios (
            organizacion_id  UUID NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
            user_id          VARCHAR(150) NOT NULL,

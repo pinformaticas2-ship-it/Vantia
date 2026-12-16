@@ -19,6 +19,14 @@ export const IDIOMAS: { valor: Idioma; label: string; nativo: string }[] = [
 const CLAVE_PREFS = 'vantia.preferencias';
 
 function idiomaGuardado(): Idioma {
+  // La página pública de firma (quien firma no es usuario de Vantia) llega con
+  // ?lang=en desde el correo, en el idioma del cliente (16/12/2026).
+  try {
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/firmar/')) {
+      const l = new URLSearchParams(window.location.search).get('lang');
+      if (l === 'en' || l === 'es') return l;
+    }
+  } catch { /* sin URL */ }
   try {
     const raw = localStorage.getItem(CLAVE_PREFS);
     const p = raw ? JSON.parse(raw) : null;
