@@ -5031,7 +5031,8 @@ export default function ExpedienteList() {
   const [bulkEtapaLoading, setBulkEtapaLoading] = useState(false);
   const bulkEtapaRef = useRef<HTMLDivElement>(null);
   const tiposSeleccion = useMemo(
-    () => [...new Set(expedientes.filter((e) => selectedIds.has(e.id)).map((e) => e.tipo || "judicial"))],
+    // Con ruta de tramitación (16/12/2026) las etapas son las de la ruta; sin ella, las del tipo.
+    () => [...new Set(expedientes.filter((e) => selectedIds.has(e.id)).map((e) => (e.ruta_id ? `ruta:${e.ruta_id}` : `tipo:${e.tipo || "judicial"}`)))],
     [expedientes, selectedIds],
   );
   useEffect(() => {
@@ -5041,7 +5042,15 @@ export default function ExpedienteList() {
     (async () => {
       try {
         const token = await getToken({ skipCache: true });
-        const r = await fetch(`/api/expedientes/etapas?tipo=${encodeURIComponent(tiposSeleccion[0])}`, { headers: { Authorization: `Bearer ${token}` } });
+        const [clase, valor] = [tiposSeleccion[0].slice(0, 4), tiposSeleccion[0].slice(5)];
+        if (clase === "ruta") {
+          const r = await fetch(`/api/expedientes/rutas?archivadas=1`, { headers: { Authorization: `Bearer ${token}` } });
+          const d = await safeJson(r);
+          const ruta = (d.data?.rutas || []).find((x: any) => x.id === valor);
+          setBulkEtapas(r.ok && ruta ? ruta.etapas.map((e: any) => e.nombre) : []);
+          return;
+        }
+        const r = await fetch(`/api/expedientes/etapas?tipo=${encodeURIComponent(valor)}`, { headers: { Authorization: `Bearer ${token}` } });
         const d = await safeJson(r);
         setBulkEtapas(r.ok ? d.data?.etapas || [] : []);
       } catch { setBulkEtapas([]); }
@@ -7957,7 +7966,7 @@ export default function ExpedienteList() {
                       {showBulkEtapa && (
                         <div className="absolute left-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden min-w-[220px] max-h-72 overflow-y-auto">
                           {tiposSeleccion.length !== 1 ? (
-                            <p className="px-3 py-2.5 text-xs text-slate-500">{t("Elige expedientes del mismo tipo: cada tipo tiene sus etapas.")}</p>
+                            <p className="px-3 py-2.5 text-xs text-slate-500">{t("Elige expedientes con la misma ruta de tramitación (o del mismo tipo si no tienen ruta): cada una tiene sus etapas.")}</p>
                           ) : bulkEtapas === null ? (
                             <div className="flex justify-center py-3"><Loader2 size={14} className="animate-spin text-slate-300" /></div>
                           ) : bulkEtapas.map((et) => (

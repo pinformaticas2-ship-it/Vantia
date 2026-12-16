@@ -82,7 +82,8 @@ export default function InformesCrm({ embudos, embudoId, setEmbudoId }: {
         : !datos ? <div className="flex items-center gap-2 py-16 text-sm text-slate-500"><Loader2 size={16} className="animate-spin" />{" "}{t("Cargando…")}</div>
         : (
           <>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+            {/* Se reparten cada fila entera: sin huecos al final a ningún ancho. */}
+            <div className="flex flex-wrap gap-3">
               {[
                 [t("Nuevas"), String(datos.totales.entradas), t("oportunidades nuevas")],
                 [t("Ganadas"), String(datos.totales.ganadas), euros(datos.totales.valor_ganado)],
@@ -90,7 +91,7 @@ export default function InformesCrm({ embudos, embudoId, setEmbudoId }: {
                 [t("Conversión"), pct(datos.totales.conversion), t("de las cerradas en el periodo")],
                 [t("Tiempo hasta ganar"), datos.totales.dias_hasta_ganar == null ? "—" : t("{n} días", { n: datos.totales.dias_hasta_ganar }), t("de media")],
               ].map(([l, v, pie]) => (
-                <div key={l} className="rounded-2xl border border-slate-200 bg-white p-3.5">
+                <div key={l} className="min-w-0 flex-1 basis-[9.5rem] rounded-2xl border border-slate-200 bg-white p-3.5">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{l}</p>
                   <p className="mt-1 text-xl font-extrabold tabular-nums text-slate-900">{v}</p>
                   {pie && <p className="text-[11px] text-slate-500">{pie}</p>}

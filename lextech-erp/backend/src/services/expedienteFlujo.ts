@@ -13,6 +13,8 @@ import pool from '../config/database';
 import { crearTarea } from '../controllers/tasksController';
 import { emitirConCliente } from './motorAutomatizaciones';
 import { idiomasDe } from '../utils/idiomaAviso';
+import { rutaDe, tareasDeRuta, esUuid, etapasDeRuta } from './rutasExpediente';
+import { TRADUCCION_CATALOGO } from './rutasCatalogo';
 
 const iso = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 
@@ -126,6 +128,13 @@ export async function etapasDe(organizacionId: string, tipo: string): Promise<st
   return rows.length ? rows.map((r: any) => r.nombre) : ETAPAS_POR_TIPO[t];
 }
 
+/** Etapas de un expediente concreto: las de su ruta de tramitación o, si no tiene, las de su tipo. */
+export async function etapasDeExpediente(organizacionId: string, exp: { tipo?: string | null; ruta_id?: string | null }): Promise<{ etapas: string[]; ruta: { id: string; nombre: string; archivada: boolean } | null }> {
+  const r = exp.ruta_id ? await etapasDeRuta(organizacionId, exp.ruta_id) : null;
+  if (r) return { etapas: r.etapas, ruta: { id: r.ruta.id, nombre: r.ruta.nombre, archivada: r.ruta.archivada } };
+  return { etapas: await etapasDe(organizacionId, exp.tipo || 'otro'), ruta: null };
+}
+
 export async function guardarEtapas(organizacionId: string, tipo: string, nombres: string[]): Promise<string[]> {
   const t = ETAPAS_POR_TIPO[tipo] ? tipo : 'otro';
   const limpias = [...new Set(nombres.map((n) => String(n || '').trim().slice(0, 200)).filter(Boolean))].slice(0, 40);
@@ -185,19 +194,37 @@ export async function guardarPlantillas(organizacionId: string, tipo: string, it
  */
 export async function aplicarPlantillas(organizacionId: string, expedienteId: string, etapa: string | null, userId: string): Promise<any[]> {
   const { rows: [exp] } = await pool.query(
-    `SELECT id, tipo, cliente_id FROM expedientes WHERE id = $1 AND organizacion_id = $2`, [expedienteId, organizacionId]);
+    `SELECT id, tipo, cliente_id, ruta_id FROM expedientes WHERE id = $1 AND organizacion_id = $2`, [expedienteId, organizacionId]);
   if (!exp) return [];
-  const { rows: plantillas } = await pool.query(
-    `SELECT p.* FROM expediente_plantillas_tareas p
-      WHERE p.organizacion_id = $1 AND p.tipo = $2 AND p.etapa IS NOT DISTINCT FROM $3
-        AND NOT EXISTS (SELECT 1 FROM client_tasks ct WHERE ct.expediente_id = $4 AND ct.plantilla_id = p.id)
-      ORDER BY p.orden`,
-    [organizacionId, exp.tipo, etapa, expedienteId]);
+  // Con ruta de tramitación, las tareas salen de la ruta; sin ella, de las
+  // plantillas por tipo de expediente de siempre.
+  const ruta = exp.ruta_id ? await rutaDe(organizacionId, exp.ruta_id) : null;
+  let plantillas: any[];
+  if (ruta) {
+    const lista = tareasDeRuta(ruta, etapa);
+    const ids = lista.map((t) => t.id).filter(esUuid);
+    const ya = ids.length
+      ? new Set((await pool.query(`SELECT plantilla_id::text AS id FROM client_tasks WHERE expediente_id = $1 AND plantilla_id = ANY($2::uuid[])`, [expedienteId, ids])).rows.map((r: any) => r.id))
+      : new Set<string>();
+    // Al cambiar de ruta no se repite una tarea que otra ruta ya creó con el mismo título.
+    const titulos = new Set((await pool.query(
+      `SELECT LOWER(titulo) AS t FROM client_tasks WHERE expediente_id = $1 AND plantilla_id IS NOT NULL`, [expedienteId])).rows.map((r: any) => r.t));
+    plantillas = lista.filter((t) => esUuid(t.id) && !ya.has(t.id) && !titulos.has(t.titulo.toLowerCase()) && !titulos.has((TRADUCCION_CATALOGO.get(t.titulo) || "").toLowerCase()));
+  } else {
+    plantillas = (await pool.query(
+      `SELECT p.* FROM expediente_plantillas_tareas p
+        WHERE p.organizacion_id = $1 AND p.tipo = $2 AND p.etapa IS NOT DISTINCT FROM $3
+          AND NOT EXISTS (SELECT 1 FROM client_tasks ct WHERE ct.expediente_id = $4 AND ct.plantilla_id = p.id)
+        ORDER BY p.orden`,
+      [organizacionId, exp.tipo, etapa, expedienteId])).rows;
+  }
   if (!plantillas.length) return [];
   const cfg = await configPlazos(organizacionId);
   const hoy = new Date().toISOString().slice(0, 10);
   const creadas: any[] = [];
   const ingles = (await idiomasDe([userId]).catch(() => new Map())).get(userId) === 'en';
+  // Las rutas de serie se guardan en español: quien usa Vantia en inglés recibe las tareas en inglés.
+  const tr = (s: string) => (ingles ? TRADUCCION_CATALOGO.get(s) || s : s);
   for (const p of plantillas) {
     // Bloqueo por (expediente, plantilla) para que dos cambios de etapa a la
     // vez no creen la misma tarea dos veces.
@@ -209,8 +236,8 @@ export async function aplicarPlantillas(organizacionId: string, expedienteId: st
       if (ya.rows.length) { await db.query('COMMIT'); continue; }
       const plazo = p.dias == null ? null : calcularVencimiento(hoy, p.dias, p.habiles ? 'habiles' : 'naturales', cfg);
       const t = await crearTarea(organizacionId, userId, {
-        titulo: p.titulo, tipo: p.tipo_tarea, prioridad: p.prioridad, plazo, expediente_id: expedienteId,
-        etapa: null, descripcion: etapa ? (ingles ? `Task for the «${etapa}» stage` : `Tarea de la etapa «${etapa}»`) : null,
+        titulo: tr(p.titulo), tipo: p.tipo_tarea, prioridad: p.prioridad, plazo, expediente_id: expedienteId,
+        etapa: null, descripcion: etapa ? (ingles ? `Task for the «${tr(etapa)}» stage` : `Tarea de la etapa «${etapa}»`) : null,
       });
       await pool.query(`UPDATE client_tasks SET plantilla_id = $1 WHERE id = $2`, [p.id, t.id]);
       creadas.push(t);
@@ -242,4 +269,42 @@ export async function cambiarEtapa(organizacionId: string, expedienteId: string,
     }, { clienteId: exp.cliente_id, expedienteId: exp.id }, userId);
   }
   return { etapa: nueva, anterior: exp.anterior || null, tareas };
+}
+
+/**
+ * Pone (o quita) la ruta de tramitación de un expediente y lo deja en la etapa
+ * indicada (si no se indica: la etapa actual si existe en la ruta, si no la
+ * primera). Con `tareasIniciales` crea además las tareas «al abrir» de la ruta.
+ * Bloquea la fila: dos personas eligiendo ruta a la vez no se pisan a medias.
+ */
+export async function asignarRuta(organizacionId: string, expedienteId: string, rutaId: string | null, userId: string,
+  opts: { etapa?: string | null; tareasIniciales?: boolean } = {}) {
+  const ruta = rutaId ? await rutaDe(organizacionId, rutaId) : null;
+  if (rutaId && (!ruta || ruta.archivada)) throw Object.assign(new Error('Esa ruta no existe o se ha archivado. Recarga y elige otra.'), { status: 409 });
+  const db = await pool.connect();
+  let anterior: { ruta_id: string | null; etapa: string | null; tipo: string | null };
+  let destino: string | null;
+  try {
+    await db.query('BEGIN');
+    const { rows } = await db.query(`SELECT ruta_id, etapa, tipo FROM expedientes WHERE id = $1 AND organizacion_id = $2 FOR UPDATE`, [expedienteId, organizacionId]);
+    if (!rows.length) { await db.query('ROLLBACK'); return null; }
+    anterior = rows[0];
+    const nombres = ruta ? ruta.etapas.map((e) => e.nombre) : [];
+    const buscar = (n: string | null | undefined) => (n ? nombres.find((x) => x.toLowerCase() === String(n).trim().toLowerCase()) || null : null);
+    if (!ruta) destino = anterior.etapa;
+    else if (opts.etapa !== undefined) {
+      destino = opts.etapa == null ? null : buscar(opts.etapa);
+      if (opts.etapa != null && !destino) throw Object.assign(new Error('Esa etapa no está en la ruta elegida.'), { status: 400 });
+    } else destino = buscar(anterior.etapa) || nombres[0] || null;
+    await db.query(`UPDATE expedientes SET ruta_id = $3, updated_at = NOW() WHERE id = $1 AND organizacion_id = $2`, [expedienteId, organizacionId, ruta?.id || null]);
+    await db.query('COMMIT');
+  } catch (e) { await db.query('ROLLBACK').catch(() => {}); throw e; } finally { db.release(); }
+  const tareas: any[] = [];
+  if (ruta && opts.tareasIniciales) tareas.push(...await aplicarPlantillas(organizacionId, expedienteId, null, userId));
+  // El cambio de etapa va por el camino de siempre: crea las tareas de la
+  // etapa y avisa a las automatizaciones «cambia de etapa».
+  const cambio = (anterior.etapa || null) !== (destino || null) ? await cambiarEtapa(organizacionId, expedienteId, destino, userId) : null;
+  if (cambio?.tareas) tareas.push(...cambio.tareas);
+  const { etapas } = await etapasDeExpediente(organizacionId, { ruta_id: ruta?.id || null, tipo: anterior.tipo });
+  return { ruta: ruta ? { id: ruta.id, nombre: ruta.nombre, archivada: false } : null, etapa: destino, etapas, tareas };
 }

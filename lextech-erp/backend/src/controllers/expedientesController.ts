@@ -1,5 +1,6 @@
 import { Response } from 'express';
 import { plantillasAlAbrir } from './expedienteFlujoController';
+import { asignarRuta } from '../services/expedienteFlujo';
 import pool from '../config/database';
 import { conNumeroDeCliente } from './entities';
 import { logActivityForReq, resolveUserName } from './activityController';
@@ -766,8 +767,17 @@ export const createExpediente = async (req: any, res: Response) => {
     // Documentos base (LOPD, toma de requisitos, hoja de encargo) si la
     // organización los tiene activados; en segundo plano, no retrasa el alta.
     asegurarDocsBase(req.organizacionId, r.rows[0].id, req.auth?.userId || 'SYSTEM').catch((e) => console.error('[docs-base]', e?.message));
-    // Tareas de plantilla «al abrir» de este tipo de expediente (01/12/2026).
-    plantillasAlAbrir(req.organizacionId, r.rows[0].id, req.auth?.userId || 'SYSTEM');
+    // Ruta de tramitación elegida al crear (16/12/2026): queda en su primera
+    // etapa con las tareas «al abrir» y las de esa etapa. Sin ruta, las
+    // tareas de plantilla «al abrir» de su tipo, como antes (01/12/2026).
+    let conRuta = false;
+    if (req.body?.ruta_id) {
+      try {
+        const a = await asignarRuta(req.organizacionId, r.rows[0].id, String(req.body.ruta_id), req.auth?.userId || 'SYSTEM', { tareasIniciales: true });
+        if (a?.ruta) { conRuta = true; r.rows[0].ruta_id = a.ruta.id; r.rows[0].etapa = a.etapa; }
+      } catch (e: any) { console.warn('[ruta al crear]', e?.message || e); }
+    }
+    if (!conRuta) plantillasAlAbrir(req.organizacionId, r.rows[0].id, req.auth?.userId || 'SYSTEM');
     emitirConCliente(req.organizacionId, 'expediente.creado', {
       expediente: { id: r.rows[0].id, ref: `${r.rows[0].anio}/${r.rows[0].num_exp}`, descripcion: r.rows[0].descripcion || '', tipo: r.rows[0].tipo || '' },
     }, { clienteId: r.rows[0].cliente_id }, req.auth?.userId);

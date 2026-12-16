@@ -3824,6 +3824,37 @@ export async function runMigrations(): Promise<void> {
       console.warn('⚠️  ficha del expediente encadenada:', e?.message || e);
     }
 
+    // ── Rutas de tramitación (16/12/2026) ────────────────────────────────
+    // Etapas y tareas por procedimiento (juicio ordinario, medidas de apoyo,
+    // despido…) que se eligen en cada expediente (services/rutasExpediente.ts).
+    try {
+      for (const sql of [
+        `CREATE TABLE IF NOT EXISTS expediente_rutas (
+           id              UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+           organizacion_id UUID NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+           clave           VARCHAR(60),
+           nombre          VARCHAR(200) NOT NULL,
+           descripcion     TEXT NOT NULL DEFAULT '',
+           tipo            VARCHAR(60),
+           palabras        JSONB NOT NULL DEFAULT '[]',
+           etapas          JSONB NOT NULL DEFAULT '[]',
+           al_abrir        JSONB NOT NULL DEFAULT '[]',
+           orden           INTEGER NOT NULL DEFAULT 0,
+           archivada       BOOLEAN NOT NULL DEFAULT false,
+           created_by      VARCHAR(150),
+           created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+           updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS idx_expediente_rutas_clave ON expediente_rutas (organizacion_id, clave) WHERE clave IS NOT NULL`,
+        `CREATE INDEX IF NOT EXISTS idx_expediente_rutas_org ON expediente_rutas (organizacion_id, archivada, orden)`,
+        `ALTER TABLE expedientes ADD COLUMN IF NOT EXISTS ruta_id UUID`,
+        `CREATE INDEX IF NOT EXISTS idx_expedientes_ruta ON expedientes (ruta_id) WHERE ruta_id IS NOT NULL`,
+      ]) {
+        await client.query(sql);
+      }
+    } catch (e: any) {
+      console.warn('⚠️  rutas de tramitación:', e?.message || e);
+    }
+
     // ── Instagram: adjuntos, reacciones y «visto» en los mensajes (02/12/2026) ──
     try {
       for (const sql of [

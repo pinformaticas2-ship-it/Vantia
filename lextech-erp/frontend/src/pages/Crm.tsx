@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "@clerk/clerk-react";
 import {
-  AlertTriangle, ArrowDown, ArrowUp, BarChart3, Bell, Download, CalendarClock, Check, ExternalLink, Euro, HeartHandshake, LayoutGrid, List,
+  AlertTriangle, ArrowDown, ArrowUp, BarChart3, Bell, Download, CalendarClock, Check, ChevronLeft, ChevronRight, ExternalLink, Euro, HeartHandshake, LayoutGrid, List,
   Instagram, Loader2, Mail, MessageCircle, Phone, Plus, Search, Settings2, StickyNote, Tag, Trash2, TrendingUp, UserCheck, Users, X, XCircle, Zap,
 } from "lucide-react";
 import { apiFetch } from "../lib/api";
@@ -43,6 +43,10 @@ interface Miembro { userId: string; nombre: string }
 const COLORES: Record<string, string> = {
   slate: "bg-slate-400", sky: "bg-sky-500", indigo: "bg-indigo-500", violet: "bg-violet-500", amber: "bg-amber-500",
   orange: "bg-orange-500", emerald: "bg-emerald-500", teal: "bg-teal-500", rose: "bg-rose-500",
+};
+const NOMBRE_COLOR: Record<string, string> = {
+  slate: "Gris", sky: "Azul cielo", indigo: "Índigo", violet: "Violeta", amber: "Ámbar",
+  orange: "Naranja", emerald: "Verde", teal: "Verde azulado", rose: "Rosa",
 };
 const ESTADOS: { id: Estado | "todas"; label: string }[] = [
   { id: "abierta", label: "Abiertas" }, { id: "ganada", label: "Ganadas" }, { id: "perdida", label: "Perdidas" },
@@ -237,13 +241,15 @@ export default function Crm() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white"><HeartHandshake size={19} className="text-red-600" /></div>
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white"><HeartHandshake size={19} className="text-red-600" /></div>
           <h1 className="text-xl font-extrabold text-slate-900">{t("CRM")}</h1>
-          <nav className="flex gap-1">
-            {[["oportunidades", t("Oportunidades")], ["informes", t("Informes")], ...(editable ? [["configuracion", t("Embudos y cuestionario")]] : [])].map(([id, label]) => (
-              <button key={id} onClick={() => setPestana(id as any)}
-                className={`rounded-lg px-3 py-1.5 text-sm font-semibold ${pestana === id ? "bg-red-50 text-red-700" : "text-slate-500 hover:text-slate-800"}`}>{label}</button>
+          <nav className="flex max-w-full gap-1 overflow-x-auto">
+            {[["oportunidades", t("Oportunidades"), ""], ["informes", t("Informes"), ""], ...(editable ? [["configuracion", t("Embudos y cuestionario"), t("Ajustes")]] : [])].map(([id, label, corto]) => (
+              <button key={id} onClick={() => setPestana(id as any)} aria-current={pestana === id ? "page" : undefined}
+                className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-semibold ${pestana === id ? "bg-red-50 text-red-700" : "text-slate-500 hover:text-slate-800"}`}>
+                {corto ? <><span className="sm:hidden">{corto}</span><span className="hidden sm:inline">{label}</span></> : label}
+              </button>
             ))}
           </nav>
         </div>
@@ -353,8 +359,8 @@ export default function Crm() {
             </div>
             </>
           ) : (
-            <div className="overflow-x-auto pb-3">
-              <div className="flex gap-3" style={{ width: "max-content" }}>
+            <Desplazable>
+              <div className="flex w-max min-w-full gap-3">
                 {etapas.map((e) => {
                   const items = porEtapa.get(e.id) || [];
                   const total = items.reduce((s, o) => s + Number(o.valor_estimado || 0), 0);
@@ -365,11 +371,11 @@ export default function Crm() {
                       onDragOver={(ev) => { if (arrastrando) { ev.preventDefault(); setSobre(e.id); } }}
                       onDragLeave={() => setSobre((s) => (s === e.id ? null : s))}
                       onDrop={(ev) => { ev.preventDefault(); setSobre(null); const o = lista.find((x) => x.id === arrastrando); setArrastrando(null); if (o) void mover(o, e); }}
-                      className={`flex w-[272px] shrink-0 flex-col gap-2 rounded-2xl border p-2.5 transition-colors ${sobre === e.id ? "border-red-300 bg-red-50" : "border-slate-200 bg-slate-50"}`}>
+                      className={`flex grow shrink-0 basis-[15.5rem] max-w-[24rem] flex-col gap-2 rounded-2xl border p-2.5 transition-colors ${sobre === e.id ? "border-red-300 bg-red-50" : "border-slate-200 bg-slate-50"}`}>
                       <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
-                        <div className="flex items-center gap-2">
-                          <span className={`h-2 w-2 shrink-0 rounded-full ${COLORES[e.color || "slate"] || COLORES.slate}`} />
-                          <span className="truncate text-sm font-bold text-slate-800" title={t(e.nombre)}>{t(e.nombre)}</span>
+                        <div className="flex items-start gap-2">
+                          <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${COLORES[e.color || "slate"] || COLORES.slate}`} />
+                          <span className="min-w-0 line-clamp-2 break-words text-sm font-bold leading-snug text-slate-800" title={t(e.nombre)}>{t(e.nombre)}</span>
                           {reglas.length > 0 && <span title={t("Reglas: {join}", { join: reglas.join(" · ") })} className="ml-auto"><Zap size={13} className="text-amber-500" /></span>}
                         </div>
                         <p className="mt-0.5 text-[11px] tabular-nums text-slate-500">{items.length}{" "}{t("oportunidades ·")}{" "}<b className="text-slate-700">{euros(total)}</b></p>
@@ -411,7 +417,7 @@ export default function Crm() {
                   );
                 })}
               </div>
-            </div>
+            </Desplazable>
           )}
         </>
       )}
@@ -877,13 +883,13 @@ function ConfiguracionCrm({ config, embudoId, setEmbudoId, onGuardado }: { confi
   const mini = "rounded-md border border-slate-200 bg-white px-2 py-1 text-xs";
   return (
     <div className="space-y-6">
-      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5">
         <div className="flex flex-wrap items-end gap-3">
-          <label><span className={etiqueta}>{t("Embudo")}</span>
-            <select id="crm-cfg-embudo" value={embudo.id} onChange={(e) => setEmbudoId(e.target.value)} className={`${campo} min-w-[200px]`}>
+          <label className="w-full min-w-0 sm:w-auto"><span className={etiqueta}>{t("Embudo")}</span>
+            <select id="crm-cfg-embudo" value={embudo.id} onChange={(e) => setEmbudoId(e.target.value)} className={`${campo} min-w-0 sm:min-w-[200px]`}>
               {config.embudos.map((e) => <option key={e.id} value={e.id}>{t(e.nombre)}</option>)}
             </select></label>
-          <label className="min-w-[220px] flex-1"><span className={etiqueta}>{t("Nombre")}</span>
+          <label className="min-w-0 basis-[13rem] flex-1"><span className={etiqueta}>{t("Nombre")}</span>
             <input id="crm-cfg-nombre" value={nombre} onChange={(e) => setNombre(e.target.value)} className={campo} /></label>
           <button onClick={() => void nuevoEmbudo()} className={botonSec}><Plus size={14} />{" "}{t("Nuevo embudo")}</button>
           {config.embudos.length > 1 && (
@@ -893,28 +899,28 @@ function ConfiguracionCrm({ config, embudoId, setEmbudoId, onGuardado }: { confi
         <p className="text-xs text-slate-500">{t("Cada etapa puede tener reglas:")}{" "}<b>{t("avisar al propietario")}</b>{" "}{t("cuando una oportunidad entra, poner una")}{" "}<b>{t("próxima acción")}</b>{" "}{t("automática y, si sigue sin moverse unas horas,")}{" "}<b>{t("pasarla a otra etapa")}</b>{" "}{t("(por ejemplo, «No respondió» → «No respondió (48h)»). Las de tipo Ganada o Perdida cambian el estado.")}</p>
         <div className="space-y-2">
           {etapas.map((e, i) => (
-            <div key={e.id || i} className="grid gap-2 rounded-xl border border-slate-200 p-3 lg:grid-cols-[auto_1.4fr_auto_auto_auto]">
-              <div className="flex items-center gap-1">
+            <div key={e.id || i} className="grid min-w-0 grid-cols-2 gap-2 rounded-xl border border-slate-200 p-3 lg:grid-cols-[auto_minmax(0,1.4fr)_minmax(0,11rem)_minmax(0,10rem)_auto]">
+              <div className="flex items-center gap-1 lg:col-span-1">
                 <button onClick={() => moverEtapa(i, -1)} disabled={i === 0} aria-label={t("Subir")} className="rounded p-1 text-slate-400 hover:bg-slate-100 disabled:opacity-30"><ArrowUp size={14} /></button>
                 <button onClick={() => moverEtapa(i, 1)} disabled={i === etapas.length - 1} aria-label={t("Bajar")} className="rounded p-1 text-slate-400 hover:bg-slate-100 disabled:opacity-30"><ArrowDown size={14} /></button>
                 <span className="w-5 text-center text-xs font-bold text-slate-400">{i + 1}</span>
               </div>
-              <input id={`crm-etapa-${i}`} value={e.nombre} onChange={(ev) => setEtapa(i, "nombre", ev.target.value)} aria-label={t("Nombre de la etapa")} className={campo} />
-              <select value={e.tipo} onChange={(ev) => setEtapa(i, "tipo", ev.target.value)} aria-label={t("Tipo")} className={campo}>
+              <input id={`crm-etapa-${i}`} value={e.nombre} onChange={(ev) => setEtapa(i, "nombre", ev.target.value)} aria-label={t("Nombre de la etapa")} className={`${campo} col-span-2 min-w-0 lg:col-span-1`} />
+              <select value={e.tipo} onChange={(ev) => setEtapa(i, "tipo", ev.target.value)} aria-label={t("Tipo")} className={`${campo} min-w-0`}>
                 <option value="abierta">{t("En curso")}</option><option value="ganada">{t("Ganada")}</option><option value="perdida">{t("Perdida")}</option>
               </select>
-              <select value={e.color || "slate"} onChange={(ev) => setEtapa(i, "color", ev.target.value)} aria-label={t("Color")} className={campo}>
-                {Object.keys(COLORES).map((c) => <option key={c} value={c}>{c}</option>)}
+              <select value={e.color || "slate"} onChange={(ev) => setEtapa(i, "color", ev.target.value)} aria-label={t("Color")} className={`${campo} min-w-0`}>
+                {Object.keys(COLORES).map((c) => <option key={c} value={c}>{t(NOMBRE_COLOR[c] || c)}</option>)}
               </select>
-              <div className="flex items-center justify-end">
+              <div className="col-start-2 row-start-1 flex items-center justify-end lg:col-start-auto lg:row-start-auto">
                 <button onClick={() => setEtapas((p) => p.filter((_, j) => j !== i))} aria-label={t("Quitar etapa")} className="peligro rounded p-1.5 text-red-500 hover:bg-red-50"><Trash2 size={14} /></button>
               </div>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 lg:col-span-5">
+              <div className="col-span-2 flex min-w-0 flex-wrap items-center gap-2 text-xs text-slate-600 lg:col-span-5">
                 <Zap size={13} className="text-amber-500" />
                 <label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={!!e.aviso_responsable} onChange={(ev) => setEtapa(i, "aviso_responsable", ev.target.checked)} className="accent-red-600" /><Bell size={12} />{" "}{t("Avisar al propietario")}</label>
                 <span className="text-slate-300">·</span>
                 <span>{t("Próxima acción")}</span>
-                <input value={e.accion_texto || ""} onChange={(ev) => setEtapa(i, "accion_texto", ev.target.value)} placeholder={t("ninguna")} className={`${mini} w-52`} aria-label={t("Próxima acción automática")} />
+                <input value={e.accion_texto || ""} onChange={(ev) => setEtapa(i, "accion_texto", ev.target.value)} placeholder={t("ninguna")} className={`${mini} w-52 max-w-full`} aria-label={t("Próxima acción automática")} />
                 <span>{t("en")}</span>
                 <input type="number" min={0} value={e.accion_horas ?? ""} onChange={(ev) => setEtapa(i, "accion_horas", ev.target.value === "" ? null : Number(ev.target.value))} className={`${mini} w-16`} aria-label={t("Horas para la próxima acción")} />
                 <span>h</span>
@@ -922,9 +928,9 @@ function ConfiguracionCrm({ config, embudoId, setEmbudoId, onGuardado }: { confi
                 <span>{t("Si sigue")}</span>
                 <input type="number" min={1} value={e.mover_horas ?? ""} onChange={(ev) => setEtapa(i, "mover_horas", ev.target.value === "" ? null : Number(ev.target.value))} className={`${mini} w-16`} aria-label={t("Horas sin moverse")} />
                 <span>{t("h, pasar a")}</span>
-                <select value={e.mover_a_etapa_id || ""} onChange={(ev) => setEtapa(i, "mover_a_etapa_id", ev.target.value || null)} className={mini} aria-label={t("Etapa destino")}>
+                <select value={e.mover_a_etapa_id || ""} onChange={(ev) => setEtapa(i, "mover_a_etapa_id", ev.target.value || null)} className={`${mini} max-w-full`} aria-label={t("Etapa destino")}>
                   <option value="">—</option>
-                  {etapas.filter((x) => x !== e && x.id).map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
+                  {etapas.filter((x) => x !== e && x.id).map((x) => <option key={x.id} value={x.id}>{t(x.nombre)}</option>)}
                 </select>
               </div>
             </div>
@@ -936,13 +942,13 @@ function ConfiguracionCrm({ config, embudoId, setEmbudoId, onGuardado }: { confi
         </div>
       </section>
 
-      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-3 sm:p-5">
         <div>
           <h2 className="flex items-center gap-2 text-sm font-extrabold text-slate-900"><Settings2 size={15} />{" "}{t("Cuestionario de captación")}</h2>
           <p className="mt-1 text-xs text-slate-500">{t("Las preguntas que se rellenan en cada oportunidad. Para las de opción única, una opción por línea.")}</p>
         </div>
         {campos.map((c, i) => (
-          <div key={c.id || i} className="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-[1fr_auto_auto]">
+          <div key={c.id || i} className="grid gap-2 rounded-xl border border-slate-200 p-3 min-w-0 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
             <input value={c.nombre} onChange={(ev) => setCampos((p) => p.map((x, j) => (j === i ? { ...x, nombre: ev.target.value } : x)))} aria-label={t("Pregunta")} className={campo} />
             <select value={c.tipo} onChange={(ev) => setCampos((p) => p.map((x, j) => (j === i ? { ...x, tipo: ev.target.value } : x)))} aria-label={t("Tipo de respuesta")} className={campo}>
               <option value="opcion">{t("Opción única")}</option><option value="texto">{t("Texto")}</option><option value="fecha">{t("Fecha")}</option><option value="numero">{t("Número")}</option>
@@ -959,6 +965,39 @@ function ConfiguracionCrm({ config, embudoId, setEmbudoId, onGuardado }: { confi
           <button onClick={() => void guardarCampos()} disabled={guardando === "campos"} className={`${botonPri} ml-auto`}>{guardando === "campos" ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}{" "}{t("Guardar cuestionario")}</button>
         </div>
       </section>
+    </div>
+  );
+}
+
+/**
+ * Contenedor con desplazamiento horizontal y flechas a los lados cuando hay
+ * más contenido del que cabe (tablero con muchas etapas en pantallas medianas).
+ * En pantallas táctiles se desliza con el dedo; las flechas solo desde md.
+ */
+function Desplazable({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [lados, setLados] = useState({ izq: false, der: false });
+  const medir = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    setLados({ izq: el.scrollLeft > 4, der: el.scrollLeft + el.clientWidth < el.scrollWidth - 4 });
+  }, []);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  }, [medir]);
+  const mover = (d: number) => ref.current?.scrollBy({ left: d * Math.max(260, (ref.current?.clientWidth || 600) * 0.8), behavior: "smooth" });
+  const flecha = "absolute top-3 z-10 hidden h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-600 shadow-md hover:text-slate-900 md:flex";
+  return (
+    <div className="relative">
+      <div ref={ref} onScroll={medir} className="overflow-x-auto pb-3">{children}</div>
+      {lados.izq && <button type="button" onClick={() => mover(-1)} aria-label={t("Ver etapas anteriores")} className={`${flecha} -left-3`}><ChevronLeft size={18} /></button>}
+      {lados.der && <button type="button" onClick={() => mover(1)} aria-label={t("Ver más etapas")} className={`${flecha} -right-3`}><ChevronRight size={18} /></button>}
     </div>
   );
 }

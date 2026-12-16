@@ -51,7 +51,7 @@ import { requireModulePermission } from '../middleware/requireModulePermission';
 import multer from 'multer';
 import { calcularPlazo, verConfigPlazos, guardarConfigPlazos } from '../controllers/notificacionesController';
 import {
-  verEtapas, guardarEtapasYPlantillas, patchEtapa, sugerencias, verConflicto, verEconomico, verResumen,
+  verEtapas, guardarEtapasYPlantillas, patchEtapa, patchRuta, verRutas, crearRutaCtrl, actualizarRutaCtrl, archivarRutaCtrl, sugerencias, verConflicto, verEconomico, verResumen,
   antesDeCerrar, verCorreosJuzgado, leerNotificacion,
 } from '../controllers/expedienteFlujoController';
 import { crearFirma, listarFirmas, anularFirma } from '../controllers/firmasController';
@@ -83,6 +83,10 @@ router.get('/plazos/config',   requireAuth, verConfigPlazos);
 router.put('/plazos/config',   requireAuth, guardarConfigPlazos);
 router.get('/etapas',          requireAuth, verEtapas);
 router.put('/etapas',          requireAuth, guardarEtapasYPlantillas);
+router.get('/rutas',           requireAuth, verRutas);
+router.post('/rutas',          requireAuth, crearRutaCtrl);
+router.put('/rutas/:rutaId',   requireAuth, actualizarRutaCtrl);
+router.delete('/rutas/:rutaId', requireAuth, archivarRutaCtrl);
 router.get('/sugerencias',     requireAuth, sugerencias);
 router.get('/conflicto',       requireAuth, verConflicto);
 router.use('/:id/notes', requireAuth, expedienteDelDespacho);
@@ -92,6 +96,7 @@ router.get('/:id/economico',        requireAuth, expedienteDelDespacho, verEcono
 router.get('/:id/antes-de-cerrar',  requireAuth, expedienteDelDespacho, antesDeCerrar);
 router.get('/:id/correos-juzgado',  requireAuth, expedienteDelDespacho, verCorreosJuzgado);
 router.patch('/:id/etapa',          requireAuth, expedienteDelDespacho, patchEtapa);
+router.patch('/:id/ruta',           requireAuth, expedienteDelDespacho, patchRuta);
 router.post('/:id/notificaciones/leer', requireAuth, expedienteDelDespacho, expedienteDelDespacho, leerUpload.single('archivo'), leerNotificacion);
 router.get('/:id/firmas',           requireAuth, expedienteDelDespacho, listarFirmas);
 router.post('/:id/firmas',          requireAuth, expedienteDelDespacho, crearFirma);

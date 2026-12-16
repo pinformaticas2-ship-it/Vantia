@@ -19,6 +19,7 @@ import { useUndoDelete } from "../lib/useUndoDelete";
 import { loadJuzgadosEspana, getProvincias, getPartidosJudiciales, getJuzgadosDePartido, detectarUbicacion } from "../lib/juzgadosEspana";
 import type { JuzgadoProvinciaData } from "../lib/juzgadosEspanaData";
 import { t } from '../lib/i18n';
+import { RutaAlCrear } from "./expediente/RutaAlCrear";
 
 // ── Constantes compartidas ────────────────────────────────────
 export const TIPOS: Record<string, { label: string; short: string; color: string }> = {
@@ -64,6 +65,8 @@ export const EXP_EMPTY = {
   importe: "",
   tipos_asunto: "", cuantia_principal: "", intereses: "", costas: "",
   cuantia_total: "", indeterminado: false as boolean | string, etapa: "",
+  // Ruta de tramitación (solo al crear; después se cambia en la ficha).
+  ruta_id: "",
   persona_contacto: "", contacto: "", centro: "", color: "ninguno",
   // Campos multi-parte (usados en la vista de verificación de importación)
   demandantes: [] as string[],
@@ -800,12 +803,19 @@ export function ExpedienteModal({ initial, editId, clientes, onSave, onClose, sa
                   </AppSelect>
                   <p className="text-[11px] text-slate-400 mt-0.5">{t("Puedes escribir para filtrar y encontrar el asunto más rápido.")}</p>
                 </div>
+                {!editId && (
+                  <RutaAlCrear className="md:col-span-2" tipo={form.tipo} value={form.ruta_id || ""}
+                    texto={`${form.tipo_proc || ""} ${form.descripcion || ""} ${form.tipos_asunto || ""}`}
+                    onChange={(id) => { set("ruta_id", id); if (id) set("etapa", ""); }} />
+                )}
+                {(editId || !form.ruta_id) && (
                 <div className="flex flex-col gap-2">
                   <label className={lbl}>{t("Etapa")}</label>
                   <AppSelect value={form.etapa} onChange={e => set("etapa", e.target.value)} searchable searchPlaceholder="Buscar etapa...">
                     {ETAPAS.map(et => <option key={et} value={et}>{et || t("— Seleccionar —")}</option>)}
                   </AppSelect>
                 </div>
+                )}
                 <div className="flex flex-col gap-2">
                   <label className={lbl}>{t("Fecha Cierre")}</label>
                   <input type="date" value={form.fecha_cierre}

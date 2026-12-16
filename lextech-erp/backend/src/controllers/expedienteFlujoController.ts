@@ -14,9 +14,10 @@ import crypto from 'crypto';
 import pool from '../config/database';
 import { calcularEconomico } from '../services/expedientesIndicadores';
 import {
-  etapasDe, guardarEtapas, plantillasDe, guardarPlantillas, cambiarEtapa, aplicarPlantillas,
+  etapasDe, guardarEtapas, plantillasDe, guardarPlantillas, cambiarEtapa, aplicarPlantillas, etapasDeExpediente, asignarRuta,
   ETAPAS_POR_TIPO, PLAZO_POR_TIPO, configPlazos, calcularVencimiento,
 } from '../services/expedienteFlujo';
+import { listarRutas, crearRuta, actualizarRuta, archivarRuta, sugerirRutas, ErrorRuta } from '../services/rutasExpediente';
 import { extractTextFromFile } from '../utils/docExtract';
 import { lineaFechaIA } from '../utils/fechaIA';
 
@@ -43,6 +44,59 @@ export async function guardarEtapasYPlantillas(req: Request, res: Response) {
     const p = Array.isArray(plantillas) ? await guardarPlantillas(org(req), tipo, plantillas) : await plantillasDe(org(req), tipo);
     res.json({ success: true, data: { tipo, etapas: e, plantillas: p, porDefecto: ETAPAS_POR_TIPO[tipo], puedeEditar: true } });
   } catch (e: any) { res.status(e.status || 500).json({ success: false, error: e.message }); }
+}
+
+// ── Rutas de tramitación (16/12/2026) ────────────────────────────────────────
+const fallo = (res: Response, e: any) => res.status(e?.status || 500).json({ success: false, error: e?.message || 'Error', ...(e instanceof ErrorRuta ? e.extra : {}) });
+
+// GET /api/expedientes/rutas[?expediente=id | ?tipo=&procedimiento=][&archivadas=1]
+export async function verRutas(req: Request, res: Response) {
+  try {
+    const rutas = await listarRutas(org(req), req.query.archivadas === '1');
+    const activas = rutas.filter((r) => !r.archivada);
+    let sugeridas: string[] = [];
+    if (req.query.expediente) {
+      const { rows: [exp] } = await pool.query(
+        `SELECT tipo, tipo_proc, descripcion, tipos_asunto FROM expedientes WHERE id = $1 AND organizacion_id = $2`, [String(req.query.expediente), org(req)]).catch(() => ({ rows: [] as any[] }));
+      if (exp) sugeridas = sugerirRutas(activas, exp);
+    } else if (req.query.tipo || req.query.procedimiento) {
+      sugeridas = sugerirRutas(activas, { tipo: String(req.query.tipo || ''), tipo_proc: String(req.query.procedimiento || ''), descripcion: String(req.query.descripcion || '') });
+    }
+    res.json({ success: true, data: { rutas, sugeridas, puedeEditar: esAdmin(req) } });
+  } catch (e: any) { fallo(res, e); }
+}
+
+const SOLO_ADMIN = 'Solo un administrador del despacho puede cambiar las rutas.';
+export async function crearRutaCtrl(req: Request, res: Response) {
+  if (!esAdmin(req)) return res.status(403).json({ success: false, error: SOLO_ADMIN });
+  try { res.status(201).json({ success: true, data: await crearRuta(org(req), req.body, uid(req)) }); } catch (e: any) { fallo(res, e); }
+}
+
+export async function actualizarRutaCtrl(req: Request, res: Response) {
+  if (!esAdmin(req)) return res.status(403).json({ success: false, error: SOLO_ADMIN });
+  try { res.json({ success: true, data: await actualizarRuta(org(req), req.params.rutaId, req.body) }); } catch (e: any) { fallo(res, e); }
+}
+
+export async function archivarRutaCtrl(req: Request, res: Response) {
+  if (!esAdmin(req)) return res.status(403).json({ success: false, error: SOLO_ADMIN });
+  try { res.json({ success: true, data: await archivarRuta(org(req), req.params.rutaId) }); } catch (e: any) { fallo(res, e); }
+}
+
+// PATCH /api/expedientes/:id/ruta  { ruta_id, etapa?, tareas_iniciales? }
+export async function patchRuta(req: Request, res: Response) {
+  try {
+    const { rows } = await pool.query(`SELECT estado FROM expedientes WHERE id = $1 AND organizacion_id = $2`, [req.params.id, org(req)]);
+    if (!rows.length) return res.status(404).json({ success: false, error: 'Expediente no encontrado' });
+    if (['cerrado', 'archivado'].includes(rows[0]?.estado)) return res.status(409).json({ success: false, error: 'El expediente está cerrado.' });
+    const b = req.body || {};
+    const rutaId = b.ruta_id ? String(b.ruta_id) : null;
+    const r = await asignarRuta(org(req), req.params.id, rutaId, uid(req), {
+      ...('etapa' in b ? { etapa: b.etapa ?? null } : {}),
+      tareasIniciales: b.tareas_iniciales === true,
+    });
+    if (!r) return res.status(404).json({ success: false, error: 'Expediente no encontrado' });
+    res.json({ success: true, data: r });
+  } catch (e: any) { fallo(res, e); }
 }
 
 // PATCH /api/expedientes/:id/etapa  { etapa }
@@ -165,7 +219,7 @@ export async function verResumen(req: Request, res: Response) {
   try {
     const q = (sql: string, p: any[]) => pool.query(sql, p).then((r) => r.rows).catch(() => [] as any[]);
     const [[exp], tareas, notifs, ult, docs, adj, notas, correos, firmas, rel, prox, eco] = await Promise.all([
-      q(`SELECT id, tipo, etapa, estado, cliente_id FROM expedientes WHERE id = $1 AND organizacion_id = $2`, [id, o]),
+      q(`SELECT id, tipo, etapa, estado, cliente_id, ruta_id FROM expedientes WHERE id = $1 AND organizacion_id = $2`, [id, o]),
       q(`SELECT COUNT(*) FILTER (WHERE estado <> 'completada' AND tipo <> 'actuacion')::int AS pendientes,
                 COUNT(*) FILTER (WHERE estado <> 'completada' AND tipo <> 'actuacion' AND plazo < CURRENT_DATE)::int AS vencidas,
                 COUNT(*) FILTER (WHERE estado = 'urgente')::int AS urgentes,
@@ -197,7 +251,7 @@ export async function verResumen(req: Request, res: Response) {
       success: true,
       data: {
         etapa: exp.etapa || null,
-        etapas: await etapasDe(o, exp.tipo),
+        ...(await etapasDeExpediente(o, exp)),
         tareas: tareas[0] || {}, notificaciones: notifs[0] || {},
         ultimaActuacion: ult[0] || null,
         docsPorCompletar: docs[0]?.por_completar || 0,

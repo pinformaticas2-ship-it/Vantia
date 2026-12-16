@@ -1,28 +1,55 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@clerk/clerk-react";
-import { ArrowDown, ArrowUp, Check, ChevronRight, ListChecks, Loader2, Plus, Settings2, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronRight, ListChecks, Loader2, Plus, Route, Settings2, Sparkles, Trash2, X } from "lucide-react";
 import { apiFetch } from "../../lib/api";
 import { aviso } from "../../lib/avisos";
 import { t } from "../../lib/i18n";
 import { TIPOS } from "../ExpedienteModal";
+import { ElegirRutaModal, RutasConfigModal } from "./RutasTramitacion";
 
 // ── Etapa del expediente (01/12/2026) ───────────────────────────────────────
 // Antes un texto libre que casi nadie rellenaba. Ahora una lista por tipo de
 // expediente; al pasar a una etapa, Vantia crea sus tareas de plantilla (y
 // las automatizaciones pueden reaccionar con «Un expediente cambia de etapa»).
+// Desde el 16/12/2026 cada expediente puede seguir una ruta de tramitación
+// (juicio ordinario, medidas de apoyo, despido…) con sus etapas propias.
 
 export interface PlantillaTarea { etapa: string | null; titulo: string; tipo_tarea: string; dias: number | null; habiles: boolean; prioridad: string }
 
-export function EtapaExpediente({ expediente, etapas, locked, onCambio }: {
+export function EtapaExpediente({ expediente, etapas, ruta, locked, onCambio }: {
   expediente: any;
   etapas: string[];
+  ruta?: { id: string; nombre: string; archivada?: boolean } | null;
   locked?: boolean;
   onCambio: (etapa: string | null) => void;
 }) {
   const { getToken } = useAuth();
   const [guardando, setGuardando] = useState<string | null>(null);
   const [config, setConfig] = useState(false);
+  const [elegir, setElegir] = useState(false);
+  const [sugeridas, setSugeridas] = useState<{ id: string; nombre: string }[]>([]);
+  // Sin ruta: proponer las que encajan con el procedimiento del expediente.
+  useEffect(() => {
+    if (ruta || locked || !expediente.id) { setSugeridas([]); return; }
+    let vivo = true;
+    void apiFetch(`/api/expedientes/rutas?expediente=${encodeURIComponent(expediente.id)}`, { getToken }).then((r) => {
+      if (!vivo || !r?.data) return;
+      const porId = new Map((r.data.rutas || []).map((x: any) => [x.id, x]));
+      setSugeridas((r.data.sugeridas || []).map((id: string) => porId.get(id)).filter(Boolean).slice(0, 3) as any);
+    }).catch(() => {});
+    return () => { vivo = false; };
+  }, [ruta, locked, expediente.id, getToken]);
+  const aplicarSugerida = async (id: string) => {
+    setGuardando("ruta");
+    try {
+      const r = await apiFetch(`/api/expedientes/${expediente.id}/ruta`, { method: "PATCH", getToken, body: JSON.stringify({ ruta_id: id, tareas_iniciales: true }) });
+      if (!r?.data) throw new Error(r?.error || "No se pudo cambiar la ruta.");
+      const n = r.data.tareas?.length || 0;
+      aviso.ok(n ? t("Ruta aplicada: {n} tareas creadas", { n }) : t("Ruta aplicada"));
+      onCambio(r.data.etapa);
+    } catch (e: any) { aviso.error(t(e?.message || "No se pudo cambiar la ruta.")); } finally { setGuardando(null); }
+  };
   const actual = expediente.etapa || null;
   const idx = actual ? etapas.findIndex((e) => e.toLowerCase() === String(actual).toLowerCase()) : -1;
 
@@ -40,32 +67,57 @@ export function EtapaExpediente({ expediente, etapas, locked, onCambio }: {
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="flex items-center justify-between gap-2 mb-3">
-        <div>
+      <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
+        <div className="min-w-0 flex-1">
           <h3 className="text-sm font-bold text-slate-800">{t("Etapa del expediente")}</h3>
-          <p className="text-xs text-slate-500">{t("Al pasar a una etapa se crean sus tareas de plantilla.")}</p>
+          {ruta
+            ? <p className="text-xs text-slate-500 flex items-center gap-1 min-w-0"><Route size={12} className="shrink-0 text-red-500" /><span className="break-words">{t("Ruta: {nombre}", { nombre: t(ruta.nombre) })}</span></p>
+            : <p className="text-xs text-slate-500">{t("Al pasar a una etapa se crean sus tareas de plantilla.")}</p>}
         </div>
-        <button type="button" onClick={() => setConfig(true)} title={t("Configurar etapas y tareas")}
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Settings2 size={13} />{t("Configurar")}</button>
+        <div className="flex shrink-0 gap-1.5">
+          {!locked && (
+            <button type="button" onClick={() => setElegir(true)} title={t("Elegir la ruta de tramitación de este expediente")}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Route size={13} />{ruta ? t("Cambiar ruta") : t("Elegir ruta")}</button>
+          )}
+          <button type="button" onClick={() => setConfig(true)} title={t("Configurar etapas y tareas")} aria-label={t("Configurar etapas y tareas")}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"><Settings2 size={13} /><span className="hidden sm:inline">{t("Configurar")}</span></button>
+        </div>
       </div>
-      {/* Pasos: en pantallas estrechas se desplazan en horizontal dentro de la tarjeta. */}
-      <div className="flex gap-1.5 overflow-x-auto pb-1 modules-scrollbar" role="list">
+      {!ruta && !locked && (
+        <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2.5">
+          <p className="text-xs text-amber-900">{t("Sigue las etapas generales de su tipo. Elige la ruta de su procedimiento para tener sus etapas y tareas propias.")}</p>
+          {sugeridas.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {sugeridas.map((r) => (
+                <button key={r.id} type="button" disabled={Boolean(guardando)} onClick={() => void aplicarSugerida(r.id)}
+                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50">
+                  {guardando === "ruta" ? <Loader2 size={11} className="animate-spin shrink-0" /> : <Sparkles size={11} className="shrink-0" />}<span className="truncate">{t(r.nombre)}</span>
+                </button>
+              ))}
+              <button type="button" onClick={() => setElegir(true)} className="text-[11px] font-bold text-amber-800 hover:underline px-1">{t("Ver todas")}</button>
+            </div>
+          )}
+        </div>
+      )}
+      {ruta?.archivada && <p className="mb-2 text-[11px] text-slate-500">{t("Esta ruta está archivada: el expediente conserva sus etapas.")}</p>}
+      {/* Pasos: se reparten en varias líneas para que quepan a cualquier ancho. */}
+      <div className="flex flex-wrap gap-1.5" role="list">
         {etapas.map((e, i) => {
           const hecha = idx >= 0 && i < idx;
           const activa = i === idx;
           return (
             <button key={e} type="button" role="listitem" disabled={locked || Boolean(guardando)} onClick={() => void cambiar(e)}
               aria-current={activa ? "step" : undefined}
-              className={`shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-default
+              className={`max-w-full inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold text-left transition-colors disabled:cursor-default
                 ${activa ? "border-red-600 bg-red-600 text-white" : hecha ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>
-              {guardando === e ? <Loader2 size={12} className="animate-spin" /> : hecha ? <Check size={12} /> : <span className="text-[10px] opacity-70">{i + 1}</span>}
-              {e}
+              {guardando === e ? <Loader2 size={12} className="animate-spin shrink-0" /> : hecha ? <Check size={12} className="shrink-0" /> : <span className="text-[10px] opacity-70">{i + 1}</span>}
+              <span className="break-words">{t(e)}</span>
             </button>
           );
         })}
       </div>
       {actual && idx < 0 && (
-        <p className="mt-2 text-xs text-amber-700">{t("Etapa actual: «{etapa}» (no está en la lista de este tipo de expediente).", { etapa: actual })}</p>
+        <p className="mt-2 text-xs text-amber-700">{ruta ? t("Etapa actual: «{etapa}» (no está en la ruta de este expediente).", { etapa: t(actual) }) : t("Etapa actual: «{etapa}» (no está en la lista de este tipo de expediente).", { etapa: t(actual) })}</p>
       )}
       {idx >= 0 && idx < etapas.length - 1 && !locked && (
         <button type="button" onClick={() => void cambiar(etapas[idx + 1])} disabled={Boolean(guardando)}
@@ -73,7 +125,10 @@ export function EtapaExpediente({ expediente, etapas, locked, onCambio }: {
           {t("Pasar a «{etapa}»", { etapa: t(etapas[idx + 1]) })}<ChevronRight size={12} />
         </button>
       )}
-      {config && <ConfigEtapasModal tipo={expediente.tipo || "judicial"} onClose={(cambio) => { setConfig(false); if (cambio) onCambio(actual); }} />}
+      {config && (ruta
+        ? <RutasConfigModal inicial={ruta.id} onClose={(cambio) => { setConfig(false); if (cambio) onCambio(actual); }} />
+        : <ConfigEtapasModal tipo={expediente.tipo || "judicial"} onClose={(cambio) => { setConfig(false); if (cambio) onCambio(actual); }} />)}
+      {elegir && <ElegirRutaModal expediente={{ ...expediente, ruta_id: ruta?.id || null }} onClose={() => setElegir(false)} onHecho={() => { setElegir(false); onCambio(actual); }} />}
     </div>
   );
 }
@@ -94,6 +149,7 @@ export function ConfigEtapasModal({ tipo: tipoInicial, onClose }: { tipo: string
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [nueva, setNueva] = useState("");
+  const [rutas, setRutas] = useState(false);
 
   const cargar = useCallback(async (tp: string) => {
     setCargando(true);
@@ -165,7 +221,7 @@ export function ConfigEtapasModal({ tipo: tipoInicial, onClose }: { tipo: string
         <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
           <div>
             <h2 id="etapas-titulo" className="text-base font-bold text-slate-900">{t("Etapas y tareas de plantilla")}</h2>
-            <p className="text-xs text-slate-500">{t("Para todo el despacho. Las tareas se crean al abrir un expediente o al pasar a esa etapa, con su plazo desde ese día.")}</p>
+            <p className="text-xs text-slate-500">{t("Etapas generales por tipo, para los expedientes sin ruta de tramitación. Las tareas se crean al abrir un expediente o al pasar a esa etapa, con su plazo desde ese día.")}</p>
           </div>
           <button type="button" onClick={() => onClose(false)} aria-label={t("Cerrar")} className="h-8 w-8 rounded-lg text-slate-400 hover:text-slate-700 flex items-center justify-center"><X size={16} /></button>
         </div>
@@ -176,6 +232,7 @@ export function ConfigEtapasModal({ tipo: tipoInicial, onClose }: { tipo: string
               {Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{t(v.label)}</option>)}
             </select>
             {!puedeEditar && !cargando && <span className="text-xs text-amber-700">{t("Solo un administrador del despacho puede cambiarlas.")}</span>}
+            <button type="button" onClick={() => setRutas(true)} className="ml-auto inline-flex items-center gap-1 text-xs font-bold text-red-600 hover:underline"><Route size={12} />{t("Rutas por procedimiento")}</button>
           </div>
           {cargando ? <Loader2 size={18} className="animate-spin text-slate-300" /> : (
             <>
@@ -222,6 +279,7 @@ export function ConfigEtapasModal({ tipo: tipoInicial, onClose }: { tipo: string
           </div>
         )}
       </div>
+      {rutas && <RutasConfigModal onClose={() => setRutas(false)} />}
     </div>,
     document.body,
   );

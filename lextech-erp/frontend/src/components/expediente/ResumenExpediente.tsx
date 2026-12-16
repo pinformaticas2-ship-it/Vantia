@@ -12,6 +12,7 @@ import { EtapaExpediente } from "./EtapaExpediente";
 export interface Resumen {
   etapa: string | null;
   etapas: string[];
+  ruta?: { id: string; nombre: string; archivada?: boolean } | null;
   tareas: { pendientes?: number; vencidas?: number; urgentes?: number; actuaciones?: number };
   notificaciones: { pendientes?: number; total?: number };
   ultimaActuacion: { id: string; titulo: string; fecha: string; created_by: string } | null;
@@ -64,7 +65,7 @@ export default function ResumenExpediente({ expediente, resumen, locked, onIr, o
 
   return (
     <div className="space-y-4">
-      <EtapaExpediente expediente={{ ...expediente, etapa: r.etapa }} etapas={r.etapas} locked={locked} onCambio={onEtapa} />
+      <EtapaExpediente expediente={{ ...expediente, etapa: r.etapa }} etapas={r.etapas} ruta={r.ruta || null} locked={locked} onCambio={onEtapa} />
 
       {avisos.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
