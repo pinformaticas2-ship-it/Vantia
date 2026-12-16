@@ -3,7 +3,7 @@ import { requireAuth } from '../middleware/auth';
 import { requireModulePermission } from '../middleware/requireModulePermission';
 import {
   listarOportunidades, resumenCrm, verOportunidad, crearOportunidad, actualizarOportunidad,
-  anadirActividad, convertirEnCliente, borrarOportunidad, verConfig, crearEmbudo, guardarEmbudo, guardarCampos, verDuplicados,
+  anadirActividad, convertirEnCliente, borrarOportunidad, verConfig, crearEmbudo, guardarEmbudo, borrarEmbudo, guardarCampos, verDuplicados, informesCrm, misSeguimientos,
 } from '../controllers/crmController';
 
 // CRM (23/10/2026): oportunidades de clientes potenciales. Mismo permiso que
@@ -14,6 +14,9 @@ router.use(requireAuth, requireModulePermission('clientes'));
 router.get('/config', verConfig);
 router.post('/embudos', crearEmbudo);
 router.put('/embudos/:id', guardarEmbudo);
+router.delete('/embudos/:id', borrarEmbudo);
+router.get('/informes', informesCrm);
+router.get('/seguimientos', misSeguimientos);
 router.put('/campos', guardarCampos);
 router.get('/resumen', resumenCrm);
 router.get('/duplicados', verDuplicados);

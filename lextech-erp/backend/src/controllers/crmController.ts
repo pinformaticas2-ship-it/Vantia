@@ -82,6 +82,14 @@ function etiquetas(v: any): string[] {
   return [...new Set(lista.map((t) => String(t).trim().slice(0, 40)).filter(Boolean))].slice(0, 20);
 }
 
+/** El responsable tiene que ser del despacho (antes se aceptaba cualquier id:
+ *  se le podían mandar avisos a alguien de otra organización). */
+async function esMiembro(org: string, userId: any): Promise<boolean> {
+  if (!userId) return false;
+  const { rows } = await pool.query(`SELECT 1 FROM organizacion_miembros WHERE organizacion_id = $1 AND user_id = $2`, [org, String(userId)]);
+  return rows.length > 0;
+}
+
 async function quien(req: Request) {
   const userId = (req as any).auth?.userId as string;
   return { userId, nombre: await resolveUserName(userId).catch(() => userId) };
@@ -147,6 +155,15 @@ async function etapaDelDespacho(org: string, id: any) {
   return rows[0] || null;
 }
 
+/** Hoy a las 23:59 en Madrid, como instante (ISO). */
+function finDelDiaMadrid(): string {
+  const ahora = new Date();
+  const ymd = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(ahora);
+  const madrid = new Date(ahora.toLocaleString('en-US', { timeZone: 'Europe/Madrid' }));
+  const desfase = madrid.getTime() - new Date(ahora.toLocaleString('en-US', { timeZone: 'UTC' })).getTime();
+  return new Date(Date.parse(`${ymd}T23:59:00Z`) - desfase).toISOString();
+}
+
 /** Al entrar en una etapa: estado según su tipo y sus reglas (próxima acción y
  *  aviso al responsable). Devuelve los cambios a guardar en la oportunidad. */
 function alEntrarEn(etapa: any): Record<string, any> {
@@ -156,7 +173,9 @@ function alEntrarEn(etapa: any): Record<string, any> {
   else { cambios.estado = 'abierta'; cambios.cerrada_at = null; } // sacarla de una etapa final la reabre
   if (etapa.accion_texto) {
     cambios.proxima_accion = etapa.accion_texto;
-    cambios.proxima_accion_at = new Date(Date.now() + (etapa.accion_horas || 0) * 3600_000).toISOString();
+    // Con 0 horas («hoy»), vence al acabar el día en Madrid: antes vencía en el
+    // mismo instante y toda oportunidad nueva salía ya como seguimiento vencido.
+    cambios.proxima_accion_at = etapa.accion_horas ? new Date(Date.now() + etapa.accion_horas * 3600_000).toISOString() : finDelDiaMadrid();
   }
   return cambios;
 }
@@ -286,6 +305,34 @@ export async function guardarEmbudo(req: Request, res: Response) {
   }
 }
 
+/** DELETE /api/crm/embudos/:id — solo vacío y si no es el único. */
+export async function borrarEmbudo(req: Request, res: Response) {
+  const org = (req as any).organizacionId;
+  const id = req.params.id;
+  if (!esUuid(id)) return fallo(res, 'Embudo no válido.', 400);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`crm-embudo:${org}`]);
+    const emb = (await client.query(`SELECT nombre FROM crm_embudos WHERE id = $1 AND organizacion_id = $2`, [id, org])).rows[0];
+    if (!emb) { await client.query('ROLLBACK'); return fallo(res, 'Embudo no encontrado.', 404); }
+    const { rows: [n] } = await client.query(`SELECT COUNT(*)::int AS total FROM crm_embudos WHERE organizacion_id = $1`, [org]);
+    if (n.total <= 1) { await client.query('ROLLBACK'); return fallo(res, 'Es el único embudo: no se puede borrar.', 409); }
+    const { rows: [u] } = await client.query(`SELECT COUNT(*)::int AS n FROM crm_oportunidades WHERE embudo_id = $1 AND organizacion_id = $2`, [id, org]);
+    if (u.n) { await client.query('ROLLBACK'); return fallo(res, `Tiene ${u.n} oportunidades. Muévelas a otro embudo o bórralas antes.`, 409); }
+    await client.query(`DELETE FROM crm_etapas WHERE embudo_id = $1 AND organizacion_id = $2`, [id, org]);
+    await client.query(`DELETE FROM crm_embudos WHERE id = $1 AND organizacion_id = $2`, [id, org]);
+    await client.query('COMMIT');
+    void logActivityForReq(req, `CRM: embudo «${emb.nombre}» eliminado`, 'CRM', id, emb.nombre, 'DELETE').catch(() => {});
+    return ok(res, { id });
+  } catch (e: any) {
+    await client.query('ROLLBACK').catch(() => {});
+    return fallo(res, e.message);
+  } finally {
+    client.release();
+  }
+}
+
 /** PUT /api/crm/campos { campos: [{ id?, nombre, tipo, opciones }] } */
 export async function guardarCampos(req: Request, res: Response) {
   const org = (req as any).organizacionId;
@@ -373,6 +420,96 @@ export async function resumenCrm(req: Request, res: Response) {
       conversion90: r.ganadas90 + r.perdidas90 ? Math.round((r.ganadas90 / (r.ganadas90 + r.perdidas90)) * 100) : null,
       seguimientosVencidos: r.vencidas,
     });
+  } catch (e: any) { return fallo(res, e.message); }
+}
+
+/**
+ * GET /api/crm/informes?embudo=&dias=90 — de dónde llegan, cuántas se ganan,
+ * por qué se pierden y cómo va cada persona. «Entradas» cuenta las creadas en
+ * el periodo; «ganadas/perdidas» las cerradas en el periodo.
+ */
+export async function informesCrm(req: Request, res: Response) {
+  const org = (req as any).organizacionId;
+  try {
+    await asegurarEmbudos(org);
+    const embudo = esUuid(req.query.embudo) ? String(req.query.embudo) : null;
+    const dias = Math.min(Math.max(parseInt(String(req.query.dias || '90'), 10) || 90, 7), 3650);
+    const p = [org, embudo, dias];
+    const base = `FROM crm_oportunidades o WHERE o.organizacion_id = $1 AND ($2::uuid IS NULL OR o.embudo_id = $2)`;
+    const enPeriodo = `o.created_at > NOW() - make_interval(days => $3::int)`;
+    const cerradaEnPeriodo = `o.cerrada_at > NOW() - make_interval(days => $3::int)`;
+    const [tot, origen, motivos, personas, etapas, mensual] = await Promise.all([
+      pool.query(`SELECT COUNT(*) FILTER (WHERE ${enPeriodo})::int AS entradas,
+                         COUNT(*) FILTER (WHERE o.estado = 'ganada' AND ${cerradaEnPeriodo})::int AS ganadas,
+                         COUNT(*) FILTER (WHERE o.estado IN ('perdida','abandonada') AND ${cerradaEnPeriodo})::int AS perdidas,
+                         COALESCE(SUM(o.valor_estimado) FILTER (WHERE o.estado = 'ganada' AND ${cerradaEnPeriodo}), 0)::float AS valor_ganado,
+                         ROUND(AVG(EXTRACT(EPOCH FROM (o.cerrada_at - o.created_at)) / 86400) FILTER (WHERE o.estado = 'ganada' AND ${cerradaEnPeriodo}))::int AS dias_hasta_ganar
+                    ${base}`, p),
+      pool.query(`SELECT o.origen,
+                         COUNT(*) FILTER (WHERE ${enPeriodo})::int AS entradas,
+                         COUNT(*) FILTER (WHERE o.estado = 'ganada' AND ${cerradaEnPeriodo})::int AS ganadas,
+                         COUNT(*) FILTER (WHERE o.estado IN ('perdida','abandonada') AND ${cerradaEnPeriodo})::int AS perdidas,
+                         COALESCE(SUM(o.valor_estimado) FILTER (WHERE o.estado = 'ganada' AND ${cerradaEnPeriodo}), 0)::float AS valor_ganado
+                    ${base} GROUP BY o.origen`, p),
+      pool.query(`SELECT COALESCE(NULLIF(TRIM(o.motivo_perdida), ''), '—') AS motivo, COUNT(*)::int AS n
+                    ${base} AND o.estado IN ('perdida','abandonada') AND ${cerradaEnPeriodo}
+                    GROUP BY 1 ORDER BY n DESC LIMIT 12`, p),
+      pool.query(`SELECT o.responsable_user_id, MAX(o.responsable_nombre) AS nombre,
+                         COUNT(*) FILTER (WHERE o.estado = 'abierta')::int AS abiertas,
+                         COUNT(*) FILTER (WHERE o.estado = 'abierta' AND o.proxima_accion_at < NOW())::int AS vencidas,
+                         COUNT(*) FILTER (WHERE o.estado = 'ganada' AND ${cerradaEnPeriodo})::int AS ganadas,
+                         COUNT(*) FILTER (WHERE o.estado IN ('perdida','abandonada') AND ${cerradaEnPeriodo})::int AS perdidas,
+                         COALESCE(SUM(o.valor_estimado) FILTER (WHERE o.estado = 'ganada' AND ${cerradaEnPeriodo}), 0)::float AS valor_ganado
+                    ${base} GROUP BY o.responsable_user_id`, p),
+      // Dónde se acumulan las abiertas (y cuánto valor hay parado en cada etapa).
+      pool.query(`SELECT s.id, s.nombre, s.orden, s.tipo,
+                         COUNT(o.id) FILTER (WHERE o.estado = 'abierta')::int AS abiertas,
+                         COALESCE(SUM(o.valor_estimado) FILTER (WHERE o.estado = 'abierta'), 0)::float AS valor
+                    FROM crm_etapas s
+                    LEFT JOIN crm_oportunidades o ON o.etapa_id = s.id AND o.organizacion_id = $1
+                   WHERE s.organizacion_id = $1 AND ($2::uuid IS NULL OR s.embudo_id = $2) AND s.tipo = 'abierta'
+                   GROUP BY s.id ORDER BY s.embudo_id, s.orden`, [org, embudo]),
+      pool.query(`SELECT to_char(date_trunc('month', d.mes), 'YYYY-MM') AS mes,
+                         (SELECT COUNT(*)::int ${base} AND date_trunc('month', o.created_at AT TIME ZONE 'Europe/Madrid') = d.mes) AS entradas,
+                         (SELECT COUNT(*)::int ${base} AND o.estado = 'ganada' AND date_trunc('month', o.cerrada_at AT TIME ZONE 'Europe/Madrid') = d.mes) AS ganadas
+                    FROM generate_series(date_trunc('month', (NOW() AT TIME ZONE 'Europe/Madrid') - INTERVAL '5 months'),
+                                         date_trunc('month', NOW() AT TIME ZONE 'Europe/Madrid'), INTERVAL '1 month') AS d(mes)
+                   WHERE $3::int IS NOT NULL ORDER BY d.mes`, p),
+    ]);
+    const conv = (g: number, pe: number) => (g + pe ? Math.round((g / (g + pe)) * 100) : null);
+    const t = tot.rows[0];
+    return ok(res, {
+      dias,
+      totales: { ...t, conversion: conv(t.ganadas, t.perdidas) },
+      origenes: origen.rows.filter((r) => r.entradas || r.ganadas || r.perdidas)
+        .map((r) => ({ ...r, conversion: conv(r.ganadas, r.perdidas) })).sort((a, b) => b.entradas - a.entradas || b.ganadas - a.ganadas),
+      motivos: motivos.rows,
+      personas: personas.rows.filter((r) => r.abiertas || r.ganadas || r.perdidas)
+        .map((r) => ({ ...r, conversion: conv(r.ganadas, r.perdidas) })).sort((a, b) => b.ganadas - a.ganadas || b.abiertas - a.abiertas),
+      etapas: etapas.rows,
+      mensual: mensual.rows,
+    });
+  } catch (e: any) { return fallo(res, e.message); }
+}
+
+/**
+ * GET /api/crm/seguimientos — para el Dashboard: mis oportunidades abiertas
+ * con la próxima acción vencida o para hoy (Madrid).
+ */
+export async function misSeguimientos(req: Request, res: Response) {
+  const org = (req as any).organizacionId;
+  const userId = (req as any).auth?.userId;
+  try {
+    const { rows } = await pool.query(
+      `SELECT o.id, o.nombre, o.proxima_accion, o.proxima_accion_at, o.telefono, o.email, s.nombre AS etapa_nombre
+         FROM crm_oportunidades o LEFT JOIN crm_etapas s ON s.id = o.etapa_id
+        WHERE o.organizacion_id = $1 AND o.responsable_user_id = $2 AND o.estado = 'abierta'
+          AND o.proxima_accion_at IS NOT NULL
+          AND (o.proxima_accion_at AT TIME ZONE 'Europe/Madrid')::date <= (NOW() AT TIME ZONE 'Europe/Madrid')::date
+        ORDER BY o.proxima_accion_at ASC LIMIT 30`,
+      [org, userId],
+    );
+    return ok(res, rows);
   } catch (e: any) { return fallo(res, e.message); }
 }
 
@@ -492,7 +629,7 @@ export async function crearOportunidad(req: Request, res: Response) {
       )).rows[0];
     }
     if (!etapa) return fallo(res, 'Ese embudo no tiene etapas.', 400);
-    const responsable = b.responsable_user_id ? String(b.responsable_user_id).slice(0, 150) : userId;
+    const responsable = b.responsable_user_id && await esMiembro(org, b.responsable_user_id) ? String(b.responsable_user_id).slice(0, 150) : userId;
     const responsableNombre = responsable === userId ? autor : (texto(b.responsable_nombre, 200) || await resolveUserName(responsable).catch(() => null));
     // Conversación de Instagram de la que sale (solo si es de este despacho).
     const igsid = b.instagram_igsid
@@ -550,6 +687,14 @@ export async function actualizarOportunidad(req: Request, res: Response) {
     const o = await laOportunidad(req, req.params.id);
     if (!o) return fallo(res, 'Oportunidad no encontrada.', 404);
     const b = req.body || {};
+    // Quien edita la ficha manda la versión que cargó: si otra persona la ha
+    // cambiado mientras tanto, se avisa en vez de pisar sus cambios.
+    if (b.version && new Date(b.version).getTime() !== new Date(o.updated_at).getTime()) {
+      const { rows: [ult] } = await pool.query(
+        `SELECT user_name FROM crm_actividades WHERE oportunidad_id = $1 ORDER BY created_at DESC LIMIT 1`, [o.id]).catch(() => ({ rows: [] as any[] }));
+      return res.status(409).json({ success: false, conflicto: true, quien: ult?.user_name || null,
+        error: 'Otra persona ha cambiado esta oportunidad mientras la editabas.' });
+    }
     const cambios: Record<string, any> = {};
     if ('nombre' in b) { const n = texto(b.nombre, 200); if (!n) return fallo(res, 'El nombre no puede quedar vacío.', 400); cambios.nombre = n; }
     for (const [k, max] of [['telefono', 40], ['email', 200], ['asunto', 5000], ['area', 120], ['proxima_accion', 500], ['motivo_perdida', 2000]] as [string, number][]) {
@@ -561,7 +706,8 @@ export async function actualizarOportunidad(req: Request, res: Response) {
     if ('cliente_id' in b) cambios.cliente_id = await clienteDelDespacho(org, b.cliente_id);
     if ('etiquetas' in b) cambios.etiquetas = etiquetas(b.etiquetas);
     if ('campos' in b) cambios.campos = JSON.stringify(await camposValidos(org, b.campos));
-    if ('responsable_user_id' in b && b.responsable_user_id) {
+    if ('responsable_user_id' in b && b.responsable_user_id && b.responsable_user_id !== o.responsable_user_id) {
+      if (!(await esMiembro(org, b.responsable_user_id))) return fallo(res, 'El propietario tiene que ser alguien del despacho.', 400);
       cambios.responsable_user_id = String(b.responsable_user_id).slice(0, 150);
       cambios.responsable_nombre = texto(b.responsable_nombre, 200) || await resolveUserName(cambios.responsable_user_id).catch(() => null);
     }
