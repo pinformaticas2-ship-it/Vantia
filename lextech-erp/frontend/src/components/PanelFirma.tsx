@@ -1,6 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Eraser, Loader2, PenTool, Plug, Unplug } from "lucide-react";
 import { TabletaStu, elegirTableta, tabletaAutorizada, webHidDisponible, type PuntoStu } from "../lib/wacomStu";
+import { pantallaConBotones, type BotonStu, type PantallaStu } from "../lib/pantallaStu";
 import { aviso } from "../lib/avisos";
 import { t } from "../lib/i18n";
 
@@ -9,6 +10,14 @@ import { t } from "../lib/i18n";
 // hay tableta, con el dedo, el lápiz o el ratón sobre la pantalla. Lo que se
 // firma en la tableta se ve a la vez aquí y en la pantalla de la tableta.
 // El lienzo tiene la proporción de la STU-430 (320×200 → 1,6).
+//
+// Botones en la tableta (16/12/2026): con `enTableta`, en las tabletas de
+// pantalla monocromo (STU-430) se dibuja en la propia tableta un texto, la
+// línea de firma y los botones Borrar · Cancelar · Aceptar; tocarlos con el
+// lápiz hace lo mismo que los botones de la pantalla del ordenador. Si la
+// tableta no acepta la imagen, se sigue como antes (botones en el ordenador).
+
+const CLAVE_INVERTIR = "vantia.stu.invertir";
 
 export interface PanelFirmaRef {
   /** PNG recortado y con fondo transparente; null si no hay firma. */
@@ -22,10 +31,20 @@ type Trazo = { x: number; y: number; p: number }[];
 const ANCHO = 800, ALTO = 500; // píxeles internos del lienzo (1,6)
 const TINTA = "#0b1f4d";
 
+export interface EnTableta {
+  /** Texto de arriba en la pantalla de la tableta. */
+  titulo?: string;
+  /** Botón «Aceptar» de la tableta (si no se da, no sale). */
+  onAceptar?: () => void;
+  /** Botón «Cancelar» de la tableta (si no se da, no sale). */
+  onCancelar?: () => void;
+}
+
 const PanelFirma = forwardRef<PanelFirmaRef, {
   onCambio?: (hayFirma: boolean, dispositivo: "wacom" | "pantalla") => void;
   deshabilitado?: boolean;
-}>(function PanelFirma({ onCambio, deshabilitado }, ref) {
+  enTableta?: EnTableta;
+}>(function PanelFirma({ onCambio, deshabilitado, enTableta }, ref) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const trazos = useRef<Trazo[]>([]);
   const actual = useRef<Trazo | null>(null);
@@ -34,6 +53,11 @@ const PanelFirma = forwardRef<PanelFirmaRef, {
   const [estado, setEstado] = useState<"sin" | "conectando" | "conectada">("sin");
   const [nombreTableta, setNombreTableta] = useState("");
   const [hayFirma, setHayFirma] = useState(false);
+  const [botonesTableta, setBotonesTableta] = useState(false);
+  const pantalla = useRef<PantallaStu | null>(null);
+  const pulsado = useRef<BotonStu | null>(null);
+  const enTabletaRef = useRef(enTableta);
+  enTabletaRef.current = enTableta;
   const hid = webHidDisponible();
 
   const pintarSegmento = useCallback((a: { x: number; y: number; p: number }, b: { x: number; y: number; p: number }) => {
@@ -63,11 +87,28 @@ const PanelFirma = forwardRef<PanelFirmaRef, {
     usoWacom.current = false;
   }, []);
 
+  // Pantalla de la tableta: con botones (si los admite) o en blanco.
+  const pintarTableta = useCallback(async (tb: TabletaStu): Promise<boolean> => {
+    const et = enTabletaRef.current;
+    if (!et || !tb.monocromo) { pantalla.current = null; setBotonesTableta(false); await tb.borrarPantalla(); return false; }
+    const botones: BotonStu[] = ["borrar", ...(et.onCancelar ? ["cancelar" as const] : []), ...(et.onAceptar ? ["aceptar" as const] : [])];
+    let invertir = false;
+    try { invertir = localStorage.getItem(CLAVE_INVERTIR) === "1"; } catch { /* sin almacenamiento */ }
+    const p = pantallaConBotones(tb.capacidad.pantallaAncho, tb.capacidad.pantallaAlto, { titulo: et.titulo, botones, invertir });
+    const ok = await tb.mostrarImagen1Bit(p.bits);
+    pantalla.current = ok ? p : null;
+    setBotonesTableta(ok);
+    return ok;
+  }, []);
+
   const borrar = useCallback(() => {
     limpiarLienzo();
-    void tableta.current?.borrarPantalla().catch(() => {});
+    const tb = tableta.current;
+    if (tb) void (pantalla.current ? pintarTableta(tb) : tb.borrarPantalla()).catch(() => {});
     avisar();
-  }, [avisar, limpiarLienzo]);
+  }, [avisar, limpiarLienzo, pintarTableta]);
+  const borrarRef = useRef(borrar);
+  borrarRef.current = borrar;
 
   // Añade un punto (en píxeles del lienzo) al trazo en curso.
   const punto = useCallback((x: number, y: number, p: number, abajo: boolean) => {
@@ -100,12 +141,42 @@ const PanelFirma = forwardRef<PanelFirmaRef, {
   useEffect(() => {
     const tb = tableta.current;
     if (!tb) return;
-    void tb.borrarPantalla().then(() => tb.tinta(!deshabilitado)).catch(() => {});
-  }, [deshabilitado]);
+    void (async () => {
+      if (pantalla.current) await pintarTableta(tb); else await tb.borrarPantalla();
+      await tb.tinta(!deshabilitado);
+    })().catch(() => {});
+  }, [deshabilitado, pintarTableta]);
+
+  const pulsarBoton = useCallback((b: BotonStu) => {
+    if (b === "borrar") borrarRef.current();
+    else if (b === "aceptar") enTabletaRef.current?.onAceptar?.();
+    else enTabletaRef.current?.onCancelar?.();
+  }, []);
+
   const alPuntoStu = useCallback((p: PuntoStu) => {
+    const pt = pantalla.current;
+    if (pt) {
+      // Franja de botones: se pulsa al levantar el lápiz sobre el mismo botón.
+      if (p.y >= pt.yBotones) {
+        const b = pt.botones.find((z) => p.x >= z.x0 && p.x < z.x1)?.id || null;
+        if (p.abajo) {
+          if (!pulsado.current && !actual.current) pulsado.current = b;
+          puntoRef.current(0, 0, 0, false); // si venía firmando, el trazo acaba aquí
+        } else if (pulsado.current) {
+          const pul = pulsado.current;
+          pulsado.current = null;
+          if (pul === b) pulsarBoton(pul);
+        }
+        return;
+      }
+      if (pulsado.current) {
+        if (!p.abajo) pulsado.current = null; // se levantó fuera del botón: no cuenta
+        return;
+      }
+    }
     if (p.abajo) usoWacom.current = true;
     puntoRef.current(p.x * ANCHO, p.y * ALTO, p.presion, p.abajo);
-  }, []);
+  }, [pulsarBoton]);
 
   const conectar = useCallback(async (device: any) => {
     setEstado("conectando");
@@ -116,11 +187,12 @@ const PanelFirma = forwardRef<PanelFirmaRef, {
       tableta.current = tb;
       setNombreTableta(tb.nombre);
       setEstado("conectada");
+      if (enTabletaRef.current && (await pintarTableta(tb)) && deshabilitadoRef.current) await tb.tinta(false);
     } catch (e: any) {
       setEstado("sin");
       aviso.error(t("No se pudo abrir la tableta de firma. Cierra cualquier otro programa de Wacom que la esté usando y vuelve a intentarlo. ({e})", { e: e?.message || e }));
     }
-  }, [alPuntoStu]);
+  }, [alPuntoStu, pintarTableta]);
 
   // Si ya se autorizó antes en este navegador, se conecta sola.
   useEffect(() => {
@@ -145,8 +217,15 @@ const PanelFirma = forwardRef<PanelFirmaRef, {
   const desconectar = async () => {
     const tb = tableta.current;
     tableta.current = null;
+    pantalla.current = null;
+    setBotonesTableta(false);
     setEstado("sin");
     await tb?.cerrar();
+  };
+  const invertirTableta = async () => {
+    try { localStorage.setItem(CLAVE_INVERTIR, localStorage.getItem(CLAVE_INVERTIR) === "1" ? "0" : "1"); } catch { /* sin almacenamiento */ }
+    const tb = tableta.current;
+    if (tb) { await pintarTableta(tb); await tb.tinta(!deshabilitadoRef.current); }
   };
 
   // ── Dedo / lápiz / ratón sobre la pantalla ──
@@ -219,11 +298,28 @@ const PanelFirma = forwardRef<PanelFirmaRef, {
           onPointerUp={() => punto(0, 0, 0, false)}
           onPointerCancel={() => punto(0, 0, 0, false)}
         />
-        <div className="pointer-events-none absolute bottom-[22%] left-[8%] right-[8%] border-b border-slate-200" />
+        <div className={`pointer-events-none absolute left-[8%] right-[8%] border-b border-slate-200 ${botonesTableta ? "bottom-[28%]" : "bottom-[22%]"}`} />
         {!hayFirma && (
-          <p className="pointer-events-none absolute inset-x-0 bottom-[10%] text-center text-[11px] text-slate-300">{t("Firma aquí")}</p>
+          <p className={`pointer-events-none absolute inset-x-0 text-center text-[11px] text-slate-300 ${botonesTableta ? "bottom-[17%]" : "bottom-[10%]"}`}>{t("Firma aquí")}</p>
+        )}
+        {botonesTableta && pantalla.current && (
+          // La misma franja que en la tableta (último séptimo): se puede pulsar aquí también.
+          <div className="absolute inset-x-0 bottom-0 flex border-t border-slate-200" style={{ height: `${(1 - pantalla.current.yBotones) * 100}%` }}>
+            {pantalla.current.botones.map((b) => (
+              <button key={b.id} type="button" onClick={() => pulsarBoton(b.id)} disabled={b.id === "borrar" && !hayFirma}
+                className="flex-1 border-r border-slate-200 last:border-r-0 text-[11px] font-bold text-slate-600 hover:bg-slate-50 disabled:text-slate-300">
+                {b.id === "borrar" ? t("Borrar") : b.id === "cancelar" ? t("Cancelar") : t("Aceptar")}
+              </button>
+            ))}
+          </div>
         )}
       </div>
+      {botonesTableta && (
+        <p className="text-[11px] text-slate-400">
+          {t("Los botones también están en la pantalla de la tableta.")}{" "}
+          <button type="button" onClick={() => void invertirTableta()} className="font-semibold text-slate-500 underline hover:text-slate-800">{t("¿Se ve en negativo? Invertir")}</button>
+        </p>
+      )}
       {!hid && (
         <p className="text-[11px] text-slate-400">{t("Para firmar con la tableta Wacom STU usa Chrome o Edge en el ordenador.")}</p>
       )}

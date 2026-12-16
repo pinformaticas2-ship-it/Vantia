@@ -115,7 +115,14 @@ export default function FirmarDocumento() {
             <PaginasPdf url={`/api/public/firma/${token}/pdf`} />
             <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
               <h2 className="text-sm font-bold text-slate-900">{t("Tu firma")}</h2>
-              <PanelFirma ref={panel} deshabilitado={enviando} onCambio={(hay) => setHayFirma(hay)} />
+              <PanelFirma ref={panel} deshabilitado={enviando} onCambio={(hay) => setHayFirma(hay)}
+                enTableta={{
+                  titulo: t("Firme y pulse Aceptar"),
+                  onAceptar: () => {
+                    if (!acepto) { setError(t("Marca la casilla de abajo para confirmar que has leído el documento.")); return; }
+                    void enviar();
+                  },
+                }} />
               <label className="flex items-start gap-2 text-sm text-slate-700">
                 <input type="checkbox" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} className="mt-1 accent-red-600" />
                 <span>{t("He leído el documento y lo firmo como {n}{nif}.", { n: info.firmante, nif: info.nif ? ` (${info.nif})` : "" })}</span>

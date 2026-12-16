@@ -438,7 +438,16 @@ function NuevoRecibo({ expedienteId, onClose }: { expedienteId: string; onClose:
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1.5">
                   {t("Firma de {n}", { n: persona?.nombre || t("la persona") })}
                 </p>
-                <PanelFirma ref={firmaRef} deshabilitado={faltan.length > 0 || guardando} onCambio={(hay, dispositivo) => setFirma({ hay, dispositivo })} />
+                <PanelFirma ref={firmaRef} deshabilitado={faltan.length > 0 || guardando} onCambio={(hay, dispositivo) => setFirma({ hay, dispositivo })}
+                  enTableta={{
+                    titulo: t("{n}: firme y pulse Aceptar", { n: persona?.nombre || t("Firma") }),
+                    onAceptar: () => {
+                      if (faltan.length > 0) { aviso.error(t("Antes de firmar falta: {f}.", { f: faltan.join(", ") })); return; }
+                      if (!firma.hay) { aviso.error(t("Falta la firma.")); return; }
+                      if (!guardando) void guardar();
+                    },
+                    onCancelar: () => onClose(false),
+                  }} />
                 {faltan.length > 0 ? (
                   <p className="text-[11px] text-amber-700 mt-1">{t("Antes de firmar falta: {f}.", { f: faltan.join(", ") })}</p>
                 ) : firma.hay ? (

@@ -486,7 +486,8 @@ function PedirFirma({ onCancelar, onListo }: { onCancelar: () => void; onListo: 
       <div className="w-full max-w-xl rounded-2xl bg-white p-5 shadow-2xl" onPointerDown={(e) => e.stopPropagation()}>
         <p className="text-sm font-bold text-slate-900">{t("Tu firma")}</p>
         <p className="mb-3 mt-0.5 text-xs text-slate-500">{t("Firma en la tableta Wacom, con el ratón o con el dedo. Después pulsa en el PDF donde quieras ponerla.")}</p>
-        <PanelFirma ref={panel} onCambio={(hay) => setVacia(!hay)} />
+        <PanelFirma ref={panel} onCambio={(hay) => setVacia(!hay)}
+          enTableta={{ titulo: t("Firme y pulse Aceptar"), onAceptar: listo, onCancelar }} />
         <div className="mt-3 flex items-center justify-end gap-2">
           <button type="button" onClick={onCancelar} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">{t("Cancelar")}</button>
           <button type="button" disabled={vacia} onClick={listo} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50">{t("Usar esta firma")}</button>

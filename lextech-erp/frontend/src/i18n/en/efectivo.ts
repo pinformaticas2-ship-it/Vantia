@@ -58,4 +58,9 @@ registrarEn({
     "Sign on the Wacom pad, with the mouse or with your finger. Then click on the PDF where you want to place it.",
   "Firmar aquí": "Sign here now", "Firmar aquí ahora (Wacom o pantalla)": "Sign here now (Wacom or screen)",
   "Firmar aquí ahora, en este equipo (con la Wacom o en la pantalla)": "Sign here now, on this computer (with the Wacom or on screen)",
+  // Botones en la pantalla de la tableta (16/12/2026)
+  "Firme y pulse Aceptar": "Sign and press Accept", "{n}: firme y pulse Aceptar": "{n}: sign and press Accept",
+  "Los botones también están en la pantalla de la tableta.": "The buttons are also on the pad's screen.",
+  "¿Se ve en negativo? Invertir": "Looks inverted? Invert",
+  "Marca la casilla de abajo para confirmar que has leído el documento.": "Tick the box below to confirm you have read the document.",
 });

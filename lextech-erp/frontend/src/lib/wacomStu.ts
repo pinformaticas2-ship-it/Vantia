@@ -16,7 +16,10 @@
 
 export const WACOM_VENDOR_ID = 0x056a;
 
-const RID = { PEN_DATA: 0x01, PEN_DATA_OPTION: 0x30, PEN_DATA_TIME_COUNT: 0x34, CAPABILITY: 0x09, CLEAR_SCREEN: 0x20, INKING_MODE: 0x21 };
+const RID = {
+  PEN_DATA: 0x01, PEN_DATA_OPTION: 0x30, PEN_DATA_TIME_COUNT: 0x34, STATUS: 0x03, CAPABILITY: 0x09, CLEAR_SCREEN: 0x20, INKING_MODE: 0x21,
+  START_IMAGE: 0x25, IMAGE_BLOCK: 0x26, END_IMAGE: 0x27,
+};
 
 // Valores de fábrica por si la tableta no responde al informe de capacidad.
 const POR_DEFECTO: Record<number, Capacidad> = {
@@ -107,8 +110,101 @@ export class TabletaStu {
     try { if (this.device.opened) await this.device.close(); } catch { /* idem */ }
   }
 
-  private async feature(id: number, datos: number[]): Promise<void> {
-    await this.device.sendFeatureReport(id, new Uint8Array(datos));
+  private async feature(id: number, datos: number[] | Uint8Array): Promise<void> {
+    await this.device.sendFeatureReport(id, datos instanceof Uint8Array ? datos : new Uint8Array(datos));
+  }
+
+  // ── Imagen en la pantalla de la tableta (16/12/2026) ──────────────────────
+  // Para poner los botones Aceptar / Borrar / Cancelar en la propia tableta,
+  // como hacen otros programas. Wacom no publica este protocolo; se sigue el
+  // conocido por la comunidad y se comprueba el estado de la tableta en cada
+  // paso: si algo no cuadra se abandona y se sigue sin botones en la tableta.
+  //   0x03 Status          → [estado, último resultado, …] (0 = lista / 0 = sin error)
+  //   0x25 StartImageData  → [modo de codificación] (0x00 = 1 bit sin comprimir)
+  //   0x26 ImageDataBlock  → [longitud (2 bytes)] [datos…] (relleno hasta el tamaño del informe)
+  //   0x27 EndImageData    → [0x00 = mostrar | 0x01 = descartar]
+  // Las trazas salen en la consola con el prefijo [STU].
+
+  /** ¿Pantalla monocromo? (STU-300/430/500): es en la que se envía imagen de 1 bit. */
+  get monocromo(): boolean {
+    const { pantallaAncho: w, pantallaAlto: h } = this.capacidad;
+    return [0x00a1, 0x00a4].includes(this.device.productId) || (w === 320 && h === 200) || (w === 640 && h === 480 && this.device.productId === 0x00a1);
+  }
+
+  /** Bytes de datos del informe 0x26 según el descriptor HID (o 256 por defecto). */
+  private tamInforme(id: number): number {
+    const buscar = (cols: any[]): number | null => {
+      for (const c of cols || []) {
+        for (const r of c.featureReports || []) {
+          if (r.reportId === id) return (r.items || []).reduce((s: number, it: any) => s + (it.reportSize || 0) * (it.reportCount || 0), 0) / 8;
+        }
+        const h = buscar(c.children);
+        if (h) return h;
+      }
+      return null;
+    };
+    return Math.round(buscar(this.device.collections) || 256);
+  }
+
+  private async estado(): Promise<{ estado: number; resultado: number } | null> {
+    try {
+      const dv: DataView = await this.device.receiveFeatureReport(RID.STATUS);
+      const o = dv.byteLength >= 3 && dv.getUint8(0) === RID.STATUS ? 1 : 0;
+      return { estado: dv.getUint8(o), resultado: dv.getUint8(o + 1) };
+    } catch { return null; }
+  }
+
+  /** Espera a que la tableta esté en `estado` sin error (o hasta `ms`). */
+  private async esperar(estados: number[], ms: number): Promise<{ estado: number; resultado: number } | null> {
+    const fin = Date.now() + ms;
+    let s = await this.estado();
+    while (s && (s.resultado !== 0 || !estados.includes(s.estado)) && Date.now() < fin) {
+      if (s.resultado !== 0) return s; // error: no tiene sentido seguir esperando
+      await new Promise((r) => setTimeout(r, 15));
+      s = await this.estado();
+    }
+    return s;
+  }
+
+  /**
+   * Envía una imagen de 1 bit (filas de izquierda a derecha, bit más alto
+   * primero, ancho/8 bytes por fila) a la pantalla. Devuelve false si la
+   * tableta no la acepta; en ese caso la deja como estaba (limpia y con tinta).
+   */
+  async mostrarImagen1Bit(bits: Uint8Array): Promise<boolean> {
+    const log = (...a: any[]) => console.info('[STU]', ...a);
+    const tamDatos = this.tamInforme(RID.IMAGE_BLOCK) - 2;
+    log('subir imagen', { bytes: bits.length, tamDatos, producto: this.device.productId.toString(16), capacidad: this.capacidad });
+    try {
+      await this.tinta(false);
+      const listo = await this.esperar([0], 1000);
+      log('estado antes', listo);
+      await this.feature(RID.START_IMAGE, [0x00]);
+      let s = await this.esperar([1, 0], 1000);
+      log('tras StartImageData', s);
+      if (s && s.resultado !== 0) throw new Error(`StartImageData rechazado (${s.resultado})`);
+      for (let i = 0; i < bits.length; i += tamDatos) {
+        const trozo = bits.subarray(i, i + tamDatos);
+        const bloque = new Uint8Array(tamDatos + 2);
+        bloque[0] = trozo.length & 0xff;         // longitud: byte bajo primero
+        bloque[1] = (trozo.length >> 8) & 0xff;
+        bloque.set(trozo, 2);
+        await this.feature(RID.IMAGE_BLOCK, bloque);
+        s = await this.esperar([1, 0], 1000);
+        if (s && s.resultado !== 0) throw new Error(`bloque ${i / tamDatos} rechazado (estado ${s.estado}, resultado ${s.resultado})`);
+      }
+      await this.feature(RID.END_IMAGE, [0x00]);
+      s = await this.esperar([0], 3000);
+      log('tras EndImageData', s);
+      if (s && s.resultado !== 0) throw new Error(`EndImageData rechazado (${s.resultado})`);
+      await this.tinta(true);
+      return true;
+    } catch (e: any) {
+      console.warn('[STU] la tableta no acepta la imagen; se sigue sin botones en ella:', e?.message || e);
+      try { await this.feature(RID.END_IMAGE, [0x01]); } catch { /* nada */ }
+      try { await this.borrarPantalla(); await this.tinta(true); } catch { /* nada */ }
+      return false;
+    }
   }
 
   private async leerCapacidad(): Promise<Capacidad> {
