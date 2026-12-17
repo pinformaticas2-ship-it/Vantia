@@ -468,4 +468,10 @@ registrarEn({
   "Verde": "Green",
   "Verde azulado": "Teal",
   "Rosa": "Pink",
+  "Copiado: {v}": "Copied: {v}",
+  "Cuantía": "Amount at stake",
+  "Sin cliente: añadirlo": "No client: add one",
+  "Editar datos": "Edit details",
+  "Copiar {campo}": "Copy {campo}",
+  "Falta: {campos}": "Missing: {campos}",
 });

@@ -5259,6 +5259,10 @@ export default function ExpedienteDetail() {
             <div className="flex items-center gap-4 text-[11px] font-medium text-slate-500 flex-wrap">
               {exp.tipos_asunto && <span className="font-bold text-slate-700 tracking-wide uppercase">{exp.tipos_asunto}</span>}
               <span className="flex items-center gap-1.5"><Hash size={11} className="text-slate-400" /> {exp.anio}/{exp.num_exp}</span>
+              {/* Cliente siempre a la vista en la cabecera (17/12/2026). */}
+              {(exp.cliente_nombre_linked || exp.cliente_nombre) && (exp.cliente_id
+                ? <Link to={`/dashboard/clientes/${exp.cliente_id}`} className="flex min-w-0 items-center gap-1.5 font-bold text-slate-700 hover:text-red-600 hover:underline"><User size={11} className="shrink-0 text-slate-400" /><span className="truncate max-w-[16rem]">{(exp.cliente_nombre_linked || exp.cliente_nombre || "").trim()}</span></Link>
+                : <span className="flex min-w-0 items-center gap-1.5 font-bold text-slate-700"><User size={11} className="shrink-0 text-slate-400" /><span className="truncate max-w-[16rem]">{exp.cliente_nombre}</span></span>)}
               {exp.fecha_inicio && <span className="flex items-center gap-1.5 whitespace-nowrap"><Calendar size={11} className="text-slate-400" />{" "}{t("Alta:")}{" "}{fmtDate(exp.fecha_inicio)}</span>}
             </div>
           </div>

@@ -1,7 +1,9 @@
 import {
-  AlertTriangle, Banknote, Calendar, CalendarClock, ChevronRight, ClipboardList, FileSignature, FileText, Gavel, Mail, Scale,
+  AlertTriangle, Banknote, Calendar, CalendarClock, ChevronRight, ClipboardList, Copy, FileSignature, FileText, Gavel, Mail, Pencil, Phone, Scale, User,
 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { t } from "../../lib/i18n";
+import { aviso } from "../../lib/avisos";
 import { EtapaExpediente } from "./EtapaExpediente";
 
 // ── Resumen del expediente (01/12/2026) ─────────────────────────────────────
@@ -65,6 +67,7 @@ export default function ResumenExpediente({ expediente, resumen, locked, onIr, o
 
   return (
     <div className="space-y-4">
+      <DatosBasicos expediente={expediente} onIr={onIr} />
       <EtapaExpediente expediente={{ ...expediente, etapa: r.etapa }} etapas={r.etapas} ruta={r.ruta || null} locked={locked} onCambio={onEtapa} />
 
       {avisos.length > 0 && (
@@ -163,5 +166,86 @@ export default function ResumenExpediente({ expediente, resumen, locked, onIr, o
         </section>
       </div>
     </div>
+  );
+}
+
+// ── Datos básicos (17/12/2026) ──────────────────────────────────────────────
+// Lo que se consulta a diario sin entrar en «Datos»: el cliente con cómo
+// contactarle, la parte contraria y los datos del procedimiento. Autos y NIG
+// se copian con un clic. Si falta algo importante, se dice y se enlaza.
+function DatosBasicos({ expediente: e, onIr }: { expediente: any; onIr: (tab: string, sub?: string) => void }) {
+  const limpio = (v: any) => (v == null ? "" : String(v).trim());
+  const cliente = limpio(e.cliente_nombre_linked) || limpio(e.cliente_nombre);
+  const telefono = limpio(e.phone_mobile) || limpio(e.phone_1);
+  const correo = limpio(e.cliente_email);
+  const cuantia = Number(e.cuantia_total || e.importe || 0);
+  const copiar = (v: string) => { void navigator.clipboard?.writeText(v).then(() => aviso.ok(t("Copiado: {v}", { v })), () => {}); };
+  const judicial = !["extrajudicial", "prejudicial"].includes(e.tipo);
+
+  const campos: { l: string; v: string; copiar?: boolean; mono?: boolean }[] = [
+    { l: t("Parte contraria"), v: limpio(e.contrario) },
+    { l: t("Procedimiento"), v: limpio(e.tipo_proc) },
+    { l: t("Juzgado / Tribunal"), v: limpio(e.juzgado) },
+    { l: t("Núm. Autos"), v: limpio(e.num_autos), copiar: true, mono: true },
+    { l: "N.I.G.", v: limpio(e.nig), copiar: true, mono: true },
+    { l: t("Abogado"), v: limpio(e.abogado_propio) },
+    { l: t("Procurador"), v: limpio(e.procurador) },
+    { l: t("Abogado contrario"), v: limpio(e.abogado_contrario) },
+    { l: t("Tipos de Asunto"), v: limpio(e.tipos_asunto) },
+    { l: t("Cuantía"), v: e.indeterminado === true || e.indeterminado === "true" ? t("Indeterminada") : cuantia > 0 ? euros(cuantia) : "" },
+    { l: t("Ref. propia"), v: limpio(e.ref_propia), copiar: true },
+    { l: t("Fecha de alta"), v: e.fecha_inicio ? dmy(e.fecha_inicio) : "" },
+  ];
+  const llenos = campos.filter((c) => c.v);
+  const importantes = judicial ? [t("Parte contraria"), t("Juzgado / Tribunal"), t("Núm. Autos")] : [t("Parte contraria")];
+  const faltan = importantes.filter((l) => !campos.find((c) => c.l === l)?.v);
+
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-start gap-3">
+        {/* Cliente */}
+        <div className="flex min-w-0 flex-1 basis-[16rem] items-start gap-3">
+          <span className="h-10 w-10 shrink-0 rounded-xl bg-red-50 text-red-600 flex items-center justify-center"><User size={18} /></span>
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t("Cliente")}</p>
+            {cliente
+              ? (e.cliente_id
+                ? <Link to={`/dashboard/clientes/${e.cliente_id}`} className="block text-base font-extrabold text-slate-900 hover:text-red-600 hover:underline break-words">{cliente}</Link>
+                : <p className="text-base font-extrabold text-slate-900 break-words">{cliente}</p>)
+              : <button type="button" onClick={() => onIr("partes")} className="text-sm font-bold text-red-600 hover:underline">{t("Sin cliente: añadirlo")}</button>}
+            {(telefono || correo) && (
+              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                {telefono && <a href={`tel:${telefono.replace(/\s/g, "")}`} className="inline-flex items-center gap-1 text-slate-600 hover:text-red-600"><Phone size={12} />{telefono}</a>}
+                {correo && <a href={`mailto:${correo}`} className="inline-flex min-w-0 items-center gap-1 text-slate-600 hover:text-red-600"><Mail size={12} className="shrink-0" /><span className="truncate">{correo}</span></a>}
+              </div>
+            )}
+          </div>
+        </div>
+        <button type="button" onClick={() => onIr("perfil")} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
+          <Pencil size={12} />{t("Editar datos")}
+        </button>
+      </div>
+
+      {llenos.length > 0 && (
+        <dl className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-x-4 gap-y-3 border-t border-slate-100 pt-3">
+          {llenos.map((c) => (
+            <div key={c.l} className="min-w-0">
+              <dt className="text-[11px] font-semibold text-slate-400">{c.l}</dt>
+              <dd className="flex min-w-0 items-center gap-1 text-sm font-semibold text-slate-800">
+                <span className={`break-words min-w-0 ${c.mono ? "font-mono text-[13px]" : ""}`}>{c.v}</span>
+                {c.copiar && (
+                  <button type="button" onClick={() => copiar(c.v)} title={t("Copiar")} aria-label={t("Copiar {campo}", { campo: c.l })} className="shrink-0 rounded p-0.5 text-slate-300 hover:text-slate-600"><Copy size={12} /></button>
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {faltan.length > 0 && (
+        <button type="button" onClick={() => onIr("perfil")} className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-amber-700 hover:underline">
+          <AlertTriangle size={12} />{t("Falta: {campos}", { campos: faltan.join(", ").toLowerCase() })}
+        </button>
+      )}
+    </section>
   );
 }
