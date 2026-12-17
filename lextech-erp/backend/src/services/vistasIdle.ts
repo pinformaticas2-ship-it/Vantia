@@ -2,6 +2,8 @@ import pool from '../config/database';
 import { decryptPassword } from '../utils/emailCrypto';
 import { normalizeVistasConfig, requestVistasCheck } from './vistasAutomation';
 import { heartbeatEnd } from '../utils/heartbeat';
+import { esErrorDeAcceso } from '../utils/imap';
+import { accesoEnPausa, marcarErrorAcceso } from '../controllers/emailController';
 
 const { ImapFlow } = require('imapflow');
 
@@ -32,7 +34,8 @@ async function desiredMailboxes(): Promise<Map<string, { organizacionId: string;
       `SELECT * FROM email_accounts WHERE id = $1 AND organizacion_id = $2 AND active = true AND COALESCE(protocol,'imap') = 'imap'`,
       [cfg.mailbox.id, org.id],
     );
-    if (rows.length) out.set(rows[0].id, { organizacionId: org.id, acc: rows[0] });
+    // Con la contraseña rechazada no se reabre cada minuto (bloquearía la cuenta).
+    if (rows.length && !accesoEnPausa(rows[0])) out.set(rows[0].id, { organizacionId: org.id, acc: rows[0] });
   }
   return out;
 }
@@ -85,6 +88,7 @@ async function startWatcher(accountId: string, organizacionId: string, acc: any)
     trigger();
   } catch (e: any) {
     console.warn(`[vistas-idle] no se pudo abrir ${acc.email}:`, e?.message || e);
+    if (esErrorDeAcceso(e)) await marcarErrorAcceso(acc, e);
     drop();
     try { client.close(); } catch { /* noop */ }
   }

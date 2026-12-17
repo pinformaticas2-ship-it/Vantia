@@ -4,7 +4,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import pool from '../config/database';
 import { saveExpedienteAttachmentFromBuffer } from './filesController';
-import { ImapClient, ImapConfig, syncInbox, testImapConnection, fetchFolderEnvelopes, withTimeout, FolderServerState } from '../utils/imap';
+import { ImapClient, ImapConfig, syncInbox, testImapConnection, fetchFolderEnvelopes, withTimeout, FolderServerState, esErrorDeAcceso, esConexionPerdida } from '../utils/imap';
+import { detectarConfiguracion } from '../utils/mailAutoconfig';
 
 // Límites para que un servidor lento o que deja de responder nunca cuelgue la
 // sincronización (antes una sola cuenta así bloqueaba la de todas).
@@ -114,7 +115,11 @@ async function googleTokenRequest(params: Record<string, string>): Promise<Googl
     body,
   });
   const data: any = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error_description || data.error || 'No se pudo comunicar con Google');
+  if (!res.ok) {
+    // invalid_grant = el permiso ya no vale (retirado en la cuenta de Google,
+    // contraseña cambiada, app sin verificar que caduca a los 7 días...).
+    throw Object.assign(new Error(data.error_description || data.error || 'No se pudo comunicar con Google'), { googleError: data.error || null, status: res.status });
+  }
   return data as GoogleTokenResponse;
 }
 
@@ -128,46 +133,86 @@ async function refreshGoogleAccessToken(refreshToken: string): Promise<GoogleTok
   return googleTokenRequest({ refresh_token: refreshToken, grant_type: 'refresh_token' });
 }
 
-async function getGmailAccessToken(profileId: string, uid: string, organizacionId?: string): Promise<string> {
+// Si Google dice que el permiso ya no vale, no se le vuelve a preguntar en
+// cada pasada de fondo durante un rato (la pantalla pide reconectar).
+const REINTENTO_PERMISO_RETIRADO_MS = 6 * 60 * 60 * 1000;
+// Varias peticiones a la vez (lista, contador, automatizaciones...) con el
+// token caducado: UNA sola renovación por perfil, las demás esperan a esa.
+const renovacionesEnCurso = new Map<string, Promise<{ token: string; expiry: Date }>>();
+
+async function getGmailAccessTokenInfo(profileId: string, uid: string, organizacionId?: string, opts: { forzar?: boolean } = {}): Promise<{ token: string; expiry: Date }> {
   const { rows } = await pool.query(
     organizacionId
-      ? `SELECT access_token_enc, token_expiry, refresh_token_enc FROM email_oauth_profiles WHERE id=$1 AND user_id=$2 AND organizacion_id=$3`
-      : `SELECT access_token_enc, token_expiry, refresh_token_enc FROM email_oauth_profiles WHERE id=$1 AND user_id=$2`,
+      ? `SELECT access_token_enc, token_expiry, refresh_token_enc, auth_error, auth_error_at FROM email_oauth_profiles WHERE id=$1 AND user_id=$2 AND organizacion_id=$3`
+      : `SELECT access_token_enc, token_expiry, refresh_token_enc, auth_error, auth_error_at FROM email_oauth_profiles WHERE id=$1 AND user_id=$2`,
     organizacionId ? [profileId, uid, organizacionId] : [profileId, uid],
   );
-  if (!rows.length) throw new Error('Perfil Gmail no encontrado');
+  if (!rows.length) throw Object.assign(new Error('Perfil Gmail no encontrado'), { code: 404 });
   const row = rows[0];
 
   // Margen de 60s para no usar un token que caduque a mitad de la petición.
   const isExpired = !row.token_expiry || new Date(row.token_expiry).getTime() <= Date.now() + 60_000;
-  if (isExpired) {
-    if (!row.refresh_token_enc) {
-      // Perfil conectado antes de tener refresh token -- se pide reconectar
-      // una vez para "actualizarlo" y dejar de depender del navegador.
-      throw Object.assign(
-        new Error('El token de Gmail ha expirado. Vuelve a conectar tu cuenta.'),
-        { code: 401 },
-      );
-    }
-    try {
-      const refreshToken = decryptPassword(row.refresh_token_enc);
-      const tokenData = await refreshGoogleAccessToken(refreshToken);
-      const newExpiry = new Date(Date.now() + (tokenData.expires_in || 3600) * 1000);
-      await pool.query(
-        `UPDATE email_oauth_profiles SET access_token_enc=$1, token_expiry=$2, updated_at=NOW() WHERE id=$3`,
-        [encryptPassword(tokenData.access_token), newExpiry, profileId],
-      );
-      return tokenData.access_token;
-    } catch (e: any) {
-      throw Object.assign(
-        new Error('El token de Gmail ha expirado y no se pudo renovar. Vuelve a conectar tu cuenta.'),
-        { code: 401 },
-      );
-    }
+  // forzar: el navegador acaba de recibir "no autorizado" con el acceso que
+  // se creía vigente (p.ej. revocado) -- se pide uno nuevo a Google.
+  if (!isExpired && row.access_token_enc && !opts.forzar) {
+    return { token: decryptPassword(row.access_token_enc), expiry: new Date(row.token_expiry) };
+  }
+  if (!row.refresh_token_enc) {
+    // Perfil conectado antes de tener refresh token -- se pide reconectar
+    // una vez para "actualizarlo" y dejar de depender del navegador.
+    throw Object.assign(new Error('El acceso a Gmail ha caducado. Vuelve a conectar la cuenta.'), { code: 401, reconectar: true });
+  }
+  if (!opts.forzar && row.auth_error && row.auth_error_at && Date.now() - new Date(row.auth_error_at).getTime() < REINTENTO_PERMISO_RETIRADO_MS) {
+    throw Object.assign(new Error(row.auth_error), { code: 401, reconectar: true });
   }
 
-  if (!row.access_token_enc) throw Object.assign(new Error('No hay token de acceso guardado'), { code: 401 });
-  return decryptPassword(row.access_token_enc);
+  const enCurso = renovacionesEnCurso.get(profileId);
+  if (enCurso) return enCurso;
+  const p = (async () => {
+    try {
+      const tokenData = await refreshGoogleAccessToken(decryptPassword(row.refresh_token_enc));
+      const expiry = new Date(Date.now() + (tokenData.expires_in || 3600) * 1000);
+      await pool.query(
+        `UPDATE email_oauth_profiles SET access_token_enc=$1, token_expiry=$2, auth_error=NULL, auth_error_at=NULL, updated_at=NOW() WHERE id=$3`,
+        [encryptPassword(tokenData.access_token), expiry, profileId],
+      );
+      return { token: tokenData.access_token, expiry };
+    } catch (e: any) {
+      if (e?.googleError === 'invalid_grant' || e?.googleError === 'unauthorized_client') {
+        const msg = 'Google ya no da permiso a Vantia para leer este Gmail (se retiró el acceso o cambió la contraseña). Vuelve a conectar la cuenta.';
+        await pool.query(`UPDATE email_oauth_profiles SET auth_error=$2, auth_error_at=NOW() WHERE id=$1`, [profileId, msg]).catch(() => {});
+        throw Object.assign(new Error(msg), { code: 401, reconectar: true });
+      }
+      // Google no responde / sin red: no es culpa del permiso, se reintenta luego.
+      throw Object.assign(new Error('No se pudo contactar con Google para renovar el acceso a Gmail. Se reintentará en un momento.'), { code: 503 });
+    } finally {
+      renovacionesEnCurso.delete(profileId);
+    }
+  })();
+  renovacionesEnCurso.set(profileId, p);
+  return p;
+}
+
+async function getGmailAccessToken(profileId: string, uid: string, organizacionId?: string): Promise<string> {
+  return (await getGmailAccessTokenInfo(profileId, uid, organizacionId)).token;
+}
+
+// POST /api/email/profiles/:id/token — acceso fresco a Gmail para el
+// navegador. Antes, pasada la hora que dura el acceso, Correo enseñaba
+// "Sesión de Gmail expirada" y había que volver a pasar por la ventana de
+// Google, aunque el servidor ya tenía con qué renovarlo él solo.
+export async function renovarTokenGmail(req: Request, res: Response) {
+  const uid = userId(req);
+  if (!uid) return err(res, 'No autenticado', 401);
+  try {
+    const { token, expiry } = await getGmailAccessTokenInfo(req.params.id, uid, (req as any).organizacionId, { forzar: req.body?.forzar === true });
+    await pool.query(`UPDATE email_oauth_profiles SET last_used_at=NOW() WHERE id=$1`, [req.params.id]).catch(() => {});
+    return ok(res, { access_token: token, expires_in: Math.max(60, Math.floor((expiry.getTime() - Date.now()) / 1000)) });
+  } catch (e: any) {
+    // 409 y no 401: el 401 lo reintenta el navegador como sesión de Vantia caducada.
+    return res.status(e?.code === 404 ? 404 : e?.code === 503 ? 503 : 409)
+      .json({ success: false, error: e.message, reconectar: Boolean(e?.reconectar) });
+  }
 }
 
 // POST /api/email/profiles/google/exchange-code — canjea el "code" de
@@ -232,6 +277,8 @@ export async function exchangeGoogleAuthCode(req: Request, res: Response) {
          access_token_enc  = EXCLUDED.access_token_enc,
          token_expiry      = EXCLUDED.token_expiry,
          refresh_token_enc = COALESCE(EXCLUDED.refresh_token_enc, email_oauth_profiles.refresh_token_enc),
+         auth_error        = NULL,
+         auth_error_at     = NULL,
          last_used_at      = NOW(),
          updated_at        = NOW()
        RETURNING id, provider, email, display_name, avatar_url, external_id, last_used_at, created_at`,
@@ -285,8 +332,14 @@ function explainMailConnectionError(error: any, proto: 'imap' | 'pop3' | 'smtp')
   if (lower.includes('certificate') || lower.includes('tls') || lower.includes('ssl')) {
     return `La conexión segura con ${label} falló. Revisa SSL/TLS y el puerto configurado.`;
   }
-  if (lower.includes('timeout') || lower.includes('timed out')) {
-    return `El servidor ${label} tardó demasiado en responder. Comprueba host, puerto y conectividad.`;
+  if (lower.includes('timeout') || lower.includes('timed out') || lower.includes('required time') || lower.includes('tiempo de conexión agotado')) {
+    return `El servidor ${label} tardó demasiado en responder. Comprueba host y puerto; si son correctos, puede que el servidor esté saturado: inténtalo en unos minutos.`;
+  }
+  if (lower.includes('aggregateerror') || lower.includes('ehostunreach') || lower.includes('enetunreach')) {
+    return `No se pudo llegar al servidor ${label}. Comprueba que el host y el puerto son los que indica tu proveedor de correo.`;
+  }
+  if (lower.includes('wrong version number') || lower.includes('packet length too long')) {
+    return `El puerto no coincide con el tipo de conexión segura. Prueba con SSL/TLS activado en el puerto ${proto === 'smtp' ? '465' : '993'}, o desactivado en el ${proto === 'smtp' ? '587' : '143'}.`;
   }
 
   if (lower.includes('command failed') || lower.includes('bad command') || lower.includes('no [')) {
@@ -363,7 +416,8 @@ export async function getAccounts(req: Request, res: Response) {
               smtp_host, smtp_port, smtp_secure, username, active,
               COALESCE(protocol, 'imap') AS protocol,
               last_sync_at, created_at,
-              CASE WHEN sync_warning_at > NOW() - interval '30 minutes' THEN sync_warning END AS sync_warning
+              CASE WHEN sync_warning_at > NOW() - interval '30 minutes' THEN sync_warning END AS sync_warning,
+              auth_error, auth_error_at
        FROM email_accounts WHERE user_id=$1 AND organizacion_id=$2 ORDER BY created_at`,
       [uid, organizacionId],
     );
@@ -381,7 +435,8 @@ export async function getOAuthProfiles(req: Request, res: Response) {
 
   try {
     const { rows } = await pool.query(
-      `SELECT id, provider, email, display_name, avatar_url, external_id, last_used_at, created_at
+      `SELECT id, provider, email, display_name, avatar_url, external_id, last_used_at, created_at,
+              auth_error, (refresh_token_enc IS NOT NULL) AS renovable
          FROM email_oauth_profiles
         WHERE user_id=$1 AND provider=$2 AND organizacion_id=$3
         ORDER BY last_used_at DESC, created_at DESC`,
@@ -447,6 +502,129 @@ export async function upsertOAuthProfile(req: Request, res: Response) {
   }
 }
 
+// ── Desconectar una cuenta sin perder lo que el despacho ha vinculado ───────
+// Antes, al quitar una cuenta (IMAP o Gmail) la base de datos borraba en
+// cascada TODOS sus correos, también los vinculados a un expediente o a un
+// cliente, los de una vista pendiente y sus etiquetas. Ahora esos se quedan
+// (con su texto guardado) y solo se borra el resto de la copia local.
+
+const CONSERVAR_CORREO = `(e.expediente_id IS NOT NULL OR e.cliente_id IS NOT NULL
+  OR EXISTS (SELECT 1 FROM vistas_solicitudes vs WHERE vs.email_id = e.id)
+  OR EXISTS (SELECT 1 FROM exp_notificaciones nn WHERE nn.email_id = e.id))`;
+
+/** GET /accounts/:id/impacto y /profiles/:id/impacto — qué pasa si se quita. */
+export async function impactoQuitarCuenta(req: Request, res: Response) {
+  const uid = userId(req);
+  if (!uid) return err(res, 'No autenticado', 401);
+  const organizacionId = (req as any).organizacionId;
+  const esGmail = req.path.includes('/profiles/');
+  try {
+    const { rows: cuenta } = await pool.query(
+      esGmail
+        ? `SELECT id FROM email_oauth_profiles WHERE id=$1 AND user_id=$2 AND organizacion_id=$3`
+        : `SELECT id FROM email_accounts WHERE id=$1 AND user_id=$2 AND organizacion_id=$3`,
+      [req.params.id, uid, organizacionId],
+    );
+    if (!cuenta.length) return err(res, 'Cuenta no encontrada', 404);
+    const col = esGmail ? 'gmail_profile_id' : 'account_id';
+    const { rows: [n] } = await pool.query(
+      `SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE ${CONSERVAR_CORREO})::int AS vinculados
+         FROM emails e WHERE e.${col} = $1`,
+      [req.params.id],
+    );
+    const { rows: vistas } = await pool.query(
+      `SELECT 1 FROM organizaciones WHERE id=$1 AND vistas_auto_config->'mailbox'->>'id' = $2::text LIMIT 1`,
+      [organizacionId, req.params.id],
+    );
+    return ok(res, { total: n.total, vinculados: n.vinculados, usadaEnVistas: vistas.length > 0 });
+  } catch (e: any) { return err(res, e.message); }
+}
+
+function cuerpoDeGmail(full: any): { html: string; text: string } {
+  let html = ''; let text = '';
+  const dec = (d: string) => Buffer.from(d.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+  const walk = (p: any) => {
+    if (!p) return;
+    if (p.mimeType === 'text/html' && p.body?.data && !html) html = dec(p.body.data);
+    else if (p.mimeType === 'text/plain' && p.body?.data && !text) text = dec(p.body.data);
+    (p.parts || []).forEach(walk);
+  };
+  walk(full?.payload);
+  return { html, text };
+}
+
+/** Guarda el texto de los correos que se van a conservar y aún no lo tienen
+ *  (normalmente se lee del servidor al abrirlos: sin cuenta ya no se podría).
+ *  Con tope de tiempo y de cantidad: si no da tiempo, se quedan con el resumen. */
+async function guardarTextoDeConservados(opts: { accountId?: string; acc?: any; profileId?: string; uid: string; organizacionId?: string }) {
+  const col = opts.profileId ? 'gmail_profile_id' : 'account_id';
+  const { rows } = await pool.query(
+    `SELECT e.id, e.uid, e.folder, e.gmail_message_id FROM emails e
+      WHERE e.${col} = $1 AND ${CONSERVAR_CORREO}
+        AND COALESCE(e.body_html, '') = '' AND COALESCE(e.body_text, '') = ''
+      ORDER BY e.sent_at DESC NULLS LAST LIMIT 300`,
+    [opts.profileId || opts.accountId],
+  );
+  if (!rows.length) return;
+  const hasta = Date.now() + 60_000;
+  if (opts.profileId) {
+    const token = await getGmailAccessToken(opts.profileId, opts.uid, opts.organizacionId).catch(() => null);
+    if (!token) return;
+    for (const r of rows) {
+      if (Date.now() > hasta || !r.gmail_message_id) break;
+      try {
+        const full = await withTimeout(gmailApiGet(`/messages/${r.gmail_message_id}?format=full`, token), 15_000, 'mensaje de Gmail');
+        const { html, text } = cuerpoDeGmail(full);
+        if (html || text) await pool.query(`UPDATE emails SET body_html=$2, body_text=$3 WHERE id=$1`, [r.id, html, text]);
+      } catch { /* se queda con el resumen */ }
+    }
+    return;
+  }
+  const acc = opts.acc;
+  if (!acc || String(acc.protocol || 'imap').toLowerCase() !== 'imap') return;
+  const client = new ImapClient({ host: acc.imap_host, port: acc.imap_port, secure: acc.imap_secure, user: acc.username, password: decryptPassword(acc.password_enc) });
+  try {
+    await client.connect();
+    const porCarpeta = new Map<string, any[]>();
+    for (const r of rows) if (r.uid) porCarpeta.set(r.folder, [...(porCarpeta.get(r.folder) || []), r]);
+    for (const [carpeta, lista] of porCarpeta) {
+      if (Date.now() > hasta || !client.isUsable()) break;
+      try {
+        await withTimeout(client.selectFolder(carpeta), 20_000, `carpeta ${carpeta}`);
+        for (const r of lista) {
+          if (Date.now() > hasta) break;
+          const full = await withTimeout(client.fetchFullMessage(Number(r.uid)), 20_000, 'mensaje').catch(() => null);
+          if (full && (full.bodyHtml || full.bodyText)) {
+            await pool.query(
+              `UPDATE emails SET body_html=$2, body_text=$3, attachments_json=COALESCE(attachments_json, $4) WHERE id=$1`,
+              [r.id, full.bodyHtml || '', full.bodyText || '', JSON.stringify(full.attachments || [])],
+            );
+          }
+        }
+      } catch (e: any) {
+        if (esConexionPerdida(e)) { client.forceClose(); break; }
+      }
+    }
+  } catch { /* sin conexión: se quedan con el resumen */ } finally {
+    await client.logout().catch(() => undefined);
+  }
+}
+
+/** Revoca el permiso en Google, salvo que otro usuario de Vantia tenga
+ *  conectado ese mismo Gmail: el permiso es de la cuenta de Google y
+ *  revocarlo le desconectaría también a él. */
+async function revocarPermisoGoogle(email: string, refreshTokenEnc: string | null, accessTokenEnc: string | null) {
+  const { rows } = await pool.query(`SELECT 1 FROM email_oauth_profiles WHERE provider='google' AND LOWER(email)=LOWER($1) LIMIT 1`, [email]);
+  if (rows.length) return;
+  const token = refreshTokenEnc ? decryptPassword(refreshTokenEnc) : accessTokenEnc ? decryptPassword(accessTokenEnc) : null;
+  if (!token) return;
+  await withTimeout(fetch('https://oauth2.googleapis.com/revoke', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ token }),
+  }), 8_000, 'revocar permiso de Google').catch(() => undefined);
+}
+
 export async function deleteOAuthProfile(req: Request, res: Response) {
   const uid = userId(req);
   if (!uid) return err(res, 'No autenticado', 401);
@@ -454,15 +632,42 @@ export async function deleteOAuthProfile(req: Request, res: Response) {
   const { id } = req.params;
 
   try {
-    const { rowCount } = await pool.query(
-      `DELETE FROM email_oauth_profiles WHERE id=$1 AND user_id=$2 AND organizacion_id=$3`,
+    const { rows: [perfil] } = await pool.query(
+      `SELECT id, email, refresh_token_enc, access_token_enc FROM email_oauth_profiles WHERE id=$1 AND user_id=$2 AND organizacion_id=$3`,
       [id, uid, organizacionId],
     );
-    if (!rowCount) return err(res, 'Perfil no encontrado', 404);
-    return ok(res, true);
+    if (!perfil) return err(res, 'Perfil no encontrado', 404);
+    await guardarTextoDeConservados({ profileId: id, uid, organizacionId }).catch(() => undefined);
+    const client = await pool.connect();
+    let conservados = 0;
+    try {
+      await client.query('BEGIN');
+      const r = await client.query(`UPDATE emails e SET gmail_profile_id = NULL WHERE e.gmail_profile_id = $1 AND ${CONSERVAR_CORREO}`, [id]);
+      conservados = r.rowCount || 0;
+      const { rowCount } = await client.query(`DELETE FROM email_oauth_profiles WHERE id=$1 AND user_id=$2 AND organizacion_id=$3`, [id, uid, organizacionId]);
+      if (!rowCount) { await client.query('ROLLBACK'); return err(res, 'Perfil no encontrado', 404); }
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw e;
+    } finally {
+      client.release();
+    }
+    // Después de quitarlo de Vantia (si Google no responde, la cuenta ya está fuera igualmente).
+    void revocarPermisoGoogle(perfil.email, perfil.refresh_token_enc, perfil.access_token_enc);
+    return ok(res, { id, conservados });
   } catch (e: any) {
     return err(res, e.message);
   }
+}
+
+/** POST /api/email/autoconfig {email} — rellena servidores y puertos solos. */
+export async function autoconfigCorreo(req: Request, res: Response) {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return err(res, 'Escribe una dirección de correo válida', 400);
+  try {
+    return ok(res, await detectarConfiguracion(email));
+  } catch (e: any) { return err(res, e.message); }
 }
 
 export async function createAccount(req: Request, res: Response) {
@@ -593,17 +798,37 @@ export async function deleteAccount(req: Request, res: Response) {
   const organizacionId = (req as any).organizacionId;
   const { id } = req.params;
   try {
-    // Remove from EmailEngine before DB delete (fire-and-forget)
+    const { rows: [acc] } = await pool.query(
+      `SELECT * FROM email_accounts WHERE id=$1 AND user_id=$2 AND organizacion_id=$3`,
+      [id, uid, organizacionId],
+    );
+    if (!acc) return err(res, 'Cuenta no encontrada', 404);
+    if (!acc.auth_error) await guardarTextoDeConservados({ accountId: id, acc, uid }).catch(() => undefined);
+
+    const client = await pool.connect();
+    let conservados = 0;
+    try {
+      await client.query('BEGIN');
+      const r = await client.query(`UPDATE emails e SET account_id = NULL WHERE e.account_id = $1 AND ${CONSERVAR_CORREO}`, [id]);
+      conservados = r.rowCount || 0;
+      const { rowCount } = await client.query(
+        `DELETE FROM email_accounts WHERE id=$1 AND user_id=$2 AND organizacion_id=$3`,
+        [id, uid, organizacionId],
+      );
+      if (!rowCount) { await client.query('ROLLBACK'); return err(res, 'Cuenta no encontrada', 404); }
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw e;
+    } finally {
+      client.release();
+    }
+
+    // Quitarla también de EmailEngine (fire-and-forget)
     import('../utils/emailEngineClient').then(({ isEmailEngineEnabled, eeDeleteAccount }) => {
       if (isEmailEngineEnabled()) eeDeleteAccount(id).catch(() => {});
     }).catch(() => {});
-
-    const { rowCount } = await pool.query(
-      `DELETE FROM email_accounts WHERE id=$1 AND user_id=$2 AND organizacion_id=$3`,
-      [id, uid, organizacionId],
-    );
-    if (!rowCount) return err(res, 'Cuenta no encontrada', 404);
-    return ok(res, { id });
+    return ok(res, { id, conservados });
   } catch (e: any) { return err(res, e.message); }
 }
 
@@ -629,8 +854,17 @@ export async function updateAccount(req: Request, res: Response) {
 
     const newPassword = password && String(password).trim() ? String(password).trim() : null;
     let encPassword = acc.password_enc;
+    // Si cambia el servidor, el puerto, el cifrado o el usuario, también hay
+    // que comprobar que se puede entrar (antes solo se probaba al cambiar la
+    // contraseña y un host mal escrito se guardaba sin avisar).
+    const cambiaServidor =
+      (imap_host !== undefined && String(imap_host) !== String(acc.imap_host)) ||
+      (imap_port !== undefined && Number(imap_port) !== Number(acc.imap_port)) ||
+      (imap_secure !== undefined && Boolean(imap_secure) !== Boolean(acc.imap_secure)) ||
+      (username !== undefined && String(username) !== String(acc.username));
+    const passwordParaProbar = newPassword || (cambiaServidor ? decryptPassword(acc.password_enc) : null);
 
-    if (newPassword) {
+    if (passwordParaProbar) {
       const withTimeout = <T>(p: Promise<T>, ms: number, lbl: string): Promise<T> =>
         Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`Timeout (${lbl}): el servidor tardó demasiado en responder`)), ms))]);
 
@@ -641,17 +875,17 @@ export async function updateAccount(req: Request, res: Response) {
       const user  = String(username ?? acc.username);
 
       if (proto === 'pop3') {
-        const pop3Cfg: Pop3Config = { host, port, secure, user, password: newPassword, timeout: 12000 };
+        const pop3Cfg: Pop3Config = { host, port, secure, user, password: passwordParaProbar, timeout: 12000 };
         await withTimeout(testPop3Connection(pop3Cfg), 20000, 'POP3').catch((e: any) => {
           throw new Error(explainMailConnectionError(e, 'pop3'));
         });
       } else {
-        const imapCfg: ImapConfig = { host, port, secure, user, password: newPassword };
+        const imapCfg: ImapConfig = { host, port, secure, user, password: passwordParaProbar };
         await withTimeout(testImapConnection(imapCfg), 20000, 'IMAP').catch((e: any) => {
           throw new Error(explainMailConnectionError(e, 'imap'));
         });
       }
-      encPassword = encryptPassword(newPassword);
+      if (newPassword) encPassword = encryptPassword(newPassword);
     }
 
     const { rows } = await pool.query(
@@ -665,7 +899,12 @@ export async function updateAccount(req: Request, res: Response) {
               smtp_port    = COALESCE($9, smtp_port),
               smtp_secure  = COALESCE($10, smtp_secure),
               username     = COALESCE($11, username),
-              password_enc = $12
+              password_enc = $12,
+              -- Se acaba de comprobar que se puede entrar: fuera el aviso.
+              auth_error    = CASE WHEN $14::boolean THEN NULL ELSE auth_error END,
+              auth_error_at = CASE WHEN $14::boolean THEN NULL ELSE auth_error_at END,
+              sync_warning_at = CASE WHEN $14::boolean THEN NULL ELSE sync_warning_at END,
+              updated_at   = NOW()
         WHERE id=$1 AND user_id=$2 AND organizacion_id=$13
         RETURNING id, label, email, imap_host, imap_port, imap_secure,
                   smtp_host, smtp_port, smtp_secure, username, active,
@@ -683,9 +922,23 @@ export async function updateAccount(req: Request, res: Response) {
         username    !== undefined ? String(username)    : null,
         encPassword,
         organizacionId,
+        Boolean(passwordParaProbar),
       ],
     );
-    return ok(res, rows[0]);
+    // EmailEngine (producción) sigue con los datos viejos si no se le avisa.
+    const upd = rows[0];
+    if (upd && String(upd.protocol || 'imap') === 'imap' && (newPassword || cambiaServidor || smtp_host !== undefined || smtp_port !== undefined)) {
+      const pass = decryptPassword(encPassword);
+      import('../utils/emailEngineClient').then(({ isEmailEngineEnabled, eeUpdateAccount }) => {
+        if (!isEmailEngineEnabled()) return;
+        eeUpdateAccount(upd.id, {
+          name: upd.label, email: upd.email,
+          imap: { host: upd.imap_host, port: upd.imap_port, secure: upd.imap_secure, auth: { user: upd.username, pass } },
+          smtp: { host: upd.smtp_host, port: upd.smtp_port, secure: upd.smtp_secure, auth: { user: upd.username, pass } },
+        }).catch((e) => console.warn('[email-engine] actualizar cuenta:', e?.message || e));
+      }).catch(() => {});
+    }
+    return ok(res, upd);
   } catch (e: any) { return err(res, e.message); }
 }
 
@@ -793,15 +1046,44 @@ export async function syncAccount(req: Request, res: Response) {
       [id, uid, organizacionId],
     );
     if (!accs.length) return err(res, 'Cuenta no encontrada', 404);
-    const result = await syncImapAccountRecord(accs[0], folder, limit);
+    const result = await syncImapAccountRecord(accs[0], folder, limit, { forzar: true });
     return ok(res, { ...result, folder });
-  } catch (e: any) { return err(res, `Error de sincronización: ${e.message}`); }
+  } catch (e: any) {
+    // 409 y no 401: el navegador reintenta los 401 y sería otro intento fallido contra el servidor.
+    if (esErrorDeAcceso(e)) return res.status(409).json({ success: false, error: explainMailConnectionError(e, 'imap'), auth_error: true });
+    return err(res, `Error de sincronización: ${e.message}`);
+  }
 }
 
 // Sincroniza una cuenta IMAP/POP3 ya cargada de email_accounts. Separada del
 // handler para que la automatización de vistas (services/vistasAutomation.ts)
 // pueda sincronizar el buzón vigilado en segundo plano sin pasar por HTTP.
-export async function syncImapAccountRecord(acc: any, folder = 'INBOX', limit = 50) {
+// ── Contraseña rechazada ─────────────────────────────────────────────────────
+// Reintentar cada minuto con una contraseña que el servidor ya rechazó acaba
+// con la cuenta bloqueada en el proveedor (y no arregla nada). Se apunta, se
+// deja de intentar en segundo plano durante un rato y Correo pide actualizarla.
+export const PAUSA_TRAS_ERROR_ACCESO_MS = 6 * 60 * 60 * 1000;
+
+export function accesoEnPausa(acc: any): boolean {
+  return Boolean(acc?.auth_error && acc?.auth_error_at && Date.now() - new Date(acc.auth_error_at).getTime() < PAUSA_TRAS_ERROR_ACCESO_MS);
+}
+
+export async function marcarErrorAcceso(acc: any, e: any) {
+  const msg = explainMailConnectionError(e, 'imap');
+  acc.auth_error = msg; acc.auth_error_at = new Date();
+  await pool.query(`UPDATE email_accounts SET auth_error=$2, auth_error_at=NOW() WHERE id=$1`, [acc.id, msg]).catch(() => {});
+}
+
+async function limpiarErrorAcceso(acc: any) {
+  if (!acc?.auth_error) return;
+  acc.auth_error = null; acc.auth_error_at = null;
+  await pool.query(`UPDATE email_accounts SET auth_error=NULL, auth_error_at=NULL WHERE id=$1`, [acc.id]).catch(() => {});
+}
+
+export async function syncImapAccountRecord(acc: any, folder = 'INBOX', limit = 50, opts: { forzar?: boolean } = {}) {
+  if (!opts.forzar && accesoEnPausa(acc)) {
+    throw Object.assign(new Error(acc.auth_error), { authenticationFailed: true });
+  }
   const uid      = acc.user_id;
   const password = decryptPassword(acc.password_enc);
   const proto    = (acc.protocol || 'imap').toLowerCase();
@@ -863,9 +1145,11 @@ export async function syncImapAccountRecord(acc: any, folder = 'INBOX', limit = 
     try {
       messages = await syncInbox(imapCfg, folder, limit, imapSyncSince(), knownUids, (w) => warnings.push(w), (st) => { serverState = st; });
     } catch (e: any) {
-      await recordSyncWarning(acc, [`${folder}: ${e?.message || e}`]);
+      if (esErrorDeAcceso(e)) await marcarErrorAcceso(acc, e);
+      else await recordSyncWarning(acc, [`${folder}: ${e?.message || e}`]);
       throw e;
     }
+    await limpiarErrorAcceso(acc);
     await recordSyncWarning(acc, warnings);
     synced = messages.length;
     inserted = (await saveImapEnvelopes(acc, folder, messages)).saved;
@@ -951,18 +1235,31 @@ async function saveImapEnvelopes(acc: any, folder: string, messages: any[], know
  *  para que las carpetas se actualicen solas, como en Thunderbird, aunque
  *  nadie tenga abierta la página de Correo. */
 export async function syncImapAccountAllFolders(acc: any, limitPerFolder = 200): Promise<{ folders: number; nuevos: number; errores: string[] }> {
-  const client = new ImapClient({
+  const nuevoCliente = () => new ImapClient({
     host: acc.imap_host, port: acc.imap_port, secure: acc.imap_secure,
     user: acc.username, password: decryptPassword(acc.password_enc),
   });
+  let client = nuevoCliente();
   let folders = 0;
   let nuevos = 0;
   const errores: string[] = [];
+  // Antes, si la conexión se cortaba en una carpeta, TODAS las siguientes
+  // fallaban con "Connection not available" (decenas de errores y nada
+  // sincronizado). Ahora se vuelve a conectar y se sigue; si se corta otra
+  // vez, se deja el resto para la próxima pasada con un único aviso.
+  let reconexiones = 0;
+  const MAX_RECONEXIONES = 2;
   try {
-    await client.connect();
-    await client.login();
+    try {
+      await client.connect();
+    } catch (e: any) {
+      if (esErrorDeAcceso(e)) await marcarErrorAcceso(acc, e);
+      throw e;
+    }
+    await limpiarErrorAcceso(acc);
     const list = (await withTimeout(client.listFolders(), LIST_TIMEOUT_MS, 'listar carpetas')).filter((f) => !f.noSelect);
-    for (const f of list) {
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i];
       try {
         const known = await loadKnownImapUids(acc.id, f.path);
         let serverState: FolderServerState | null = null;
@@ -974,14 +1271,31 @@ export async function syncImapAccountAllFolders(acc: any, limitPerFolder = 200):
         await pruneVanishedImapEmails(acc.id, f.path, serverState);
         folders++;
       } catch (e: any) {
-        errores.push(`${f.path}: ${e?.message || e}`);
-        // Conexión colgada: se corta y se deja el resto para la próxima pasada.
-        if (/Tiempo agotado/.test(String(e?.message))) { client.forceClose(); break; }
+        if (!esConexionPerdida(e) && client.isUsable()) { errores.push(`${f.path}: ${e?.message || e}`); continue; }
+        // Conexión perdida o colgada: se cierra y se abre otra. Si la carpeta
+        // tardó demasiado no se repite (volvería a tardar): se sigue con la siguiente.
+        const colgada = /Tiempo agotado/.test(String(e?.message));
+        if (colgada) errores.push(`${f.path}: ${e?.message || e}`);
+        client.forceClose();
+        if (reconexiones >= MAX_RECONEXIONES) {
+          errores.push(`Se perdió la conexión con el servidor varias veces; quedan ${list.length - i} carpeta(s) para la próxima pasada.`);
+          break;
+        }
+        reconexiones++;
+        try {
+          await new Promise((r) => setTimeout(r, 1_500));
+          client = nuevoCliente();
+          await client.connect();
+          if (!colgada) i--; // se repite la misma carpeta con la conexión nueva
+        } catch (e2: any) {
+          errores.push(`Se perdió la conexión con el servidor y no se pudo recuperar (${e2?.message || e2}); quedan ${list.length - i} carpeta(s) para la próxima pasada.`);
+          break;
+        }
       }
     }
   } catch (e: any) {
     errores.push(`conexión: ${e?.message || e}`);
-    await recordSyncWarning(acc, errores);
+    if (!esErrorDeAcceso(e)) await recordSyncWarning(acc, errores);
     throw e;
   } finally {
     await client.logout().catch(() => undefined);
@@ -1085,6 +1399,7 @@ export async function probeImapAccount(acc: any, opts: { repair?: boolean } = {}
     report.ok = !report.folders.some((r: any) => r.verdict === 'error' || r.verdict === 'pendiente');
   } catch (e: any) {
     report.error = String(e?.responseText || e?.message || e).slice(0, 500);
+    if (esErrorDeAcceso(e)) { report.authError = true; await marcarErrorAcceso(acc, e); }
   } finally {
     await client.logout().catch(() => undefined);
   }
@@ -1140,7 +1455,8 @@ export async function syncGmailProfile(req: Request, res: Response) {
     const result = await syncGmailProfileRecord(profileId, uid, (req as any).organizacionId, folder, limit);
     return ok(res, { ...result, folder });
   } catch (e: any) {
-    return err(res, e.message, (e.code === 401 || e.code === 403) ? 401 : 500);
+    if (e?.reconectar) return res.status(409).json({ success: false, error: e.message, reconectar: true });
+    return err(res, e.message, e?.code === 503 ? 503 : (e.code === 401 || e.code === 403) ? 401 : 500);
   }
 }
 
@@ -1398,16 +1714,17 @@ export async function getMessage(req: Request, res: Response) {
     // conexión IMAP antes de responder -- marcar como leído en el servidor
     // se hace luego, en segundo plano, sin que el usuario espere al handshake
     // TCP/TLS completo (era una de las causas de "abrir un correo va lento").
-    const needsImapBody = !row.gmail_profile_id && row.uid && ((!row.body_html && !row.body_text) || attachmentsUnchecked);
+    // Sin cuenta (correo conservado al quitarla) no hay servidor al que pedirlo.
+    const needsImapBody = !row.gmail_profile_id && row.uid && row.imap_host && ((!row.body_html && !row.body_text) || attachmentsUnchecked);
     let markedReadOnImap = false;
     if (needsImapBody) {
+      const password = decryptPassword(row.password_enc);
+      const cfg: ImapConfig = {
+        host: row.imap_host, port: row.imap_port, secure: row.imap_secure,
+        user: row.username, password,
+      };
+      const client = new ImapClient(cfg);
       try {
-        const password = decryptPassword(row.password_enc);
-        const cfg: ImapConfig = {
-          host: row.imap_host, port: row.imap_port, secure: row.imap_secure,
-          user: row.username, password,
-        };
-        const client = new ImapClient(cfg);
         await client.connect();
         await client.login();
         await client.selectFolder(row.folder);
@@ -1429,9 +1746,9 @@ export async function getMessage(req: Request, res: Response) {
         }
         // Ya que la conexión está abierta, se aprovecha para marcar leído.
         if (!row.is_read) { await client.markRead(row.uid, true); markedReadOnImap = true; }
-
-        await client.logout();
-      } catch (_e) { /* best effort */ }
+      } catch (_e) { /* best effort */ } finally {
+        await client.logout().catch(() => undefined);
+      }
     }
 
     // Marcar leído en la BD (rápido) y responder YA.
@@ -1453,13 +1770,13 @@ export async function getMessage(req: Request, res: Response) {
           .catch(() => {});
       } else if (!markedReadOnImap && row.uid && row.imap_host) {
         (async () => {
+          const client = new ImapClient({ host: row.imap_host, port: row.imap_port, secure: row.imap_secure, user: row.username, password: decryptPassword(row.password_enc) });
           try {
-            const password = decryptPassword(row.password_enc);
-            const client = new ImapClient({ host: row.imap_host, port: row.imap_port, secure: row.imap_secure, user: row.username, password });
-            await client.connect(); await client.login(); await client.selectFolder(row.folder);
+            await client.connect(); await client.selectFolder(row.folder);
             await client.markRead(row.uid, true);
-            await client.logout();
-          } catch (_e) { /* best effort */ }
+          } catch (_e) { /* best effort */ } finally {
+            await client.logout().catch(() => undefined);
+          }
         })();
       }
     }

@@ -3129,6 +3129,14 @@ export async function runMigrations(): Promise<void> {
       // carpetas + estado de cada una frente a lo guardado en Vantia.
       `ALTER TABLE email_accounts ADD COLUMN IF NOT EXISTS probe_report JSONB`,
       `ALTER TABLE email_accounts ADD COLUMN IF NOT EXISTS probe_at TIMESTAMPTZ`,
+      // El servidor rechaza la contraseña (o Google retiró el permiso): se
+      // deja de reintentar en segundo plano -- muchos inicios de sesión
+      // fallidos seguidos acaban bloqueando la cuenta en el proveedor -- y
+      // Correo pide actualizar la contraseña o volver a conectar.
+      `ALTER TABLE email_accounts ADD COLUMN IF NOT EXISTS auth_error TEXT`,
+      `ALTER TABLE email_accounts ADD COLUMN IF NOT EXISTS auth_error_at TIMESTAMPTZ`,
+      `ALTER TABLE email_oauth_profiles ADD COLUMN IF NOT EXISTS auth_error TEXT`,
+      `ALTER TABLE email_oauth_profiles ADD COLUMN IF NOT EXISTS auth_error_at TIMESTAMPTZ`,
     ]) {
       try { await client.query(sql); } catch (_e: any) {}
     }

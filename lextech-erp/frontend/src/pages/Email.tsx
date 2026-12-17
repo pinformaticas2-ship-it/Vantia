@@ -159,6 +159,11 @@ interface PendingDeleteAccount {
   id: string;
   name: string;
   email: string;
+  /** imap: cuenta IMAP/POP3 · gmail: perfil conectado con Google */
+  tipo: 'imap' | 'gmail';
+  /** Qué se pierde y qué se conserva (null mientras se calcula). */
+  impacto?: { total: number; vinculados: number; usadaEnVistas: boolean } | null;
+  borrando?: boolean;
 }
 
 type ImapSystemFolderKey = 'INBOX' | 'SENT' | 'DRAFTS' | 'TRASH' | 'SPAM' | 'ARCHIVE';
@@ -184,12 +189,15 @@ interface ImapAccount {
   smtp_port?: number;
   smtp_secure?: boolean;
   username?: string;
+  protocol?: string;
   active: boolean;
   last_sync_at: string | null;
   /** Anomalía reciente de sincronización (ver recordSyncWarning en el backend). */
   sync_warning?: string | null;
   /** Lo enviado puede ir a spam: dominio sin verificar en Brevo (ver avisoEnvioDominio). */
   envio_warning?: string | null;
+  /** El servidor rechaza la contraseña: Vantia deja de intentarlo hasta que se actualice. */
+  auth_error?: string | null;
 }
 
 interface ComposeData {
@@ -232,6 +240,10 @@ interface SavedOAuthProfile {
   avatar_url?: string | null;
   external_id?: string | null;
   last_used_at?: string | null;
+  /** Google retiró el permiso: hay que volver a conectar. */
+  auth_error?: string | null;
+  /** El servidor puede renovar el acceso solo (tiene refresh token). */
+  renovable?: boolean;
 }
 
 interface LocalDraft {
@@ -1722,8 +1734,9 @@ function Sidebar({
 
               {savedGmailProfiles.map(profile => {
                 const isActive = gmailConnected && gmailProfile?.emailAddress === profile.email && !selectedImapAccountId;
-                const tokenOk = gmailConnected && gmailProfile?.emailAddress === profile.email;
-                const needsReauth = !isActive && !tokenOk;
+                // Vantia renueva el acceso sola: solo hace falta reconectar si
+                // Google retiró el permiso o la cuenta se conectó sin renovación.
+                const needsReauth = Boolean(profile.auth_error) || profile.renovable === false;
                 return (
                   <div key={profile.id} className={`group mx-1.5 flex items-center gap-1 rounded-lg px-2 py-1.5 transition-colors ${isActive ? 'bg-red-50' : 'hover:bg-gray-50'}`}>
                     <button
@@ -1732,7 +1745,7 @@ function Sidebar({
                         if (isActive) onSelectGmail(); else onReconnectGoogleProfile(profile);
                         setAccountMenuOpen(false);
                       }}
-                      title={needsReauth ? t("Sesión expirada — haz clic para volver a conectar") : undefined}
+                      title={needsReauth ? t(profile.auth_error || "Hay que volver a conectar esta cuenta") : undefined}
                       className="flex flex-1 items-center gap-2 min-w-0 px-1 py-0.5 text-left">
                       <svg width={13} height={13} viewBox="0 0 24 24" className="flex-shrink-0">
                         <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
@@ -1746,7 +1759,7 @@ function Sidebar({
                       </div>
                       {isActive && <div className="w-1.5 h-1.5 rounded-full bg-green-400 flex-shrink-0" />}
                       {needsReauth && (
-                        <span title={t("Sesión expirada")} className="flex-shrink-0">
+                        <span title={t("Hay que volver a conectar esta cuenta")} className="flex-shrink-0">
                           <AlertCircle size={11} className="text-orange-400" />
                         </span>
                       )}
@@ -1764,17 +1777,17 @@ function Sidebar({
                         <button
                           type="button"
                           onClick={(e) => { e.stopPropagation(); onDisconnectGmail(); setAccountMenuOpen(false); }}
-                          title={t("Desconectar")}
-                          className="peligro opacity-0 group-hover:opacity-100 p-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition-all flex-shrink-0">
+                          title={t("Desconectar cuenta")}
+                          className="peligro sm:opacity-0 sm:group-hover:opacity-100 p-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition-all flex-shrink-0">
                           <LogIn size={12} className="rotate-180" />
                         </button>
                       </>
                     ) : (
                       <button
                         type="button"
-                        onClick={(e) => { e.stopPropagation(); onDeleteGoogleProfile(profile.id); }}
-                        title={t("Borrar cuenta guardada")}
-                        className="peligro opacity-0 group-hover:opacity-100 p-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition-all flex-shrink-0">
+                        onClick={(e) => { e.stopPropagation(); onDeleteGoogleProfile(profile.id); setAccountMenuOpen(false); }}
+                        title={t("Desconectar cuenta")}
+                        className="peligro sm:opacity-0 sm:group-hover:opacity-100 p-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition-all flex-shrink-0">
                         <Trash2 size={12} />
                       </button>
                     )}
@@ -1789,8 +1802,9 @@ function Sidebar({
                   <button
                     type="button"
                     onClick={() => { onSelectImapAccount(acc.id); setAccountMenuOpen(false); }}
+                    title={acc.auth_error ? t(acc.auth_error) : undefined}
                     className="flex flex-1 items-center gap-2 min-w-0 px-1 py-0.5 text-left">
-                    <div className="w-1.5 h-1.5 rounded-full bg-green-400 flex-shrink-0" />
+                    <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${acc.auth_error ? 'bg-orange-400' : 'bg-green-400'}`} />
                     <div className="min-w-0 flex-1">
                       <p className="text-[12px] font-medium truncate text-gray-800">{acc.label || acc.email}</p>
                       <p className="text-[10.5px] truncate text-gray-400">{acc.email}</p>
@@ -1798,9 +1812,9 @@ function Sidebar({
                   </button>
                   <button
                     type="button"
-                    onClick={(e) => { e.stopPropagation(); onDeleteImapAccount(acc.id); }}
-                    title={t("Borrar cuenta")}
-                    className="peligro opacity-0 group-hover:opacity-100 p-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition-all flex-shrink-0">
+                    onClick={(e) => { e.stopPropagation(); onDeleteImapAccount(acc.id); setAccountMenuOpen(false); }}
+                    title={t("Desconectar cuenta")}
+                    className="peligro sm:opacity-0 sm:group-hover:opacity-100 p-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition-all flex-shrink-0">
                     <Trash2 size={12} />
                   </button>
                 </div>
@@ -2925,11 +2939,12 @@ function ImapForm({
   preset?: Partial<{
     label: string; email: string; imap_host: string; imap_port: number;
     imap_secure: boolean; smtp_host: string; smtp_port: number; smtp_secure: boolean;
+    username: string; protocol: 'imap' | 'pop3';
   }> | null;
 }) {
   const isEdit = Boolean(editAccountId);
   const [step, setStep]       = useState(preset?.imap_host ? 2 : 1);
-  const [protocol, setProtocol] = useState<'imap' | 'pop3'>('imap');
+  const [protocol, setProtocol] = useState<'imap' | 'pop3'>(preset?.protocol === 'pop3' ? 'pop3' : 'imap');
   const [form, setForm] = useState({
     label:       preset?.label    || defaultName   || 'Mi cuenta',
     email:       preset?.email    || defaultEmail  || '',
@@ -2939,14 +2954,47 @@ function ImapForm({
     smtp_host:   preset?.smtp_host  || '',
     smtp_port:   preset?.smtp_port  ?? 587,
     smtp_secure: preset?.smtp_secure ?? (preset?.smtp_port === 465),
-    username:    preset?.email    || defaultEmail  || '',
+    // El usuario real de la cuenta (no siempre es el email): antes al editar
+    // se ponía el email y, al guardar, se cambiaba el usuario sin querer.
+    username:    preset?.username || preset?.email || defaultEmail || '',
     password:    '',
   });
   const [showPass, setShowPass] = useState(false);
   const [saving, setSaving]     = useState(false);
   const [error, setError]       = useState('');
+  // Servidores encontrados solos al pulsar "Siguiente" (ver mailAutoconfig en el backend).
+  const [detectando, setDetectando] = useState(false);
+  const [deteccion, setDeteccion] = useState<{ fuente: string; proveedor: string | null; aviso: string | null; comprobado: boolean } | null>(null);
 
   const set = (k: keyof typeof form, v: any) => setForm(f => ({ ...f, [k]: v }));
+
+  const siguiente = async () => {
+    const email = form.email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setStep(2); return; }
+    setDetectando(true); setError('');
+    try {
+      const token = await getToken();
+      const res = await fetch(`${API}/email/autoconfig`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success && data.data) {
+        const c = data.data;
+        setForm((f) => ({
+          ...f,
+          ...(protocol === 'imap' ? { imap_host: c.imap_host, imap_port: c.imap_port, imap_secure: c.imap_secure } : {}),
+          smtp_host: c.smtp_host, smtp_port: c.smtp_port, smtp_secure: c.smtp_secure,
+        }));
+        setDeteccion({ fuente: c.fuente, proveedor: c.proveedor, aviso: c.aviso, comprobado: c.comprobado });
+      }
+    } catch { /* se queda la sugerencia de siempre */ }
+    finally {
+      setDetectando(false);
+      setStep(2);
+    }
+  };
 
   // Cambia protocolo y ajusta puertos por defecto
   const switchProtocol = (proto: 'imap' | 'pop3') => {
@@ -3053,8 +3101,10 @@ function ImapForm({
                 </div>
               )}
               <button
-                onClick={() => setStep(2)} disabled={!form.email}
-                className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2.5 rounded-lg text-sm disabled:opacity-50 transition-colors">{t("Siguiente")}</button>
+                onClick={() => void siguiente()} disabled={!form.email || detectando}
+                className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2.5 rounded-lg text-sm disabled:opacity-50 transition-colors flex items-center justify-center gap-2">
+                {detectando ? <><Loader2 size={15} className="animate-spin" />{t("Buscando la configuración de tu correo…")}</> : t("Siguiente")}
+              </button>
             </>
           ) : (
             <>
@@ -3076,8 +3126,20 @@ function ImapForm({
                 ))}
               </div>
 
+              {deteccion?.comprobado && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+                  <p className="flex items-center gap-1.5 font-semibold"><CheckCircle2 size={13} />
+                    {deteccion.proveedor ? t("Configuración encontrada: {p}", { p: deteccion.proveedor }) : t("Configuración encontrada")}
+                  </p>
+                  <p className="mt-0.5">{t("Comprueba los datos y escribe la contraseña del correo.")}</p>
+                </div>
+              )}
+              {deteccion?.aviso && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">{t(deteccion.aviso)}</div>
+              )}
+
               {/* Nota dominio propio */}
-              {form.email && !KNOWN_PROVIDERS[form.email.split('@')[1]?.toLowerCase() || ''] && form.email.includes('@') && (
+              {!deteccion?.comprobado && form.email && !KNOWN_PROVIDERS[form.email.split('@')[1]?.toLowerCase() || ''] && form.email.includes('@') && (
                 <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs text-blue-700">
                   <p className="font-semibold mb-1">{t("🏢 Dominio corporativo detectado")}</p>
                   <p>{t("Los datos del servidor los proporciona tu proveedor de hosting. Comprueba en:")}</p>
@@ -3162,7 +3224,7 @@ function ImapForm({
                 <button onClick={handleSave} disabled={saving || (!isEdit && !form.password)}
                   className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2.5 rounded-lg text-sm disabled:opacity-50 transition-colors flex items-center justify-center gap-2">
                   {saving ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
-                  {isEdit ? t("Actualizar") : t("Guardar y probar")}
+                  {isEdit ? t("Guardar cambios") : t("Guardar y probar")}
                 </button>
               </div>
             </>
@@ -3779,6 +3841,56 @@ export default function Email() {
 
   const gmail = useMemo(() => gmailToken ? new GmailService(gmailToken) : null, [gmailToken]);
 
+  // ── Acceso a Gmail renovado por el servidor ───────────────────────────────
+  // El acceso de Google dura ~1 h. Antes, pasado ese rato, Correo enseñaba
+  // "Sesión de Gmail expirada" y había que volver a pasar por la ventana de
+  // Google; el servidor ya guarda con qué renovarlo, así que se le pide a él.
+  const gmailProfileRef = useRef<GmailProfile | null>(null);
+  const perfilesGmailRef = useRef<SavedOAuthProfile[]>([]);
+  useEffect(() => { gmailProfileRef.current = gmailProfile; }, [gmailProfile]);
+  useEffect(() => { perfilesGmailRef.current = savedGmailProfiles; }, [savedGmailProfiles]);
+  const renovandoGmailRef = useRef<{ id: string; p: Promise<boolean> } | null>(null);
+  const ultimaRenovacionForzadaRef = useRef(0);
+  const perfilGmailActivoId = useCallback((): string | null => {
+    const email = gmailProfileRef.current?.emailAddress;
+    const perfiles = perfilesGmailRef.current;
+    if (email) return perfiles.find((p) => p.email === email)?.id || null;
+    const last = getLastMailAccount();
+    if (last?.type === 'gmail') return perfiles.find((p) => p.email === last.id)?.id || null;
+    return perfiles.length === 1 ? perfiles[0].id : null;
+  }, []);
+  const renovarAccesoGmail = useCallback(async (profileId: string, forzar = false): Promise<boolean> => {
+    if (renovandoGmailRef.current?.id === profileId) return renovandoGmailRef.current.p;
+    const p = (async () => {
+      try {
+        const res = await authFetch(`${API}/email/profiles/${profileId}/token`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ forzar }),
+        });
+        const payload = await res.json().catch(() => null);
+        if (!res.ok || !payload?.success) {
+          if (payload?.reconectar) {
+            setSavedGmailProfiles((prev) => prev.map((perfil) => perfil.id === profileId ? { ...perfil, auth_error: payload.error || t("Hay que volver a conectar esta cuenta") } : perfil));
+          }
+          return false;
+        }
+        const { access_token, expires_in } = payload.data as { access_token: string; expires_in: number };
+        saveGmailToken(access_token, Date.now() + (expires_in || 3600) * 1000);
+        setGmailToken(access_token);
+        setGmailExpired(false);
+        setSavedGmailProfiles((prev) => prev.map((perfil) => perfil.id === profileId && perfil.auth_error ? { ...perfil, auth_error: null } : perfil));
+        return true;
+      } catch {
+        return false;
+      } finally {
+        if (renovandoGmailRef.current?.id === profileId) renovandoGmailRef.current = null;
+      }
+    })();
+    renovandoGmailRef.current = { id: profileId, p };
+    return p;
+  }, [authFetch]);
+
   // ── UI state ──────────────────────────────────────────────────────────────
   const [selectedFolder, setSelectedFolder] = useState<FolderKey>('INBOX');
   const [emails, setEmails]             = useState<ParsedEmail[]>(() => {
@@ -3797,6 +3909,7 @@ export default function Email() {
   const [imapPreset, setImapPreset] = useState<Partial<{
     label: string; email: string; imap_host: string; imap_port: number;
     imap_secure: boolean; smtp_host: string; smtp_port: number; smtp_secure: boolean;
+    username: string; protocol: 'imap' | 'pop3';
   }> | null>(null);
   const [imapAccounts, setImapAccounts] = useState<ImapAccount[]>(() => cuentasPrevias || []);
   const [selectedImapAccountId, setSelectedImapAccountId] = useState<string | null>(() => cuentaInicial(cuentasPrevias));
@@ -3977,18 +4090,16 @@ export default function Email() {
     // Si el token en memoria sigue activo para esta cuenta, volver sin OAuth
     if (gmailToken && gmailProfile?.emailAddress === profile.email) return;
 
-    // Intentar restaurar desde localStorage sin OAuth
-    const stored = getStoredGmailToken(60_000);
-    if (stored) {
-      setGmailToken(stored.access_token);
-      return;
-    }
-
-    // Token expirado → mostrar pantalla de reconexión, no lanzar OAuth todavía
+    // El acceso guardado en el navegador es uno por organización (no por
+    // cuenta): con dos Gmail podía abrirse la bandeja del otro. Se pide al
+    // servidor el de ESTA cuenta (lo renueva solo si hace falta); solo si
+    // Google ya no da permiso se enseña "volver a conectar".
     setEmails([]);
     setGmailProfile(null);
-    setGmailExpired(true);
-  }, [gmailToken, gmailProfile]);
+    setGmailToken('');
+    if (profile.auth_error || profile.renovable === false) { setGmailExpired(true); return; }
+    void renovarAccesoGmail(profile.id).then((ok) => { if (!ok) setGmailExpired(true); });
+  }, [gmailToken, gmailProfile, renovarAccesoGmail]);
 
   // ── Desconectar Gmail ─────────────────────────────────────────────────────
   const disconnectGmail = useCallback(() => {
@@ -4013,11 +4124,24 @@ export default function Email() {
   const handleGmailError = useCallback((e: any) => {
     const code = (e as any).code;
     if (code === 401 || code === 403) {
+      const perfilId = perfilGmailActivoId();
+      // Una renovación forzada como mucho por minuto (si Google sigue
+      // diciendo que no, no se entra en bucle).
+      if (perfilId && Date.now() - ultimaRenovacionForzadaRef.current > 60_000) {
+        ultimaRenovacionForzadaRef.current = Date.now();
+        void renovarAccesoGmail(perfilId, true).then((ok) => {
+          if (ok) return;
+          setGmailToken('');
+          clearGmailToken();
+          setGmailExpired(true);
+        });
+        return;
+      }
       setGmailToken('');
       clearGmailToken();
-      setError(t("Tu sesión de Gmail expiró. Vuelve a conectar."));
+      setGmailExpired(true);
     }
-  }, []);
+  }, [perfilGmailActivoId, renovarAccesoGmail]);
 
   const refreshImapAccounts = useCallback(async () => {
     const response = await authFetch(`${API}/email/accounts`).catch(() => null);
@@ -4084,6 +4208,34 @@ export default function Email() {
       setGmailProfilesLoaded(true);
     }
   }, [authFetch]);
+
+  // Al abrir Correo con un Gmail como última cuenta usada y el acceso del
+  // navegador ya caducado: se recupera solo (antes se quedaba en "Selecciona
+  // una cuenta" o en "Sesión expirada").
+  const arranqueGmailHechoRef = useRef(false);
+  useEffect(() => {
+    if (arranqueGmailHechoRef.current || !gmailProfilesLoaded || !imapAccountsLoaded) return;
+    arranqueGmailHechoRef.current = true;
+    if (gmailToken || selectedImapAccountId) return;
+    const last = getLastMailAccount();
+    const perfil = last?.type === 'gmail'
+      ? savedGmailProfiles.find((p) => p.email === last.id)
+      : (imapAccounts.length === 0 && savedGmailProfiles.length === 1 ? savedGmailProfiles[0] : undefined);
+    if (perfil && !perfil.auth_error) void renovarAccesoGmail(perfil.id);
+  }, [gmailProfilesLoaded, imapAccountsLoaded, gmailToken, selectedImapAccountId, savedGmailProfiles, imapAccounts.length, renovarAccesoGmail]);
+
+  // Renovar 5 min antes de que caduque, con la pestaña abierta.
+  useEffect(() => {
+    if (!gmailToken) return;
+    const guardado = getStoredGmailToken();
+    if (!guardado || guardado.access_token !== gmailToken) return;
+    const espera = Math.max(10_000, guardado.expires_at - Date.now() - 5 * 60_000);
+    const timer = window.setTimeout(() => {
+      const id = perfilGmailActivoId();
+      if (id) void renovarAccesoGmail(id);
+    }, espera);
+    return () => window.clearTimeout(timer);
+  }, [gmailToken, perfilGmailActivoId, renovarAccesoGmail]);
 
   // Recibe el "code" de initCodeClient (access_type=offline) y lo canjea en
   // el backend por access_token + refresh_token -- este último es lo que
@@ -4162,16 +4314,23 @@ export default function Email() {
     tokenClientRef.current.requestCode();
   }, [gmailCodeCallback]);
 
-  const deleteSavedGmailProfile = useCallback(async (profileId: string) => {
-    const response = await authFetch(`${API}/email/profiles/${profileId}`, { method: 'DELETE' }).catch(() => null);
-    if (!response) return;
-    const payload = await response.json().catch(() => null);
-    if (!response.ok || !payload?.success) {
-      setError(payload?.error || t("No se pudo borrar la cuenta guardada"));
-      return;
-    }
-    setSavedGmailProfiles((prev) => prev.filter((profile) => profile.id !== profileId));
+  // Abre la confirmación de "Desconectar cuenta" (Gmail o IMAP) y calcula en
+  // segundo plano qué se borra y qué se conserva.
+  const cargarImpactoCuenta = useCallback(async (tipo: 'imap' | 'gmail', id: string) => {
+    const ruta = tipo === 'gmail' ? `profiles/${id}` : `accounts/${id}`;
+    const res = await authFetch(`${API}/email/${ruta}/impacto`).catch(() => null);
+    const payload = await res?.json().catch(() => null);
+    setPendingDeleteAccount((prev) => prev && prev.id === id
+      ? { ...prev, impacto: payload?.success ? payload.data : { total: 0, vinculados: 0, usadaEnVistas: false } }
+      : prev);
   }, [authFetch]);
+
+  const deleteSavedGmailProfile = useCallback((profileId: string) => {
+    const perfil = savedGmailProfiles.find((p) => p.id === profileId);
+    if (!perfil) return;
+    setPendingDeleteAccount({ id: perfil.id, name: perfil.display_name || perfil.email, email: perfil.email, tipo: 'gmail', impacto: null });
+    void cargarImpactoCuenta('gmail', perfil.id);
+  }, [savedGmailProfiles, cargarImpactoCuenta]);
 
   const persistGoogleProfile = useCallback(async (profile: GmailProfile): Promise<SavedOAuthProfile | null> => {
     if (!profile?.emailAddress) return null;
@@ -4730,9 +4889,9 @@ export default function Email() {
           // de fallo mudo que "se queda en una fecha fija". Ahora, si el
           // backend devuelve 401, se muestra el mismo aviso de reconectar que
           // ya existía para el token del navegador, en vez de quedarse callado.
-          if (res && !cancelled && (res.status === 401 || res.status === 403)) {
+          if (res && !cancelled && (res.status === 409 || res.status === 401 || res.status === 403)) {
             setGmailExpired(true);
-            setError(t("Tu sesión de Gmail expiró. Vuelve a conectar."));
+            void refreshSavedGmailProfiles();
           }
         })
         .catch(() => null)
@@ -5254,6 +5413,23 @@ export default function Email() {
     }
   }, [gmail, pendingDeleteLabel, selectedFolder]);
 
+  const abrirEditarImap = useCallback((acc: ImapAccount) => {
+    setEditImapId(acc.id);
+    setImapPreset({
+      label: acc.label,
+      email: acc.email,
+      imap_host: acc.imap_host,
+      imap_port: acc.imap_port,
+      imap_secure: acc.imap_secure,
+      smtp_host: acc.smtp_host,
+      smtp_port: acc.smtp_port,
+      smtp_secure: acc.smtp_secure,
+      username: acc.username,
+      protocol: acc.protocol === 'pop3' ? 'pop3' : 'imap',
+    });
+    setShowImapForm(true);
+  }, []);
+
   const requestDeleteImapAccount = useCallback((accountId: string) => {
     const account = imapAccounts.find((item) => item.id === accountId);
     if (!account) return;
@@ -5261,18 +5437,34 @@ export default function Email() {
       id: account.id,
       name: account.label || account.email,
       email: account.email,
+      tipo: 'imap',
+      impacto: null,
     });
-  }, [imapAccounts]);
+    void cargarImpactoCuenta('imap', account.id);
+  }, [imapAccounts, cargarImpactoCuenta]);
 
   const deleteImapAccount = useCallback(async () => {
-    if (!pendingDeleteAccount) return;
+    if (!pendingDeleteAccount || pendingDeleteAccount.borrando) return;
+    setPendingDeleteAccount((prev) => prev ? { ...prev, borrando: true } : prev);
     try {
-      const response = await authFetch(`${API}/email/accounts/${pendingDeleteAccount.id}`, {
+      const ruta = pendingDeleteAccount.tipo === 'gmail' ? 'profiles' : 'accounts';
+      const response = await authFetch(`${API}/email/${ruta}/${pendingDeleteAccount.id}`, {
         method: 'DELETE',
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok || !payload?.success) {
-        throw new Error(payload?.error || t("No se pudo borrar la cuenta"));
+        throw new Error(payload?.error || t("No se pudo desconectar la cuenta"));
+      }
+
+      if (pendingDeleteAccount.tipo === 'gmail') {
+        setSavedGmailProfiles((prev) => prev.filter((profile) => profile.id !== pendingDeleteAccount.id));
+        // Si era la que estaba abierta, fuera también su acceso del navegador.
+        if (gmailProfileRef.current?.emailAddress === pendingDeleteAccount.email || perfilGmailActivoId() === pendingDeleteAccount.id) {
+          disconnectGmail();
+          if (imapAccounts[0]) setSelectedImapAccountId(imapAccounts[0].id);
+        }
+        setPendingDeleteAccount(null);
+        return;
       }
 
       const remainingAccounts = imapAccounts.filter((account) => account.id !== pendingDeleteAccount.id);
@@ -5285,9 +5477,10 @@ export default function Email() {
       }
       setPendingDeleteAccount(null);
     } catch (e: any) {
-      setError(e.message || t("No se pudo borrar la cuenta"));
+      setPendingDeleteAccount(null);
+      setError(e.message || t("No se pudo desconectar la cuenta"));
     }
-  }, [authFetch, imapAccounts, pendingDeleteAccount, selectedImapAccountId]);
+  }, [authFetch, imapAccounts, pendingDeleteAccount, selectedImapAccountId, disconnectGmail, perfilGmailActivoId]);
 
   const assignEmailToLabel = useCallback(async (email: ParsedEmail, labelId: string) => {
     if (!gmail || email.source !== 'gmail') return;
@@ -5643,7 +5836,7 @@ ${email.bodyHtml || `<pre>${email.bodyText}</pre>`}`;
               setSearchQ('');
             }}
             onCompose={() => startCompose()}
-            onDisconnectGmail={disconnectGmail}
+            onDisconnectGmail={() => { const id = perfilGmailActivoId(); if (id) deleteSavedGmailProfile(id); else disconnectGmail(); }}
             onReconnectGoogleProfile={reconnectGoogleProfile}
             onDeleteGoogleProfile={deleteSavedGmailProfile}
             onConnectAccount={() => setShowConnectModal(true)}
@@ -5754,6 +5947,23 @@ ${email.bodyHtml || `<pre>${email.bodyText}</pre>`}`;
             </form>
           </div>
 
+          {(() => {
+            const perfilGmail = !currentImapAccount && gmailProfile ? savedGmailProfiles.find((p) => p.email === gmailProfile.emailAddress) : undefined;
+            const texto = currentImapAccount?.auth_error || perfilGmail?.auth_error;
+            if (!texto) return null;
+            return (
+              <div className="mx-3 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-[11.5px] text-red-800">
+                <AlertCircle size={13} className="shrink-0 text-red-600" />
+                <span className="min-w-0 flex-1 basis-[13rem] leading-snug">{t(texto)}{currentImapAccount ? ` ${t("Vantia ha dejado de intentarlo para que el proveedor no bloquee la cuenta.")}` : ''}</span>
+                <button type="button"
+                  onClick={() => currentImapAccount ? abrirEditarImap(currentImapAccount) : connectGoogle(gmailProfile?.emailAddress)}
+                  className="ml-auto shrink-0 rounded-full bg-[#ab0433] px-3 py-1 font-semibold text-white hover:bg-[#8f022a]">
+                  {currentImapAccount ? t("Actualizar contraseña") : t("Volver a conectar")}
+                </button>
+              </div>
+            );
+          })()}
+
           {/* Avisos de la cuenta (problemas al sincronizar, envíos que pueden
               ir a spam): una sola línea discreta que se despliega al pulsarla,
               en vez de varias cajas amarillas encima de la lista. */}
@@ -5809,8 +6019,8 @@ ${email.bodyHtml || `<pre>${email.bodyText}</pre>`}`;
                   <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
                 </svg>
                 <div>
-                  <p className="text-sm font-semibold text-slate-700">{t("Sesión de Gmail expirada")}</p>
-                  <p className="mt-1 text-xs text-slate-500">{t("Tu sesión ha expirado o fue revocada. Vuelve a iniciar sesión para ver tus correos.")}</p>
+                  <p className="text-sm font-semibold text-slate-700">{t("Hay que volver a conectar Gmail")}</p>
+                  <p className="mt-1 text-xs text-slate-500">{t("Google ya no da permiso a Vantia para leer esta cuenta (se retiró el acceso o cambió la contraseña). Vuelve a conectarla para seguir viendo tus correos.")}</p>
                 </div>
                 <button
                   onClick={() => connectGoogle()}
@@ -6143,31 +6353,54 @@ ${email.bodyHtml || `<pre>${email.bodyText}</pre>`}`;
                 <div className="h-12 w-12 rounded-2xl bg-red-50 text-[#ab0433] flex items-center justify-center">
                   <Trash2 size={20} />
                 </div>
-                <div>
-                  <h3 className="text-lg font-semibold text-slate-900">{t("Borrar cuenta de correo")}</h3>
-                  <p className="text-sm text-slate-500">{t("Confirma si quieres quitar esta cuenta del módulo.")}</p>
+                <div className="min-w-0">
+                  <h3 className="text-lg font-semibold text-slate-900">{t("Desconectar cuenta de correo")}</h3>
+                  <p className="text-sm text-slate-500">{t("Vantia dejará de leer y enviar con esta cuenta.")}</p>
                 </div>
               </div>
             </div>
 
-            <div className="px-6 py-5">
+            <div className="px-6 py-5 space-y-3">
               <div className="rounded-2xl border border-red-100 bg-red-50 px-4 py-3">
-                <p className="text-sm text-slate-700">{t("¿Quieres borrar la cuenta")}{" "}<span className="font-semibold text-[#ab0433]">{pendingDeleteAccount.name}</span>?
+                <p className="text-sm text-slate-700 break-words">{t("¿Desconectar")}{" "}<span className="font-semibold text-[#ab0433]">{pendingDeleteAccount.name}</span>?
                 </p>
-                <p className="mt-1 text-xs text-slate-500">{pendingDeleteAccount.email}</p>
+                <p className="mt-1 text-xs text-slate-500 break-all">{pendingDeleteAccount.email}{pendingDeleteAccount.tipo === 'gmail' ? ` · ${t("Gmail")}` : ''}</p>
               </div>
+              {!pendingDeleteAccount.impacto ? (
+                <p className="flex items-center gap-2 text-xs text-slate-500"><Loader2 size={12} className="animate-spin" />{t("Comprobando qué correos están vinculados…")}</p>
+              ) : (
+                <ul className="space-y-1.5 text-xs text-slate-600">
+                  <li className="flex gap-2"><CheckCircle2 size={13} className="mt-px shrink-0 text-emerald-600" />
+                    <span>{pendingDeleteAccount.impacto.vinculados > 0
+                      ? t("Se conservan los {n} correos vinculados a expedientes, clientes o vistas, con su texto.", { n: pendingDeleteAccount.impacto.vinculados })
+                      : t("No hay correos vinculados a expedientes ni a clientes.")}</span></li>
+                  <li className="flex gap-2"><Trash2 size={13} className="mt-px shrink-0 text-slate-400" />
+                    <span>{t("Se quita de Vantia la copia del resto ({n} correos). En el servidor de correo no se borra nada.", { n: Math.max(0, pendingDeleteAccount.impacto.total - pendingDeleteAccount.impacto.vinculados) })}</span></li>
+                  {pendingDeleteAccount.tipo === 'gmail' && (
+                    <li className="flex gap-2"><Shield size={13} className="mt-px shrink-0 text-slate-400" />
+                      <span>{t("Se retira el permiso que diste a Vantia en tu cuenta de Google.")}</span></li>
+                  )}
+                  {pendingDeleteAccount.impacto.usadaEnVistas && (
+                    <li className="flex gap-2 font-medium text-amber-700"><AlertTriangle size={13} className="mt-px shrink-0" />
+                      <span>{t("Es el buzón que vigila la automatización de vistas: dejará de revisarse hasta que elijas otro.")}</span></li>
+                  )}
+                </ul>
+              )}
             </div>
 
-            <div className="px-6 pb-6 flex items-center justify-end gap-3">
+            <div className="px-6 pb-6 flex flex-wrap items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setPendingDeleteAccount(null)}
-                className="px-5 py-2.5 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors">{t("Cancelar")}</button>
+                disabled={pendingDeleteAccount.borrando}
+                className="px-5 py-2.5 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors disabled:opacity-50">{t("Cancelar")}</button>
               <button
                 type="button"
                 onClick={() => void deleteImapAccount()}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#ab0433] text-white hover:bg-[#8f022a] transition-colors">
-                <Trash2 size={16} />{t("Borrar cuenta")}</button>
+                disabled={pendingDeleteAccount.borrando || !pendingDeleteAccount.impacto}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#ab0433] text-white hover:bg-[#8f022a] transition-colors disabled:opacity-60">
+                {pendingDeleteAccount.borrando ? <Loader2 size={16} className="animate-spin" /> : <LogIn size={16} className="rotate-180" />}
+                {pendingDeleteAccount.borrando ? t("Desconectando…") : t("Desconectar")}</button>
             </div>
           </div>
         </div>
@@ -6194,18 +6427,7 @@ ${email.bodyHtml || `<pre>${email.bodyText}</pre>`}`;
           onAddImap={() => { setShowConnectModal(false); setEditImapId(undefined); setImapPreset(null); setShowImapForm(true); }}
           onEditImap={(acc) => {
             setShowConnectModal(false);
-            setEditImapId(acc.id);
-            setImapPreset({
-              label: acc.label,
-              email: acc.email,
-              imap_host: acc.imap_host,
-              imap_port: acc.imap_port,
-              imap_secure: acc.imap_secure,
-              smtp_host: acc.smtp_host,
-              smtp_port: acc.smtp_port,
-              smtp_secure: acc.smtp_secure,
-            });
-            setShowImapForm(true);
+            abrirEditarImap(acc);
           }}
           onDeleteImap={(id) => { setShowConnectModal(false); requestDeleteImapAccount(id); }}
           onClose={() => setShowConnectModal(false)}

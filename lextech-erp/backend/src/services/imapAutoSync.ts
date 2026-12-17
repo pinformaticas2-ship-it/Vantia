@@ -1,5 +1,5 @@
 import pool from '../config/database';
-import { syncImapAccountAllFolders, probeImapAccount } from '../controllers/emailController';
+import { syncImapAccountAllFolders, probeImapAccount, accesoEnPausa } from '../controllers/emailController';
 import { emitEmailEvent } from '../utils/emailSSE';
 import { withTimeout } from '../utils/imap';
 import { heartbeatStart, heartbeatEnd } from '../utils/heartbeat';
@@ -30,7 +30,7 @@ let running = false;
 export async function runImapAutoSync(): Promise<void> {
   if (running) return;
   running = true;
-  const resumen = { cuentas: 0, ok: 0, conError: 0, nuevos: 0, sondeadas: 0, sinLock: false };
+  const resumen = { cuentas: 0, ok: 0, conError: 0, nuevos: 0, sondeadas: 0, sinLock: false, contrasenaRechazada: 0 };
   let fallo: string | null = null;
   await heartbeatStart('imap-auto-sync');
   try {
@@ -42,6 +42,10 @@ export async function runImapAutoSync(): Promise<void> {
       resumen.cuentas = accounts.length;
       for (const acc of accounts) {
         await renovarTurno(TURNO, TURNO_MS);
+        // El servidor rechazó la contraseña hace poco: no se insiste (bloquearía
+        // la cuenta en el proveedor). Se reintenta pasadas unas horas o en
+        // cuanto alguien la actualice en Correo.
+        if (accesoEnPausa(acc)) { resumen.contrasenaRechazada++; continue; }
         try {
           // Sondeo completo (estructura + estado de cada carpeta) y reparación
           // de las atrasadas, como mucho una vez al día por cuenta -- deja el

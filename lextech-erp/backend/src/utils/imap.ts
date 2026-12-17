@@ -43,6 +43,78 @@ export function withTimeout<T>(promise: Promise<T>, ms: number, label: string): 
   ]);
 }
 
+// ── Tipos de fallo de conexión ───────────────────────────────────────────────
+// Distinguir "el servidor rechaza la contraseña" de "el servidor no responde
+// ahora mismo" es lo que permite reintentar lo segundo y NO lo primero (cada
+// inicio de sesión fallido cuenta, y muchos seguidos bloquean la cuenta en el
+// proveedor).
+
+/** El servidor rechaza usuario/contraseña. */
+export function esErrorDeAcceso(e: any): boolean {
+  if (!e) return false;
+  if (e.authenticationFailed === true) return true;
+  const txt = [e.serverResponseCode, e.responseText, e.response, e.message].filter(Boolean).join(' ');
+  return /AUTHENTICATIONFAILED|AUTHORIZATIONFAILED|invalid credentials|authentication failed|LOGIN failed|\[AUTH\]|incorrect password|username and password not accepted|application-specific password/i.test(txt);
+}
+
+/** Fallo de red o del servidor que suele pasar solo: merece otro intento. */
+export function esErrorPasajero(e: any): boolean {
+  if (!e || esErrorDeAcceso(e)) return false;
+  const txt = [e.code, e.name, e.message, Array.isArray(e.errors) ? e.errors.map((x: any) => x?.code || x?.message).join(' ') : ''].filter(Boolean).join(' ');
+  return /Failed to establish connection|Connection not available|connection closed|Unexpected close|ECONNRESET|ETIMEDOUT|EPIPE|ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|EAI_AGAIN|AggregateError|socket hang up|tiempo de conexión agotado|Socket timeout|NoConnection/i.test(txt);
+}
+
+/** Se ha perdido la conexión ya abierta (no tiene sentido seguir usándola). */
+export function esConexionPerdida(e: any): boolean {
+  const txt = [e?.code, e?.message].filter(Boolean).join(' ');
+  return /Connection not available|connection closed|Unexpected close|ECONNRESET|EPIPE|Socket timeout|NoConnection|Tiempo agotado/i.test(txt);
+}
+
+// ── Conexiones simultáneas por buzón ─────────────────────────────────────────
+// Los servidores limitan las conexiones a la vez por usuario (Dovecot: 10 por
+// IP) y, si se pasan, tardan en aceptar o cortan ("Failed to establish
+// connection in required time"). La sincronización automática, la de la
+// pantalla de Correo, el abrir un correo y el diagnóstico podían abrir varias
+// a la vez contra el mismo buzón. Se dejan como mucho 3 por buzón; si una
+// espera demasiado, sigue igualmente (nunca se queda colgada por esto).
+const MAX_CONEXIONES_POR_BUZON = 3;
+const ESPERA_MAX_HUECO_MS = 45_000;
+const huecos = new Map<string, { usados: number; cola: Array<() => void> }>();
+
+async function pedirHueco(clave: string): Promise<() => void> {
+  let h = huecos.get(clave);
+  if (!h) { h = { usados: 0, cola: [] }; huecos.set(clave, h); }
+  const estado = h;
+  if (estado.usados >= MAX_CONEXIONES_POR_BUZON) {
+    await new Promise<void>((resolve) => {
+      let hecho = false;
+      const entrar = () => { if (hecho) return; hecho = true; clearTimeout(timer); resolve(); };
+      const timer = setTimeout(() => {
+        // Se cansa de esperar: entra igualmente, sin ocupar el turno de otro.
+        const i = estado.cola.indexOf(entrar);
+        if (i >= 0) estado.cola.splice(i, 1);
+        entrar();
+      }, ESPERA_MAX_HUECO_MS);
+      estado.cola.push(entrar);
+    });
+  }
+  estado.usados++;
+  let soltado = false;
+  return () => {
+    if (soltado) return;
+    soltado = true;
+    estado.usados = Math.max(0, estado.usados - 1);
+    const siguiente = estado.cola.shift();
+    if (siguiente) siguiente();
+    else if (estado.usados === 0) huecos.delete(clave);
+  };
+}
+
+/** Solo para pruebas: conexiones abiertas ahora mismo contra un buzón. */
+export function conexionesAbiertas(host: string, port: number, user: string): number {
+  return huecos.get(`${host.toLowerCase()}|${port}|${user.toLowerCase()}`)?.usados || 0;
+}
+
 export interface RawFolderProbe {
   path: string;
   name: string;
@@ -190,8 +262,14 @@ export class ImapClient {
   private client: any = null;
   private mailboxLock: any = null;
   private currentMailbox = '';
+  private soltarHueco: (() => void) | null = null;
 
   constructor(private cfg: ImapConfig) {}
+
+  /** ¿Sigue viva la conexión? (tras un corte, imapflow deja usable=false) */
+  isUsable(): boolean {
+    return Boolean(this.client && this.client.usable !== false);
+  }
 
   private ensureClient() {
     if (!this.client) throw new Error('No hay conexion IMAP activa');
@@ -269,7 +347,24 @@ export class ImapClient {
 
   async connect(): Promise<void> {
     if (this.client) return;
+    // Un corte momentáneo (el servidor tarda en aceptar, se cae la red un
+    // instante) se reintenta una vez; una contraseña rechazada, nunca.
+    const t0 = Date.now();
+    try {
+      await this.connectOnce();
+    } catch (e: any) {
+      // Solo fallos rápidos (rechazada, cortada, sin red): si el servidor ya
+      // nos ha tenido esperando, otro intento solo duplicaría la espera.
+      if (!esErrorPasajero(e) || Date.now() - t0 > 8_000) throw e;
+      await new Promise((r) => setTimeout(r, 2_000));
+      await this.connectOnce();
+    }
+  }
 
+  private async connectOnce(): Promise<void> {
+    if (!this.soltarHueco) {
+      this.soltarHueco = await pedirHueco(`${String(this.cfg.host).toLowerCase()}|${this.cfg.port}|${String(this.cfg.user).toLowerCase()}`);
+    }
     this.client = new ImapFlow({
       host: this.cfg.host,
       port: this.cfg.port,
@@ -317,6 +412,13 @@ export class ImapClient {
     this.mailboxLock = null;
     this.currentMailbox = '';
     try { client?.close(); } catch { /* noop */ }
+    this.liberarHueco();
+  }
+
+  private liberarHueco() {
+    const soltar = this.soltarHueco;
+    this.soltarHueco = null;
+    soltar?.();
   }
 
   async login(): Promise<void> {
@@ -326,7 +428,7 @@ export class ImapClient {
   async logout(): Promise<void> {
     await this.releaseMailboxLock();
 
-    if (!this.client) return;
+    if (!this.client) { this.liberarHueco(); return; }
 
     try {
       // Un servidor que no contesta al LOGOUT no puede dejarnos esperando.
@@ -340,6 +442,7 @@ export class ImapClient {
     } finally {
       this.client = null;
       this.currentMailbox = '';
+      this.liberarHueco();
     }
   }
 

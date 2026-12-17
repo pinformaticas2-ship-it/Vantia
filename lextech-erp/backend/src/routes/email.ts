@@ -36,6 +36,9 @@ import {
   getMessageBodyFromEngine,
   downloadMessageAttachment,
   saveAttachmentToExpediente,
+  renovarTokenGmail,
+  impactoQuitarCuenta,
+  autoconfigCorreo,
 } from '../controllers/emailController';
 import {
   listarEtiquetas, crearEtiqueta, editarEtiqueta, borrarEtiqueta, etiquetasDeCorreos, ponerEtiquetasCorreo,
@@ -84,6 +87,10 @@ router.get('/profiles',           getOAuthProfiles);
 router.post('/profiles',          upsertOAuthProfile);
 router.delete('/profiles/:id',    deleteOAuthProfile);
 router.post('/profiles/google/exchange-code', exchangeGoogleAuthCode);
+router.post('/profiles/:id/token', renovarTokenGmail);
+router.get('/profiles/:id/impacto', impactoQuitarCuenta);
+router.get('/accounts/:id/impacto', impactoQuitarCuenta);
+router.post('/autoconfig',        costlyActionLimiter, autoconfigCorreo);
 router.post('/accounts',          createAccount);
 router.put('/accounts/:id',       updateAccount);
 router.delete('/accounts/:id',    deleteAccount);
