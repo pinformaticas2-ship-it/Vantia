@@ -1,3 +1,4 @@
+import { versionEsperada, condicionVersion, responderChoque } from '../utils/choques';
 import { Response } from 'express';
 import pool from '../config/database';
 import { logActivityForReq, resolveUserName } from './activityController';
@@ -379,7 +380,7 @@ export const updateFactura = async (req: any, res: Response) => {
            iva_pct = $21,
            irpf_pct = $22,
            updated_at = NOW()
-       WHERE id = $1 AND organizacion_id = $2
+       WHERE id = $1 AND organizacion_id = $2 AND ${condicionVersion(23)}
        RETURNING *`,
       [
         id,
@@ -404,9 +405,15 @@ export const updateFactura = async (req: any, res: Response) => {
         sanitizeOptionalAmount(descuentoPct, 0),
         sanitizeOptionalAmount(ivaPct, 21),
         sanitizeOptionalAmount(irpfPct, 0),
+        versionEsperada(req.body),
       ],
     );
-    if (!result.rowCount) return res.status(404).json({ success: false, error: 'Factura no encontrada.' });
+    if (!result.rowCount) {
+      // ¿No existe, o la ha guardado otra persona mientras se editaba?
+      const ahora = await pool.query(`SELECT * FROM facturacion_facturas WHERE id = $1 AND organizacion_id = $2`, [id, organizacionId]);
+      if (!ahora.rows.length) return res.status(404).json({ success: false, error: 'Factura no encontrada.' });
+      return responderChoque(res, { tipo: 'FACTURACION_FACTURA', id, actual: ahora.rows[0], mensaje: 'Otra persona ha cambiado esta factura mientras la editabas.' });
+    }
     await logActivityForReq(req, `Factura actualizada: ${sanitizeText(num)}`, 'FACTURACION_FACTURA', id, sanitizeText(contacto) || undefined, 'UPDATE');
     res.json({ success: true, data: result.rows[0] });
   } catch (error: any) {

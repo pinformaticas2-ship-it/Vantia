@@ -97,6 +97,7 @@ type BillingFormType = "factura" | "gasto" | "presupuesto";
 
 type Factura = {
   id: string;
+  updatedAt?: string;
   quipuId?: string;
   num: string;
   contacto: string;
@@ -198,6 +199,7 @@ type QuipuStatus = {
 
 type RawFactura = {
   id: string;
+  updated_at?: string | null;
   quipu_id?: string | null;
   num: string;
   contacto: string;
@@ -344,6 +346,7 @@ const buildExpedienteRef = (row: {
 
 const mapFacturaFromApi = (row: RawFactura): Factura => ({
   id: row.id,
+  updatedAt: row.updated_at || undefined,
   quipuId: row.quipu_id || "",
   num: row.num,
   contacto: row.contacto,
@@ -2074,11 +2077,27 @@ function FacturacionContent() {
           : type === "gasto"
             ? "/api/facturacion/gastos"
             : "/api/facturacion/presupuestos";
-      const response = await apiFetch(isEditing ? `${basePath}/${existingRecord.id}` : basePath, {
+      const enviar = (version?: string | null) => apiFetch(isEditing ? `${basePath}/${existingRecord.id}` : basePath, {
         method: isEditing ? "PUT" : "POST",
-        body: JSON.stringify(buildPayloadForApi(type, payload)),
+        body: JSON.stringify({ ...buildPayloadForApi(type, payload), ...(version ? { expectedUpdatedAt: version } : {}) }),
         getToken,
       });
+      // Una factura edita importes que van juntos: si otra persona la cambió
+      // mientras tanto, no se mezcla campo a campo; se pregunta.
+      let response = await enviar(type === "factura" && isEditing ? existingRecord?.updatedAt : null);
+      if (response?.success === false && response?.conflict) {
+        const quien = response.quien || t("Otra persona");
+        const encima = await confirmar({
+          titulo: t("{quien} ha cambiado esta factura mientras la editabas", { quien }),
+          mensaje: t("Puedes guardar la tuya encima (se pierden sus cambios) o descartar la tuya y ver la suya."),
+          confirmar: t("Guardar la mía encima"), cancelar: t("Ver la suya"),
+        });
+        if (!encima) { await loadBilling(); throw new Error(t("No se ha guardado: se muestra la versión de {quien}.", { quien })); }
+        response = await enviar(response.current?.updated_at || null);
+      }
+      // apiFetch no lanza si el servidor dice que no: antes se seguía como si
+      // se hubiera guardado (con datos vacíos).
+      if (response?.success === false || !response?.data) throw new Error(response?.error || t("No se pudo guardar el registro."));
       const saved = response?.data;
       if (type === "factura") {
         const next = {
@@ -2117,7 +2136,7 @@ function FacturacionContent() {
     } finally {
       setSaving(false);
     }
-  }, [getToken, resolveExpedienteRef]);
+  }, [getToken, resolveExpedienteRef, loadBilling]);
 
   const saveRecord = async (payload: any) => {
     if (!editorType) return;

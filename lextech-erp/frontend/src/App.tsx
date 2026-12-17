@@ -1,4 +1,3 @@
-import Calculadora from "./pages/Calculadora";
 import React from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { SignedIn, SignedOut } from "@clerk/clerk-react";
@@ -11,6 +10,8 @@ import { PreferenciasProvider } from './lib/preferencias';
 import AtajosTeclado, { InicioPreferido } from './components/AtajosTeclado';
 import { soltarPushDeEsteNavegador } from './lib/usePushNotifications';
 import { AvisosHost } from './lib/avisos';
+import { ChoquesHost } from "./lib/guardarSinPisar";
+import { Spinner } from './components/Spinner';
 
 // Layouts
 import DashboardLayout from './layouts/DashboardLayout';
@@ -18,38 +19,57 @@ import { ConDespacho } from './components/SinDespacho';
 
 // Pages
 import PublicLanding from './pages/PublicLanding';
-import DashboardHome from './pages/DashboardHome';
-import ClientList from './pages/ClientList';
-import ClientForm from './pages/ClientForm';
-import ClientDetail from './pages/ClientDetail';
-import ClientCsvImport from './pages/ClientCsvImport';
-import BaseDatos from './pages/BaseDatos';
-import ExpedienteList from './pages/ExpedienteList';
-import ExpedienteDetail from './pages/ExpedienteDetail';
-import Agenda from './pages/Agenda';
-import Tareas from './pages/Tareas';
-import Crm from './pages/Crm';
-import Chat   from './pages/Chat';
-import Email  from './pages/Email';
-import Vistas from './pages/Vistas';
-import Documental from './pages/Documental';
-import Documentos from './pages/Documentos';
-import WhatsApp from './pages/WhatsApp';
-import AltaConEnlace from './pages/AltaConEnlace';
-import FormularioCliente from './pages/FormularioCliente';
-import AgendaBookingPublic from './pages/AgendaBookingPublic';
-import FirmarDocumento from './pages/FirmarDocumento';
-import Facturacion from './pages/Facturacion';
-import Configuracion from './pages/Configuracion';
-import Soporte from './pages/Soporte';
-import ChatIA from './pages/ChatIA';
-import DirectorioProfesionales from './pages/DirectorioProfesionales';
-import DirectorioProfesionalForm from './pages/DirectorioProfesionalForm';
-import DropboxOAuthCallback from './pages/DropboxOAuthCallback';
-import { Terminos, Privacidad } from './pages/Legal';
-import DemoInstagram from './pages/DemoInstagram';
 import { useOrganizacion, Modulo } from './lib/useOrganizacion';
 import { t } from './lib/i18n';
+
+// Tras publicar una versión nueva, quien tenía Vantia abierto pediría los
+// trozos de la versión anterior (ya no existen): se recarga una vez sola.
+function pantalla<T extends React.ComponentType<any>>(cargar: () => Promise<{ default: T }>) {
+  return React.lazy(() => cargar().then((m) => {
+    try { sessionStorage.removeItem('vantia.recarga-version'); } catch { /* sin almacenamiento */ }
+    return m;
+  }, (e) => {
+    let ya = false;
+    try { ya = !!sessionStorage.getItem('vantia.recarga-version'); sessionStorage.setItem('vantia.recarga-version', '1'); } catch { /* sin almacenamiento */ }
+    if (!ya) { window.location.reload(); return new Promise<{ default: T }>(() => {}); }
+    throw e;
+  }));
+}
+
+// Cada pantalla se descarga al abrirla (17/12/2026). Antes TODA la app
+// (5,4 MB) se descargaba y procesaba al entrar en cualquier página.
+const Calculadora = pantalla(() => import('./pages/Calculadora'));
+const DashboardHome = pantalla(() => import('./pages/DashboardHome'));
+const ClientList = pantalla(() => import('./pages/ClientList'));
+const ClientForm = pantalla(() => import('./pages/ClientForm'));
+const ClientDetail = pantalla(() => import('./pages/ClientDetail'));
+const ClientCsvImport = pantalla(() => import('./pages/ClientCsvImport'));
+const BaseDatos = pantalla(() => import('./pages/BaseDatos'));
+const ExpedienteList = pantalla(() => import('./pages/ExpedienteList'));
+const ExpedienteDetail = pantalla(() => import('./pages/ExpedienteDetail'));
+const Agenda = pantalla(() => import('./pages/Agenda'));
+const Tareas = pantalla(() => import('./pages/Tareas'));
+const Crm = pantalla(() => import('./pages/Crm'));
+const Chat = pantalla(() => import('./pages/Chat'));
+const Email = pantalla(() => import('./pages/Email'));
+const Vistas = pantalla(() => import('./pages/Vistas'));
+const Documental = pantalla(() => import('./pages/Documental'));
+const Documentos = pantalla(() => import('./pages/Documentos'));
+const WhatsApp = pantalla(() => import('./pages/WhatsApp'));
+const AltaConEnlace = pantalla(() => import('./pages/AltaConEnlace'));
+const FormularioCliente = pantalla(() => import('./pages/FormularioCliente'));
+const AgendaBookingPublic = pantalla(() => import('./pages/AgendaBookingPublic'));
+const FirmarDocumento = pantalla(() => import('./pages/FirmarDocumento'));
+const Facturacion = pantalla(() => import('./pages/Facturacion'));
+const Configuracion = pantalla(() => import('./pages/Configuracion'));
+const Soporte = pantalla(() => import('./pages/Soporte'));
+const ChatIA = pantalla(() => import('./pages/ChatIA'));
+const DirectorioProfesionales = pantalla(() => import('./pages/DirectorioProfesionales'));
+const DirectorioProfesionalForm = pantalla(() => import('./pages/DirectorioProfesionalForm'));
+const DropboxOAuthCallback = pantalla(() => import('./pages/DropboxOAuthCallback'));
+const Terminos = pantalla(() => import('./pages/Legal').then((m) => ({ default: m.Terminos })));
+const Privacidad = pantalla(() => import('./pages/Legal').then((m) => ({ default: m.Privacidad })));
+const DemoInstagram = pantalla(() => import('./pages/DemoInstagram'));
 
 // Sin sesión (se cerró desde el menú de usuario, caducó...), este navegador
 // no debe seguir recibiendo los avisos push de nadie.
@@ -58,12 +78,17 @@ function SoltarPushSinSesion() {
   return null;
 }
 
+function CargandoPantalla() {
+  return <div className="flex min-h-[40vh] items-center justify-center"><Spinner /></div>;
+}
+
 export default function App() {
   return (
     <ThemeProvider>
       <PreferenciasProvider>
       <>
       <AvisosHost />
+      <ChoquesHost />
       <SignedIn>
         <AtajosTeclado />
         <InicioPreferido />
@@ -71,6 +96,7 @@ export default function App() {
         <EmailUnreadProvider>
         <WhatsAppUnreadProvider>
         <DocumentProcessingProvider>
+        <React.Suspense fallback={<CargandoPantalla />}>
         <Routes>
           {/* Redirigir raíz al dashboard */}
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
@@ -133,6 +159,7 @@ export default function App() {
           {/* Capturar rutas desconocidas */}
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
+        </React.Suspense>
         </DocumentProcessingProvider>
         </WhatsAppUnreadProvider>
         </EmailUnreadProvider>
@@ -141,6 +168,7 @@ export default function App() {
 
       <SignedOut>
         <SoltarPushSinSesion />
+        <React.Suspense fallback={<CargandoPantalla />}>
         <Routes>
           <Route path="/formulario-cliente/:token" element={<FormularioCliente />} />
           <Route path="/reservar/:token" element={<AgendaBookingPublic />} />
@@ -151,6 +179,7 @@ export default function App() {
           <Route path="/demo/instagram" element={<DemoInstagram />} />
           <Route path="*" element={<PublicLanding />} />
         </Routes>
+        </React.Suspense>
       </SignedOut>
       </>
       </PreferenciasProvider>

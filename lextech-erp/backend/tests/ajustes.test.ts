@@ -51,7 +51,7 @@ after(async () => { if (pool) await pool.end(); });
 test('preferencias personales: por defecto, cambios parciales y valores no válidos', { skip }, async () => {
   const p = await import('../src/controllers/preferencesController');
   const ini = await call(p.getMyExtras, 'aj_miembro');
-  assert.deepEqual(ini.body.data, { modo: 'claro', inicio: '/dashboard', primerDia: 'lunes', atajos: true, cargo: '', telefono: '', texto: 'normal', menosAnimaciones: false, idioma: 'es', zonaHoraria: '', formatoHora: '24h', duracionEvento: 60, vistaAgenda: 'week', confirmarEnvio: false, letradoNombre: '', colegiado: '', colegio: '' });
+  assert.deepEqual(ini.body.data, { modo: 'claro', inicio: '/dashboard', primerDia: 'lunes', atajos: true, cargo: '', telefono: '', texto: 'normal', menosAnimaciones: false, idioma: 'es', zonaHoraria: '', formatoHora: '24h', duracionEvento: 60, vistaAgenda: 'week', confirmarEnvio: false, resumenSemanal: false, letradoNombre: '', colegiado: '', colegio: '' });
   await call(p.updateMyExtras, 'aj_miembro', { body: { modo: 'oscuro', inicio: '/dashboard/agenda' } });
   const r = await call(p.updateMyExtras, 'aj_miembro', { body: { cargo: '  Abogada  ', telefono: '+34 600 <b>11 22 33', inicio: 'https://malo.example', modo: 'neón' } });
   assert.equal(r.body.data.modo, 'oscuro', 'un valor no válido no pisa el guardado');

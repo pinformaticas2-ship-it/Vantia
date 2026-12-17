@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import pool from '../config/database';
+import { versionEsperada, haCambiado, condicionVersion, responderChoque } from '../utils/choques';
 import { TEMP_ROOT, UPLOADS_CLIENTS_ROOT as CLIENT_UPLOADS_ROOT } from '../config/paths';
 import { logActivity, logActivityForReq, resolveUserName } from './activityController';
 import { setFlagsFromString } from 'v8';
@@ -1173,34 +1174,50 @@ export const updateTask = async (req: any, res: Response) => {
     const userId = req.auth?.userId || existingTask.user_id || 'SYSTEM';
     const userName = existingTask.created_by || await resolveUserName(userId);
 
+    // Otra persona la ha guardado mientras se editaba: no se pisa.
+    const esperada = versionEsperada(req.body);
+    const choque = () => responderChoque(res, { tipo: 'TASK', id, actual: existingTask, mensaje: 'Otra persona ha cambiado esta tarea mientras la editabas.' });
+    if (haCambiado(esperada, existingTask.updated_at)) return choque();
+    // Guardado parcial: lo que no viene en la petición se conserva (antes se
+    // quedaba vacío, p. ej. al cambiar solo el estado desde otra pantalla).
+    const v = (k: string, val: any) => (req.body?.[k] !== undefined ? val : existingTask[k]);
+    const txt = (k: string, val: any) => (req.body?.[k] !== undefined ? (typeof val === 'string' ? val.trim() || null : val ?? null) : existingTask[k]);
+
     const result = await pool.query(
       `UPDATE client_tasks
        SET titulo=$1, descripcion=$2, plazo=$3, fecha_aviso=$4, estado=$5, prioridad=$6,
            expediente=$7, tipo=$8, juzgado=$9, num_proc=$10,
            importe=$11, notas=$12, etapa=$13, updated_at=NOW(),
            horas = CASE WHEN $16::boolean THEN $17::numeric ELSE horas END
-       WHERE id=$14 AND organizacion_id=$15
+       WHERE id=$14 AND organizacion_id=$15 AND ${condicionVersion(18)}
        RETURNING *`,
       [
-        titulo?.trim(),
-        descripcion?.trim() || null,
-        plazo || null,
-        fecha_aviso || null,
-        estado,
-        prioridad,
-        expediente?.trim() || null,
-        tipo || 'otro',
-        juzgado?.trim() || null,
-        num_proc?.trim() || null,
-        importe ? parseFloat(importe) : null,
-        notas?.trim() || null,
-        etapa?.trim() || null,
+        req.body?.titulo !== undefined ? (String(titulo ?? '').trim() || existingTask.titulo) : existingTask.titulo,
+        txt('descripcion', descripcion),
+        v('plazo', plazo || null),
+        v('fecha_aviso', fecha_aviso || null),
+        v('estado', estado || existingTask.estado),
+        v('prioridad', prioridad || existingTask.prioridad),
+        txt('expediente', expediente),
+        v('tipo', tipo || 'otro'),
+        txt('juzgado', juzgado),
+        txt('num_proc', num_proc),
+        v('importe', importe === '' || importe == null ? null : parseFloat(importe)),
+        txt('notas', notas),
+        txt('etapa', etapa),
         id,
         req.organizacionId,
         horas !== undefined,
         horas === undefined || horas === null || !Number.isFinite(horas) ? null : horas,
+        esperada,
       ]
     );
+    if (!result.rows.length) {
+      // Se guardó otra versión entre la lectura y este guardado.
+      const ahora = await pool.query(`SELECT * FROM client_tasks WHERE id = $1 AND organizacion_id = $2`, [id, req.organizacionId]);
+      if (!ahora.rows.length) return res.status(404).json({ error: 'Tarea no encontrada' });
+      return responderChoque(res, { tipo: 'TASK', id, actual: ahora.rows[0], mensaje: 'Otra persona ha cambiado esta tarea mientras la editabas.' });
+    }
     const updatedTask = result.rows[0];
     if (updatedTask.notificacion_id && existingTask.estado !== updatedTask.estado) {
       await pool.query(

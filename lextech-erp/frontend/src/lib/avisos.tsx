@@ -39,12 +39,17 @@ function deducirTipo(texto: string): TipoAviso {
   return 'info';
 }
 
+/** Cuándo se enseñó el último aviso de error (lo usa la red de seguridad de lib/api.ts). */
+let ultimoError = 0;
+export const ultimoAvisoDeError = () => ultimoError;
+
 function mostrar(texto: unknown, tipo?: TipoAviso, opts?: { duracion?: number; accion?: Aviso['accion'] }) {
   const t = String(texto ?? '').trim() || tr('Ha ocurrido un error inesperado');
   const tp = tipo || deducirTipo(t);
   const id = ++seq;
   // Los errores se quedan más tiempo: hay que poder leerlos.
   const duracion = opts?.duracion ?? (tp === 'error' ? 7000 : 4000);
+  if (tp === 'error') ultimoError = Date.now();
   // Sin duplicados seguidos (p. ej. el mismo error de red tres veces).
   avisos = avisos.filter((a) => a.texto !== t);
   avisos = [...avisos, { id, tipo: tp, texto: t, duracion, accion: opts?.accion }].slice(-4);

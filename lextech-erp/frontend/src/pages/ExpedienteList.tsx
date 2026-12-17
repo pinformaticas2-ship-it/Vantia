@@ -26,6 +26,8 @@ import { useIsMobile } from "../lib/useIsMobile";
 import BackButton from "../components/BackButton";
 import { UndoToast } from "../components/UndoToast";
 import { useUndoDelete, sinBorrandose, comprobarBorrado } from "../lib/useUndoDelete";
+import { guardarSinPisar } from "../lib/guardarSinPisar";
+import { ETIQUETAS_EXP } from "../lib/etiquetasCampos";
 import { useDocumentProcessing } from "../contexts/DocumentProcessingContext";
 
 type ViewMode = "list" | "detail" | "multiselect" | "csvImport" | "csvImportConfigure" | "csvImportReview" | "csvImportComplete" | "csvImportHistory" | "csvImportErrorDetail" | "documentImport" | "documentImportVerify" | "documentImportHistory";
@@ -5206,8 +5208,9 @@ export default function ExpedienteList() {
       try {
         const token = await getToken({ skipCache: true });
         const res = await fetch(`/api/expedientes/documents/batch/${batchId}/items/${itemId}/draft`, {
+          // Un choque aquí se gestiona abajo (recarga el lote).
           method: "PUT",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "x-sin-aviso": "1" },
           body: JSON.stringify({ draft: form, representa_a: representaA, base_edited_at: verifyBaseRef.current.get(itemId) ?? null }),
         });
         const data = await safeJson(res);
@@ -6114,8 +6117,27 @@ export default function ExpedienteList() {
       const token = await getToken({ skipCache: true });
       const isEdit = !!editItem?.id;
       const payload = { ...form, color: form.color || "ninguno" };
-      const res = await fetch(isEdit ? `/api/expedientes/${editItem.id}` : "/api/expedientes", {
-        method: isEdit ? "PUT" : "POST",
+      if (isEdit) {
+        // Sin pisar lo que otra persona haya guardado mientras se editaba.
+        const r = await guardarSinPisar({
+          base: editItem, mios: payload, claves: Object.keys(form).filter((k) => k in ETIQUETAS_EXP), etiquetas: ETIQUETAS_EXP,
+          enviar: async (body, version) => {
+            const res = await fetch(`/api/expedientes/${editItem.id}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ ...body, ...(version ? { expectedUpdatedAt: version } : {}) }),
+            });
+            return { status: res.status, data: await safeJson(res).catch(() => ({})) };
+          },
+        });
+        if (r.cancelado) return;
+        if (!r.ok && !r.suyos) { setSaveError(r.error || t("No se pudo guardar el expediente.")); return; }
+        setShowModal(false); setEditItem(null);
+        fetchExpedientes(true);
+        return;
+      }
+      const res = await fetch("/api/expedientes", {
+        method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify(payload),
       });

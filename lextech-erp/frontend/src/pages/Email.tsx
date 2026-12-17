@@ -4880,7 +4880,8 @@ export default function Email() {
 
       void authFetch(
         `${API}/email/gmail/profiles/${savedProfile.id}/sync?folder=${encodeURIComponent(selectedFolder)}&limit=50`,
-        { method: 'POST' },
+        // Si falla, ya sale el aviso de volver a conectar Gmail.
+        { method: 'POST', headers: { 'x-sin-aviso': '1' } },
       )
         .then((res) => {
           // El token que el backend tiene guardado para este perfil también

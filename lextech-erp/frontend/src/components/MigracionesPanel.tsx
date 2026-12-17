@@ -82,7 +82,7 @@ export default function MigracionesPanel() {
     try {
       const token = await getToken({ skipCache: true });
       const res = await fetch(`/api/migracion/lotes/${l.id}/deshacer`, {
-        method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ forzar }),
+        method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "x-sin-aviso": "1" }, body: JSON.stringify({ forzar }),
       });
       const j = await res.json().catch(() => ({}));
       if (res.status === 409 && j?.anadido) {

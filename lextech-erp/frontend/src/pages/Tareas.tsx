@@ -26,6 +26,8 @@ import { createPortal } from "react-dom";
 import { EtapaSelect } from "../components/EtapaSelect";
 import BackButton from "../components/BackButton";
 import { aviso, confirmar } from "../lib/avisos";
+import { guardarSinPisar, enviarConVersion } from "../lib/guardarSinPisar";
+import { ETIQUETAS_TAREA } from "../lib/etiquetasCampos";
 import { comprobarBorrado, comprobarRespuesta } from "../lib/useUndoDelete";
 import { useAvisoSalida } from "../lib/borradores";
 import { t, t as tr } from '../lib/i18n';
@@ -1462,9 +1464,21 @@ export default function Tareas() {
   const handleSave = async (clientId: string, data: TaskFormData) => {
     setSaving(true); setErrorMsg(null);
     try {
+      if (editTask) {
+        // Sin pisar lo que otra persona haya guardado mientras se editaba.
+        const r = await guardarSinPisar({
+          base: editTask as any, mios: data as any, claves: Object.keys(data).filter((k) => k in ETIQUETAS_TAREA), etiquetas: ETIQUETAS_TAREA,
+          enviar: enviarConVersion(`/api/tasks/${editTask.id}`, getToken),
+        });
+        if (r.cancelado) return;
+        if (!r.ok && !r.suyos) { setErrorMsg(r.error || t("Error al guardar")); return; }
+        setShowPanel(false); setEditTask(null);
+        fetchTasks(true);
+        return;
+      }
       const token  = await getToken({ skipCache: true });
-      const url    = editTask ? `/api/tasks/${editTask.id}` : `/api/tasks/client/${clientId}`;
-      const method = editTask ? "PUT" : "POST";
+      const url    = `/api/tasks/client/${clientId}`;
+      const method = "POST";
       const res    = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },

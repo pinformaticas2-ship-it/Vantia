@@ -3153,7 +3153,7 @@ export default function DashboardLayout() {
               : 'max-w-[1600px] mx-auto p-4 md:p-8 module-page'
             }>
             {/* Documentos cambia de documento sin desmontar la pantalla (antes parpadeaba entera). */}
-            <PantallaSegura clave={location.pathname.startsWith('/dashboard/documentos') ? '/dashboard/documentos' : location.pathname} reinicio={location.pathname}><Outlet /></PantallaSegura>
+            <PantallaSegura clave={location.pathname.startsWith('/dashboard/documentos') ? '/dashboard/documentos' : location.pathname} reinicio={location.pathname}><React.Suspense fallback={<div className="flex min-h-[50vh] items-center justify-center"><Spinner /></div>}><Outlet /></React.Suspense></PantallaSegura>
           </div>
         </div>
       </main>

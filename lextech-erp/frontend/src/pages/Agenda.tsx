@@ -22,6 +22,8 @@ import { BookingPageSettingsModal, type BookingPage } from "../components/Bookin
 import { useAvisoSalida } from "../lib/borradores";
 import "./agenda.css";
 import { t } from '../lib/i18n';
+import { guardarSinPisar, enviarConVersion } from "../lib/guardarSinPisar";
+import { ETIQUETAS_EVENTO } from "../lib/etiquetasCampos";
 
 // ── Google Calendar Types ─────────────────────────────────────────────────────
 interface GCalEvent {
@@ -3410,21 +3412,33 @@ export default function Agenda() {
     setSaving(true); setErrorMsg(null);
     try {
       const token = await getToken({ skipCache: true });
-      const url    = editEvent ? `/api/agenda/${editEvent.id}` : "/api/agenda";
-      const method = editEvent ? "PUT" : "POST";
-      const res    = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          ...data,
-          source: editEvent?.source || data.source,
-          external_provider: editEvent?.external_provider || data.external_provider,
-          external_id: editEvent?.external_id || data.external_id,
-          external_url: editEvent?.external_url || data.external_url,
-        }),
-      });
-      const json = await safeJson(res);
-      if (!res.ok) { setErrorMsg(json?.error || t("Error al guardar")); return; }
+      const cuerpo = {
+        ...data,
+        source: editEvent?.source || data.source,
+        external_provider: editEvent?.external_provider || data.external_provider,
+        external_id: editEvent?.external_id || data.external_id,
+        external_url: editEvent?.external_url || data.external_url,
+      };
+      let json: any;
+      if (editEvent) {
+        // Sin pisar lo que otra persona haya guardado mientras se editaba.
+        const r = await guardarSinPisar({
+          base: editEvent as any, mios: cuerpo, claves: Object.keys(data).filter((k) => k in ETIQUETAS_EVENTO), etiquetas: ETIQUETAS_EVENTO,
+          enviar: enviarConVersion(`/api/agenda/${editEvent.id}`, getToken),
+        });
+        if (r.cancelado) return;
+        if (r.suyos) { setShowModal(false); setEditEvent(null); await fetchEvents(true); return; }
+        if (!r.ok) { setErrorMsg(r.error || t("Error al guardar")); return; }
+        json = r.data;
+      } else {
+        const res = await fetch("/api/agenda", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify(cuerpo),
+        });
+        json = await safeJson(res);
+        if (!res.ok) { setErrorMsg(json?.error || t("Error al guardar")); return; }
+      }
       const savedEvent = json?.data as AgendaEvent | undefined;
       let syncWarning: string | null = null;
       if (savedEvent && gcalEnabled) {

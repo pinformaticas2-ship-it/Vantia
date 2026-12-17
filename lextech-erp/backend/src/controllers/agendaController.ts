@@ -1,3 +1,4 @@
+import { versionEsperada, haCambiado, condicionVersion, responderChoque } from '../utils/choques';
 import { Response } from 'express';
 import pool from '../config/database';
 import { logActivityForReq } from './activityController';
@@ -324,18 +325,6 @@ export const createEvent = async (req: any, res: Response) => {
 
 export const updateEvent = async (req: any, res: Response) => {
   const { id } = req.params;
-  const {
-    title, description, start_at, end_at, all_day,
-    type, status, expediente_id, cliente_id, related_user_id, related_user_name, organization_context, location, color,
-    source, external_provider, external_id, external_url, meet_url, guests,
-  } = req.body;
-
-  if (!sanitizeTitle(title)) {
-    return res.status(400).json({ success: false, error: 'El titulo es obligatorio.' });
-  }
-  if (!start_at) {
-    return res.status(400).json({ success: false, error: 'La fecha de inicio es obligatoria.' });
-  }
 
   try {
     const existingQ = await pool.query(`SELECT * FROM agenda_events WHERE id = $1 AND organizacion_id = $2`, [id, req.organizacionId]);
@@ -343,6 +332,27 @@ export const updateEvent = async (req: any, res: Response) => {
       return res.status(404).json({ success: false, error: 'Evento no encontrado' });
     }
     const existingEvent = existingQ.rows[0];
+    const esperada = versionEsperada(req.body);
+    const choque = (actual: any) => responderChoque(res, { tipo: 'AGENDA', id, actual, mensaje: 'Otra persona ha cambiado este evento mientras lo editabas.' });
+    if (haCambiado(esperada, existingEvent.updated_at)) return choque(existingEvent);
+
+    // Guardado parcial (17/12/2026): lo que no viene se conserva. Antes un
+    // guardado sin external_id (mover un evento, p. ej.) lo desenganchaba de
+    // Google y otros campos se quedaban vacíos.
+    const body: any = { ...existingEvent };
+    for (const [k, val] of Object.entries(req.body || {})) if (val !== undefined) body[k] = val;
+    const {
+      title, description, start_at, end_at, all_day,
+      type, status, expediente_id, cliente_id, related_user_id, related_user_name, organization_context, location, color,
+      source, external_provider, external_id, external_url, meet_url, guests,
+    } = body;
+
+    if (!sanitizeTitle(title)) {
+      return res.status(400).json({ success: false, error: 'El titulo es obligatorio.' });
+    }
+    if (!start_at) {
+      return res.status(400).json({ success: false, error: 'La fecha de inicio es obligatoria.' });
+    }
 
     const result = await pool.query(
       `UPDATE agenda_events SET
@@ -367,7 +377,7 @@ export const updateEvent = async (req: any, res: Response) => {
          meet_url = COALESCE($19, meet_url),
          guests = $20,
          updated_at = NOW()
-       WHERE id = $21 AND organizacion_id = $22
+       WHERE id = $21 AND organizacion_id = $22 AND ${condicionVersion(23)}
        RETURNING *`,
       [
         sanitizeTitle(title),
@@ -392,8 +402,14 @@ export const updateEvent = async (req: any, res: Response) => {
         sanitizeGuests(guests),
         id,
         req.organizacionId,
+        esperada,
       ]
     );
+    if (!result.rows.length) {
+      const ahora = await pool.query(`SELECT * FROM agenda_events WHERE id = $1 AND organizacion_id = $2`, [id, req.organizacionId]);
+      if (!ahora.rows.length) return res.status(404).json({ success: false, error: 'Evento no encontrado' });
+      return choque(ahora.rows[0]);
+    }
     const updatedEvent = result.rows[0];
 
     if (shouldSyncAgendaEventToTask(updatedEvent) && updatedEvent.task_id) {

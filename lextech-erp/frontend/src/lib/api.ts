@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { aviso, ultimoAvisoDeError } from './avisos';
 let _clientIp: string | null = null;
 let _ipPromise: Promise<string | null> | null = null;
 const DEVICE_ID_KEY = 'lextech_device_id';
@@ -131,8 +132,15 @@ async function pedirSinDatosViejos(
   const method = metodoDe(input, init);
   if (!isApiUrl(url)) return originalFetch(input, init);
   if (esCambio(method, url)) {
-    try { return await originalFetch(input, init); }
-    finally { cambiosTerminados++; }
+    const inicio = Date.now();
+    try {
+      const res = await originalFetch(input, init);
+      if (!res.ok) void vigilarFallo(res, method, url, inicio, init);
+      return res;
+    } catch (e: any) {
+      if (e?.name !== 'AbortError') avisarSiNadieLoDice(inicio, t("Sin conexión con el servidor: no se ha guardado."), '', init);
+      throw e;
+    } finally { cambiosTerminados++; }
   }
   if (method !== 'GET' || input instanceof Request) return originalFetch(input, init);
   const antes = cambiosTerminados;
@@ -145,6 +153,43 @@ async function pedirSinDatosViejos(
     if (otra.ok) { void res.body?.cancel().catch(() => {}); return otra; }
   } catch { /* sin conexión: vale la primera respuesta */ }
   return res;
+}
+
+// ── Guardados que fallaban en silencio (17/12/2026) ──────────────────────────
+// Muchas pantallas guardaban sin mirar la respuesta: si el servidor decía que
+// no, parecía guardado. Red de seguridad común: si un cambio falla y en 1,5 s
+// la pantalla no ha enseñado ningún aviso de error ni el motivo, se avisa.
+// Para no avisar en una petición concreta: cabecera 'x-sin-aviso: 1'.
+/** Peticiones de fondo (sincronizar, renovar, consultar…): su fallo ya se ve de otra forma. */
+const NO_ES_GUARDADO = /\/(sync|sincronizar|token|probe|refresh|renovar|autoconfig|preview|vista-previa|buscar|search|stream|analizar|leer|ocr)(\/|\?|$)/i;
+
+function sinAviso(init?: RequestInit): boolean {
+  try { return new Headers(init?.headers).get('x-sin-aviso') === '1'; } catch { return false; }
+}
+
+function avisarSiNadieLoDice(inicio: number, texto: string, motivo: string, init?: RequestInit) {
+  if (sinAviso(init) || typeof document === 'undefined') return;
+  setTimeout(() => {
+    if (ultimoAvisoDeError() >= inicio) return;                 // la pantalla ya avisó
+    const pagina = document.body?.innerText || '';
+    if (motivo && (pagina.includes(motivo) || pagina.includes(t(motivo)))) return; // ya lo enseña
+    aviso.error(texto);
+  }, 1500);
+}
+
+async function vigilarFallo(res: Response, method: string, url: string, inicio: number, init?: RequestInit) {
+  if (res.status === 401) return;                                // se reintenta con otro token
+  if (NO_ES_GUARDADO.test(url)) return;                          // tareas de fondo, no guardados
+  if (res.status === 404 && method === 'DELETE') return;         // ya no existía: hecho
+  let datos: any = null;
+  try { datos = await res.clone().json(); } catch { /* sin JSON */ }
+  if (datos?.conflict || datos?.conflicto) return;                // lo gestiona el aviso de choque
+  const motivo = String(datos?.error || datos?.message || '').trim();
+  const texto = motivo
+    ? t("No se ha guardado: {motivo}", { motivo: t(motivo) })
+    : t("No se ha guardado (error {status} del servidor).", { status: res.status });
+  void url;
+  avisarSiNadieLoDice(inicio, texto, motivo, init);
 }
 
 export function installBackendFetchShim(): void {

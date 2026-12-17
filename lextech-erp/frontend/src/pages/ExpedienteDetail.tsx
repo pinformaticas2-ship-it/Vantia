@@ -102,17 +102,10 @@ import { ConflictoAviso, ClienteRapido } from "../components/expediente/PartesEx
 import { apiFetch } from "../lib/api";
 import { t, t as tr, tn, locale } from '../lib/i18n';
 import { AvisoChoqueFicha, aTexto, juntarObjetos, type Choque } from "../components/AvisoChoqueFicha";
+import { ETIQUETAS_EXP, ETIQUETAS_TAREA } from "../lib/etiquetasCampos";
+import { guardarSinPisar, enviarConVersion } from "../lib/guardarSinPisar";
 // Nombres de los campos para el aviso de «otra persona lo ha cambiado»
-const ETIQUETAS_EXP: Record<string, string> = {
-  ref_propia: "Ref. propia", ref_expediente: "Ref. expediente", descripcion: "Descripción", tipo: "Tipo",
-  cliente_id: "Cliente", cliente_nombre: "Cliente", contrario: "Parte contraria", contrario_nif: "NIF de la parte contraria",
-  procurador: "Procurador", procurador_contrario: "Procurador contrario", abogado_propio: "Abogado propio",
-  abogado_contrario: "Abogado contrario", juzgado: "Juzgado", tipo_proc: "Tipo de procedimiento", num_autos: "Núm. autos",
-  nig: "NIG", estado: "Estado", observaciones: "Observaciones", fecha_inicio: "Fecha de inicio", fecha_cierre: "Fecha de cierre",
-  fecha_notificacion: "Fecha de notificación", importe: "Importe", tipos_asunto: "Tipo de asunto", cuantia_principal: "Cuantía principal",
-  intereses: "Intereses", costas: "Costas", cuantia_total: "Cuantía total", indeterminado: "Indeterminado", etapa: "Etapa",
-  persona_contacto: "Persona de contacto", contacto: "Contacto", centro: "Centro", color: "Color",
-};
+// ETIQUETAS_EXP: en lib/etiquetasCampos.ts (también la usa la lista).
 import { abrirEnEscritorio, abrirEnOffice, conectorConfirmado } from '../lib/abrirEnEscritorio';
 import EditorPdf, { esPdf } from '../components/EditorPdf';
 
@@ -1040,17 +1033,21 @@ function TabTareas({
     if (!editId || !editForm.titulo.trim()) return;
     setSaving(true);
     try {
-      const token = await getToken({ skipCache: true });
-      const res = await fetch(`/api/tasks/${editId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ ...editForm, expediente_id: expedienteId, expediente: expedienteRef || "" }),
+      const base = tareas.find((x) => x.id === editId) || {};
+      // Sin pisar lo que otra persona haya guardado (y avisando si falla:
+      // antes, si el servidor decía que no, no pasaba nada).
+      const r = await guardarSinPisar({
+        base, mios: { ...editForm, expediente_id: expedienteId, expediente: expedienteRef || "" },
+        claves: Object.keys(editForm).filter((k) => k in ETIQUETAS_TAREA), etiquetas: ETIQUETAS_TAREA,
+        enviar: enviarConVersion(`/api/tasks/${editId}`, getToken),
       });
-      const data = await safeJson(res);
-      if (res.ok) {
-        setTareas((prev) => prev.map((x) => x.id === editId ? data.data : x));
-        setEditId(null);
-      }
+      if (r.cancelado) return;
+      if (r.suyos) { setEditId(null); await fetchTareas(); return; }
+      if (!r.ok) { aviso(r.error || t("Error al guardar")); return; }
+      if (r.data?.data) setTareas((prev) => prev.map((x) => x.id === editId ? r.data.data : x));
+      setEditId(null);
+    } catch (e: any) {
+      aviso(e?.message || t("Error al guardar"));
     } finally {
       setSaving(false);
     }
