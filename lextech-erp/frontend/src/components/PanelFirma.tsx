@@ -17,7 +17,12 @@ import { t } from "../lib/i18n";
 // lápiz hace lo mismo que los botones de la pantalla del ordenador. Si la
 // tableta no acepta la imagen, se sigue como antes (botones en el ordenador).
 
-const CLAVE_INVERTIR = "vantia.stu.invertir";
+// Desde el 17/12/2026 los colores por defecto son los correctos para la
+// STU-430; la clave nueva hace que nadie arrastre un «invertir» guardado antes.
+const CLAVE_INVERTIR = "vantia.stu.invertir2";
+const fechaHoraMadrid = () => new Date().toLocaleString("es-ES", {
+  timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+}).replace(",", " ·");
 
 export interface PanelFirmaRef {
   /** PNG recortado y con fondo transparente; null si no hay firma. */
@@ -55,6 +60,7 @@ const PanelFirma = forwardRef<PanelFirmaRef, {
   const [hayFirma, setHayFirma] = useState(false);
   const [botonesTableta, setBotonesTableta] = useState(false);
   const pantalla = useRef<PantallaStu | null>(null);
+  const fechaPintada = useRef("");
   const pulsado = useRef<BotonStu | null>(null);
   const enTabletaRef = useRef(enTableta);
   enTabletaRef.current = enTableta;
@@ -94,7 +100,8 @@ const PanelFirma = forwardRef<PanelFirmaRef, {
     const botones: BotonStu[] = ["borrar", ...(et.onCancelar ? ["cancelar" as const] : []), ...(et.onAceptar ? ["aceptar" as const] : [])];
     let invertir = false;
     try { invertir = localStorage.getItem(CLAVE_INVERTIR) === "1"; } catch { /* sin almacenamiento */ }
-    const p = pantallaConBotones(tb.capacidad.pantallaAncho, tb.capacidad.pantallaAlto, { titulo: et.titulo, botones, invertir });
+    fechaPintada.current = fechaHoraMadrid();
+    const p = pantallaConBotones(tb.capacidad.pantallaAncho, tb.capacidad.pantallaAlto, { titulo: et.titulo, fechaHora: fechaPintada.current, botones, invertir });
     const ok = await tb.mostrarImagen1Bit(p.bits);
     pantalla.current = ok ? p : null;
     setBotonesTableta(ok);
@@ -146,6 +153,17 @@ const PanelFirma = forwardRef<PanelFirmaRef, {
       await tb.tinta(!deshabilitado);
     })().catch(() => {});
   }, [deshabilitado, pintarTableta]);
+
+  // La hora de la tableta se pone al día cada minuto mientras nadie firma
+  // (repintar la pantalla borraría una firma a medias).
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const tb = tableta.current;
+      if (!tb || !pantalla.current || actual.current || trazos.current.length || fechaHoraMadrid() === fechaPintada.current) return;
+      void pintarTableta(tb).then((ok) => (ok && deshabilitadoRef.current ? tb.tinta(false) : undefined)).catch(() => {});
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, [pintarTableta]);
 
   const pulsarBoton = useCallback((b: BotonStu) => {
     if (b === "borrar") borrarRef.current();

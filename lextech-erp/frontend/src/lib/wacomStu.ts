@@ -131,19 +131,30 @@ export class TabletaStu {
     return [0x00a1, 0x00a4].includes(this.device.productId) || (w === 320 && h === 200) || (w === 640 && h === 480 && this.device.productId === 0x00a1);
   }
 
-  /** Bytes de datos del informe 0x26 según el descriptor HID (o 256 por defecto). */
+  /**
+   * Bytes útiles de un informe según el descriptor HID. La STU-430 declara
+   * todos sus informes con 2560 bytes: los datos de verdad son el primer
+   * campo (con usage; en 0x26, 8 bits × 255 = 2 de longitud + 253 de datos) y
+   * el resto es un relleno sin usage que no hay que contar (17/12/2026:
+   * contarlo mandaba bloques de 2558 bytes y la imagen salía troceada).
+   */
   private tamInforme(id: number): number {
     const buscar = (cols: any[]): number | null => {
       for (const c of cols || []) {
         for (const r of c.featureReports || []) {
-          if (r.reportId === id) return (r.items || []).reduce((s: number, it: any) => s + (it.reportSize || 0) * (it.reportCount || 0), 0) / 8;
+          if (r.reportId !== id) continue;
+          const utiles = (r.items || []).filter((it: any) => !it.isArray && (it.usages?.length || 0) > 0);
+          const bits = utiles.reduce((s: number, it: any) => s + (it.reportSize || 0) * (it.reportCount || 0), 0);
+          return bits ? bits / 8 : null;
         }
         const h = buscar(c.children);
         if (h) return h;
       }
       return null;
     };
-    return Math.round(buscar(this.device.collections) || 256);
+    const n = buscar(this.device.collections);
+    // Por encima de 1 KB no es un bloque de imagen real: se usa el de la STU-430.
+    return Math.round(n && n <= 1024 ? n : 255);
   }
 
   private async estado(): Promise<{ estado: number; resultado: number } | null> {

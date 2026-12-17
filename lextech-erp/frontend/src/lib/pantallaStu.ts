@@ -11,7 +11,7 @@ export interface PantallaStu { bits: Uint8Array; yBotones: number; botones: Zona
 
 const ETIQUETA: Record<BotonStu, string> = { borrar: "Borrar", cancelar: "Cancelar", aceptar: "Aceptar" };
 
-export function pantallaConBotones(ancho: number, alto: number, o: { titulo?: string; botones: BotonStu[]; invertir?: boolean }): PantallaStu {
+export function pantallaConBotones(ancho: number, alto: number, o: { titulo?: string; fechaHora?: string; botones: BotonStu[]; invertir?: boolean }): PantallaStu {
   const c = document.createElement("canvas");
   c.width = ancho; c.height = alto;
   const ctx = c.getContext("2d")!;
@@ -26,6 +26,11 @@ export function pantallaConBotones(ancho: number, alto: number, o: { titulo?: st
   ctx.font = `bold ${Math.round(alto * 0.065)}px Arial, sans-serif`;
   ctx.textAlign = "left";
   ctx.fillText(titulo, Math.round(ancho * 0.03), Math.round(alto * 0.07), ancho * 0.94);
+  // Fecha y hora (17/12/2026), debajo del título
+  if (o.fechaHora) {
+    ctx.font = `${Math.round(alto * 0.06)}px Arial, sans-serif`;
+    ctx.fillText(o.fechaHora, Math.round(ancho * 0.03), Math.round(alto * 0.15), ancho * 0.94);
+  }
 
   // Línea de firma con su «X»
   const yBotones = Math.floor((alto * 6) / 7);
@@ -47,7 +52,9 @@ export function pantallaConBotones(ancho: number, alto: number, o: { titulo?: st
     botones.push({ id, x0: x0 / ancho, x1: x1 / ancho });
   });
 
-  // A 1 bit: bit a 1 = negro (tinta), el bit más alto de cada byte es el píxel de la izquierda.
+  // A 1 bit, el bit más alto de cada byte es el píxel de la izquierda. En la
+  // STU-430 un bit a 1 es BLANCO (comprobado en la tableta el 17/12/2026);
+  // «invertir» queda por si otro modelo lo hace al revés.
   const px = ctx.getImageData(0, 0, ancho, alto).data;
   const porFila = Math.ceil(ancho / 8);
   const bits = new Uint8Array(porFila * alto);
@@ -55,7 +62,7 @@ export function pantallaConBotones(ancho: number, alto: number, o: { titulo?: st
     for (let x = 0; x < ancho; x++) {
       const i = (y * ancho + x) * 4;
       const negro = px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114 < 150;
-      if (negro !== Boolean(o.invertir)) bits[y * porFila + (x >> 3)] |= 0x80 >> (x & 7);
+      if (negro === Boolean(o.invertir)) bits[y * porFila + (x >> 3)] |= 0x80 >> (x & 7);
     }
   }
   return { bits, yBotones: yBotones / alto, botones };
