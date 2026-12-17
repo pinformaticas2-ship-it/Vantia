@@ -3848,6 +3848,17 @@ export async function runMigrations(): Promise<void> {
         `CREATE INDEX IF NOT EXISTS idx_expediente_rutas_org ON expediente_rutas (organizacion_id, archivada, orden)`,
         `ALTER TABLE expedientes ADD COLUMN IF NOT EXISTS ruta_id UUID`,
         `CREATE INDEX IF NOT EXISTS idx_expedientes_ruta ON expedientes (ruta_id) WHERE ruta_id IS NOT NULL`,
+        // Ruta que se pone sola según el tipo de asunto («asunto:…») o, si no
+        // tiene, el tipo de expediente («tipo:…») (17/12/2026).
+        `CREATE TABLE IF NOT EXISTS expediente_rutas_auto (
+           organizacion_id UUID NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+           clave           VARCHAR(200) NOT NULL,
+           ruta_id         UUID NOT NULL REFERENCES expediente_rutas(id) ON DELETE CASCADE,
+           updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+           PRIMARY KEY (organizacion_id, clave))`,
+        `CREATE TABLE IF NOT EXISTS expediente_rutas_auto_inicio (
+           organizacion_id UUID PRIMARY KEY REFERENCES organizaciones(id) ON DELETE CASCADE,
+           created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
       ]) {
         await client.query(sql);
       }

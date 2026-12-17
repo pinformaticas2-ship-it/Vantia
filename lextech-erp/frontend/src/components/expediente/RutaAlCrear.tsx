@@ -5,9 +5,10 @@ import { apiFetch } from "../../lib/api";
 import { t } from "../../lib/i18n";
 
 // ── Ruta de tramitación al crear un expediente (16/12/2026) ─────────────────
-// Propone la ruta que encaja con el tipo, el procedimiento y la descripción
-// que se van escribiendo. Con ruta, el expediente empieza en su primera etapa
-// con sus tareas; sin ruta, sigue como antes (etapas generales de su tipo).
+// Por defecto «Automática»: la ruta que el despacho tiene asignada a su tipo
+// de asunto (o de expediente), en Configurar → Ruta por tipo de asunto
+// (17/12/2026). Se puede elegir otra a mano o ninguna («ninguna»). Con ruta,
+// el expediente empieza en su primera etapa con sus tareas.
 
 interface RutaMin { id: string; nombre: string; tipo: string | null; palabras: string[]; etapas: { nombre: string }[] }
 
@@ -18,25 +19,32 @@ export function puntuarRuta(r: RutaMin, tipo: string, texto: string): number {
   return p;
 }
 
-export function RutaAlCrear({ tipo, texto, value, onChange, className = "" }: {
-  tipo: string; texto: string; value: string; onChange: (id: string) => void; className?: string;
+export function RutaAlCrear({ tipo, asunto, texto, value, onChange, className = "" }: {
+  tipo: string; asunto: string; texto: string; value: string; onChange: (id: string) => void; className?: string;
 }) {
   const { getToken } = useAuth();
   const [rutas, setRutas] = useState<RutaMin[] | null>(null);
+  const [automatica, setAutomatica] = useState<string | null>(null);
+  // Rutas y la automática para el tipo/asunto elegidos (se recalcula al cambiarlos).
   useEffect(() => {
     let vivo = true;
-    void apiFetch("/api/expedientes/rutas", { getToken }).then((r) => { if (vivo) setRutas(r?.data?.rutas || []); }).catch(() => vivo && setRutas([]));
+    const q = `?tipo=${encodeURIComponent(tipo || "")}&asunto=${encodeURIComponent(asunto || "")}`;
+    void apiFetch(`/api/expedientes/rutas${q}`, { getToken })
+      .then((r) => { if (!vivo) return; setRutas(r?.data?.rutas || []); setAutomatica(r?.data?.automatica || null); })
+      .catch(() => { if (vivo) { setRutas((x) => x || []); setAutomatica(null); } });
     return () => { vivo = false; };
-  }, [getToken]);
+  }, [getToken, tipo, asunto]);
 
   const textoBajo = texto.toLowerCase();
   const recomendadas = useMemo(() => (rutas || [])
+    .filter((r) => r.id !== automatica)
     .map((r) => ({ r, p: puntuarRuta(r, tipo, textoBajo) }))
-    .filter((x) => x.p > 1 || (x.p === 1 && !textoBajo.trim()))
-    .sort((a, b) => b.p - a.p).slice(0, 4).map((x) => x.r), [rutas, tipo, textoBajo]);
+    .filter((x) => x.p > 1)
+    .sort((a, b) => b.p - a.p).slice(0, 3).map((x) => x.r), [rutas, tipo, textoBajo, automatica]);
   const resto = (rutas || []).filter((r) => !recomendadas.includes(r)).sort((a, b) => t(a.nombre).localeCompare(t(b.nombre)));
-  const elegida = (rutas || []).find((r) => r.id === value);
-  const mejor = recomendadas[0];
+  const auto = (rutas || []).find((r) => r.id === automatica) || null;
+  const elegida = value === "" ? auto : (rutas || []).find((r) => r.id === value) || null;
+  const mejor = !auto && value === "" ? recomendadas[0] : null;
 
   if (rutas && rutas.length === 0) return null;
   return (
@@ -44,7 +52,8 @@ export function RutaAlCrear({ tipo, texto, value, onChange, className = "" }: {
       <label htmlFor="ruta-al-crear" className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5"><Route size={13} className="text-red-500" />{t("Ruta de tramitación")}</label>
       <select id="ruta-al-crear" value={value} onChange={(e) => onChange(e.target.value)} disabled={!rutas}
         className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-red-500/20">
-        <option value="">{t("Sin ruta (etapas generales del tipo)")}</option>
+        <option value="">{auto ? t("Automática: {nombre}", { nombre: t(auto.nombre) }) : t("Automática (este tipo de asunto aún no tiene ruta)")}</option>
+        {auto && <option value="ninguna">{t("Sin ruta (etapas generales del tipo)")}</option>}
         {recomendadas.length > 0 && (
           <optgroup label={t("Recomendadas")}>{recomendadas.map((r) => <option key={r.id} value={r.id}>{t(r.nombre)}</option>)}</optgroup>
         )}
@@ -57,7 +66,7 @@ export function RutaAlCrear({ tipo, texto, value, onChange, className = "" }: {
           <Sparkles size={11} className="shrink-0" /><span className="truncate">{t("Usar «{nombre}»", { nombre: t(mejor.nombre) })}</span>
         </button>
       ) : (
-        <p className="text-[11px] text-slate-400">{t("Cada procedimiento tiene sus etapas y tareas. Puedes elegirla también después, en la ficha.")}</p>
+        <p className="text-[11px] text-slate-400">{t("Cada tipo de asunto puede tener su ruta (Configurar → Ruta por tipo de asunto). También se puede elegir después, en la ficha.")}</p>
       )}
     </div>
   );

@@ -804,11 +804,11 @@ export function ExpedienteModal({ initial, editId, clientes, onSave, onClose, sa
                   <p className="text-[11px] text-slate-400 mt-0.5">{t("Puedes escribir para filtrar y encontrar el asunto más rápido.")}</p>
                 </div>
                 {!editId && (
-                  <RutaAlCrear className="md:col-span-2" tipo={form.tipo} value={form.ruta_id || ""}
+                  <RutaAlCrear className="md:col-span-2" tipo={form.tipo} asunto={form.tipos_asunto || ""} value={form.ruta_id || ""}
                     texto={`${form.tipo_proc || ""} ${form.descripcion || ""} ${form.tipos_asunto || ""}`}
-                    onChange={(id) => { set("ruta_id", id); if (id) set("etapa", ""); }} />
+                    onChange={(id) => { set("ruta_id", id); if (id !== "ninguna") set("etapa", ""); }} />
                 )}
-                {(editId || !form.ruta_id) && (
+                {(editId || form.ruta_id === "ninguna") && (
                 <div className="flex flex-col gap-2">
                   <label className={lbl}>{t("Etapa")}</label>
                   <AppSelect value={form.etapa} onChange={e => set("etapa", e.target.value)} searchable searchPlaceholder="Buscar etapa...">

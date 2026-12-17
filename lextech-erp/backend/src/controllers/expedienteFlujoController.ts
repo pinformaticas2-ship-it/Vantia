@@ -18,6 +18,7 @@ import {
   ETAPAS_POR_TIPO, PLAZO_POR_TIPO, configPlazos, calcularVencimiento,
 } from '../services/expedienteFlujo';
 import { listarRutas, crearRuta, actualizarRuta, archivarRuta, sugerirRutas, ErrorRuta } from '../services/rutasExpediente';
+import { rutaAutomatica, verAsignacion, guardarAsignacion, aplicarATodos } from '../services/rutasAutomaticas';
 import { extractTextFromFile } from '../utils/docExtract';
 import { lineaFechaIA } from '../utils/fechaIA';
 
@@ -58,11 +59,20 @@ export async function verRutas(req: Request, res: Response) {
     if (req.query.expediente) {
       const { rows: [exp] } = await pool.query(
         `SELECT tipo, tipo_proc, descripcion, tipos_asunto FROM expedientes WHERE id = $1 AND organizacion_id = $2`, [String(req.query.expediente), org(req)]).catch(() => ({ rows: [] as any[] }));
-      if (exp) sugeridas = sugerirRutas(activas, exp);
+      if (exp) {
+        // La asignada a su tipo de asunto va la primera.
+        const auto = await rutaAutomatica(org(req), exp).catch(() => null);
+        sugeridas = [...new Set([...(auto ? [auto] : []), ...sugerirRutas(activas, exp)])].slice(0, 4);
+      }
     } else if (req.query.tipo || req.query.procedimiento) {
       sugeridas = sugerirRutas(activas, { tipo: String(req.query.tipo || ''), tipo_proc: String(req.query.procedimiento || ''), descripcion: String(req.query.descripcion || '') });
     }
-    res.json({ success: true, data: { rutas, sugeridas, puedeEditar: esAdmin(req) } });
+    // Ruta que se pondría sola con este tipo de asunto / expediente (formulario de alta).
+    let automatica: string | null = null;
+    if (req.query.asunto !== undefined || req.query.tipo) {
+      automatica = await rutaAutomatica(org(req), { tipos_asunto: String(req.query.asunto || ''), tipo: String(req.query.tipo || '') }).catch(() => null);
+    }
+    res.json({ success: true, data: { rutas, sugeridas, automatica, puedeEditar: esAdmin(req) } });
   } catch (e: any) { fallo(res, e); }
 }
 
@@ -80,6 +90,19 @@ export async function actualizarRutaCtrl(req: Request, res: Response) {
 export async function archivarRutaCtrl(req: Request, res: Response) {
   if (!esAdmin(req)) return res.status(403).json({ success: false, error: SOLO_ADMIN });
   try { res.json({ success: true, data: await archivarRuta(org(req), req.params.rutaId) }); } catch (e: any) { fallo(res, e); }
+}
+
+// Ruta automática por tipo de asunto (17/12/2026)
+export async function verAsignacionCtrl(req: Request, res: Response) {
+  try { res.json({ success: true, data: { ...(await verAsignacion(org(req))), puedeEditar: esAdmin(req) } }); } catch (e: any) { fallo(res, e); }
+}
+export async function guardarAsignacionCtrl(req: Request, res: Response) {
+  if (!esAdmin(req)) return res.status(403).json({ success: false, error: SOLO_ADMIN });
+  try { res.json({ success: true, data: { ...(await guardarAsignacion(org(req), req.body?.items)), puedeEditar: true } }); } catch (e: any) { fallo(res, e); }
+}
+export async function aplicarAsignacionCtrl(req: Request, res: Response) {
+  if (!esAdmin(req)) return res.status(403).json({ success: false, error: SOLO_ADMIN });
+  try { res.json({ success: true, data: await aplicarATodos(org(req), uid(req)) }); } catch (e: any) { fallo(res, e); }
 }
 
 // PATCH /api/expedientes/:id/ruta  { ruta_id, etapa?, tareas_iniciales? }

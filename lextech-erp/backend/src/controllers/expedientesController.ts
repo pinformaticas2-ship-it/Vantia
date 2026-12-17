@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { plantillasAlAbrir } from './expedienteFlujoController';
 import { asignarRuta } from '../services/expedienteFlujo';
+import { rutaAutomatica, alCambiarAsunto } from '../services/rutasAutomaticas';
 import pool from '../config/database';
 import { conNumeroDeCliente } from './entities';
 import { logActivityForReq, resolveUserName } from './activityController';
@@ -770,10 +771,16 @@ export const createExpediente = async (req: any, res: Response) => {
     // Ruta de tramitación elegida al crear (16/12/2026): queda en su primera
     // etapa con las tareas «al abrir» y las de esa etapa. Sin ruta, las
     // tareas de plantilla «al abrir» de su tipo, como antes (01/12/2026).
+    // Sin ruta elegida a mano: la que el despacho tiene asignada a su tipo de
+    // asunto o de expediente (17/12/2026). «ruta_id: null» explícito = sin ruta.
     let conRuta = false;
-    if (req.body?.ruta_id) {
+    const rutaAlta = req.body?.ruta_id && req.body.ruta_id !== 'ninguna'
+      ? String(req.body.ruta_id)
+      : req.body?.ruta_id === 'ninguna' ? null
+      : req.body?.ruta_id === null || req.body?.sin_ruta === true ? null : await rutaAutomatica(req.organizacionId, r.rows[0]).catch(() => null);
+    if (rutaAlta) {
       try {
-        const a = await asignarRuta(req.organizacionId, r.rows[0].id, String(req.body.ruta_id), req.auth?.userId || 'SYSTEM', { tareasIniciales: true });
+        const a = await asignarRuta(req.organizacionId, r.rows[0].id, rutaAlta, req.auth?.userId || 'SYSTEM', { tareasIniciales: true });
         if (a?.ruta) { conRuta = true; r.rows[0].ruta_id = a.ruta.id; r.rows[0].etapa = a.etapa; }
       } catch (e: any) { console.warn('[ruta al crear]', e?.message || e); }
     }
@@ -947,6 +954,12 @@ export const updateExpediente = async (req: any, res: Response) => {
     // Si se han cambiado los datos de la contraria desde el formulario, la lista de partes contrarias se pone al día.
     if (['contrario', 'contrario_nif', 'abogado_contrario', 'procurador_contrario'].some((k) => (before?.[k] ?? null) !== (exp[k] ?? null))) {
       await rehacerDesdeCampos(req.organizacionId, exp.id);
+    }
+    // Cambió el tipo de asunto o de expediente: se pone la ruta que le toca
+    // (si no tenía ruta o la tenía puesta sola por el tipo anterior).
+    if ((before.tipos_asunto || '') !== (exp.tipos_asunto || '') || (before.tipo || '') !== (exp.tipo || '')) {
+      const cambio = await alCambiarAsunto(req.organizacionId, before, exp, req.auth?.userId || 'SYSTEM').catch((e) => { console.warn('[ruta por asunto]', e?.message); return null; });
+      if (cambio) exp = (await pool.query(`SELECT * FROM expedientes WHERE id = $1`, [exp.id])).rows[0] || exp;
     }
     const label = exp.descripcion ? `${exp.anio}/${exp.num_exp} - ${exp.descripcion}` : `${exp.anio}/${exp.num_exp}`;
     const changeSummary = summarizeExpedienteChanges(before, exp);

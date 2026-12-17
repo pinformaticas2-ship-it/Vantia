@@ -51,7 +51,7 @@ import { requireModulePermission } from '../middleware/requireModulePermission';
 import multer from 'multer';
 import { calcularPlazo, verConfigPlazos, guardarConfigPlazos } from '../controllers/notificacionesController';
 import {
-  verEtapas, guardarEtapasYPlantillas, patchEtapa, patchRuta, verRutas, crearRutaCtrl, actualizarRutaCtrl, archivarRutaCtrl, sugerencias, verConflicto, verEconomico, verResumen,
+  verEtapas, guardarEtapasYPlantillas, patchEtapa, patchRuta, verRutas, crearRutaCtrl, actualizarRutaCtrl, archivarRutaCtrl, verAsignacionCtrl, guardarAsignacionCtrl, aplicarAsignacionCtrl, sugerencias, verConflicto, verEconomico, verResumen,
   antesDeCerrar, verCorreosJuzgado, leerNotificacion,
 } from '../controllers/expedienteFlujoController';
 import { crearFirma, listarFirmas, anularFirma } from '../controllers/firmasController';
@@ -84,6 +84,9 @@ router.put('/plazos/config',   requireAuth, guardarConfigPlazos);
 router.get('/etapas',          requireAuth, verEtapas);
 router.put('/etapas',          requireAuth, guardarEtapasYPlantillas);
 router.get('/rutas',           requireAuth, verRutas);
+router.get('/rutas/asignacion',          requireAuth, verAsignacionCtrl);
+router.put('/rutas/asignacion',          requireAuth, guardarAsignacionCtrl);
+router.post('/rutas/asignacion/aplicar', requireAuth, aplicarAsignacionCtrl);
 router.post('/rutas',          requireAuth, crearRutaCtrl);
 router.put('/rutas/:rutaId',   requireAuth, actualizarRutaCtrl);
 router.delete('/rutas/:rutaId', requireAuth, archivarRutaCtrl);

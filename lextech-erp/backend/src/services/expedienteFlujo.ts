@@ -278,7 +278,7 @@ export async function cambiarEtapa(organizacionId: string, expedienteId: string,
  * Bloquea la fila: dos personas eligiendo ruta a la vez no se pisan a medias.
  */
 export async function asignarRuta(organizacionId: string, expedienteId: string, rutaId: string | null, userId: string,
-  opts: { etapa?: string | null; tareasIniciales?: boolean } = {}) {
+  opts: { etapa?: string | null; tareasIniciales?: boolean; mantenerEtapa?: boolean } = {}) {
   const ruta = rutaId ? await rutaDe(organizacionId, rutaId) : null;
   if (rutaId && (!ruta || ruta.archivada)) throw Object.assign(new Error('Esa ruta no existe o se ha archivado. Recarga y elige otra.'), { status: 409 });
   const db = await pool.connect();
@@ -291,7 +291,7 @@ export async function asignarRuta(organizacionId: string, expedienteId: string, 
     anterior = rows[0];
     const nombres = ruta ? ruta.etapas.map((e) => e.nombre) : [];
     const buscar = (n: string | null | undefined) => (n ? nombres.find((x) => x.toLowerCase() === String(n).trim().toLowerCase()) || null : null);
-    if (!ruta) destino = anterior.etapa;
+    if (!ruta || opts.mantenerEtapa) destino = anterior.etapa;
     else if (opts.etapa !== undefined) {
       destino = opts.etapa == null ? null : buscar(opts.etapa);
       if (opts.etapa != null && !destino) throw Object.assign(new Error('Esa etapa no está en la ruta elegida.'), { status: 400 });

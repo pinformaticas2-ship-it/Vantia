@@ -28,6 +28,7 @@ export function EtapaExpediente({ expediente, etapas, ruta, locked, onCambio }: 
   const [guardando, setGuardando] = useState<string | null>(null);
   const [config, setConfig] = useState(false);
   const [elegir, setElegir] = useState(false);
+  const [asignar, setAsignar] = useState(false);
   const [sugeridas, setSugeridas] = useState<{ id: string; nombre: string }[]>([]);
   // Sin ruta: proponer las que encajan con el procedimiento del expediente.
   useEffect(() => {
@@ -97,6 +98,7 @@ export function EtapaExpediente({ expediente, etapas, ruta, locked, onCambio }: 
               <button type="button" onClick={() => setElegir(true)} className="text-[11px] font-bold text-amber-800 hover:underline px-1">{t("Ver todas")}</button>
             </div>
           )}
+          <button type="button" onClick={() => setAsignar(true)} className="mt-1.5 text-[11px] font-semibold text-amber-800/80 hover:underline">{t("Que se ponga sola según el tipo de asunto")}</button>
         </div>
       )}
       {ruta?.archivada && <p className="mb-2 text-[11px] text-slate-500">{t("Esta ruta está archivada: el expediente conserva sus etapas.")}</p>}
@@ -128,6 +130,7 @@ export function EtapaExpediente({ expediente, etapas, ruta, locked, onCambio }: 
       {config && (ruta
         ? <RutasConfigModal inicial={ruta.id} onClose={(cambio) => { setConfig(false); if (cambio) onCambio(actual); }} />
         : <ConfigEtapasModal tipo={expediente.tipo || "judicial"} onClose={(cambio) => { setConfig(false); if (cambio) onCambio(actual); }} />)}
+      {asignar && <RutasConfigModal vistaInicial="asignacion" onClose={(cambio) => { setAsignar(false); if (cambio) onCambio(actual); }} />}
       {elegir && <ElegirRutaModal expediente={{ ...expediente, ruta_id: ruta?.id || null }} onClose={() => setElegir(false)} onHecho={() => { setElegir(false); onCambio(actual); }} />}
     </div>
   );

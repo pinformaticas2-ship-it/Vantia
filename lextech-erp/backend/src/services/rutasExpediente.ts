@@ -71,6 +71,12 @@ export function normalizarRuta(b: any) {
 
 // ── Catálogo de serie: se copia a cada despacho la primera vez ──────────────
 const sembradas = new Set<string>();
+/** Tipo de asunto (o de expediente) que lleva cada ruta de serie desde el principio. */
+const ASIGNACION_DE_SERIE: Record<string, string[]> = {
+  medidas_apoyo: ['asunto:MEDIDAS DE APOYO A PERSONAS CON DISCAPACIDAD'],
+  herencia: ['asunto:HERENCIA'],
+  monitorio: ['tipo:monitorio'],
+};
 const sinEn = (t: TareaCat) => ({ titulo: t.titulo, tipo_tarea: t.tipo_tarea, dias: t.dias, habiles: t.habiles, prioridad: t.prioridad });
 
 export async function asegurarCatalogo(organizacionId: string): Promise<void> {
@@ -89,6 +95,20 @@ export async function asegurarCatalogo(organizacionId: string): Promise<void> {
        FROM jsonb_to_recordset($2::jsonb) AS x(clave text, nombre text, descripcion text, tipo text, palabras jsonb, etapas jsonb, al_abrir jsonb, orden int)
      ON CONFLICT (organizacion_id, clave) WHERE clave IS NOT NULL DO NOTHING`,
     [organizacionId, JSON.stringify(filas)]);
+  // Asignación automática de serie (tipo de asunto → ruta), una sola vez por
+  // despacho (marca en expediente_rutas_auto_inicio): si la quitan, no vuelve.
+  try {
+    const { rows: primera } = await pool.query(
+      `INSERT INTO expediente_rutas_auto_inicio (organizacion_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING organizacion_id`, [organizacionId]);
+    if (primera.length) {
+      const pares = Object.entries(ASIGNACION_DE_SERIE).flatMap(([clave, ks]) => ks.map((k) => [k, clave]));
+      await pool.query(
+        `INSERT INTO expediente_rutas_auto (organizacion_id, clave, ruta_id)
+         SELECT $1, x->>0, r.id FROM jsonb_array_elements($2::jsonb) x
+           JOIN expediente_rutas r ON r.organizacion_id = $1 AND r.clave = x->>1 AND r.archivada = false
+         ON CONFLICT (organizacion_id, clave) DO NOTHING`, [organizacionId, JSON.stringify(pares)]);
+    }
+  } catch (e: any) { console.warn('[rutas] asignación de serie:', e?.message); }
   sembradas.add(organizacionId);
 }
 

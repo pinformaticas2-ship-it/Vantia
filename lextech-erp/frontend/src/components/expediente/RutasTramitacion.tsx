@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@clerk/clerk-react";
 import {
-  Archive, ArrowDown, ArrowLeft, ArrowUp, Check, Copy, ListChecks, Loader2, Plus, Route, Search, Sparkles, Trash2, X,
+  Archive, ArrowDown, ArrowLeft, ArrowUp, Check, Copy, ListChecks, Loader2, Plus, Route, Search, Sparkles, Tags, Trash2, Wand2, X,
 } from "lucide-react";
 import { apiFetch } from "../../lib/api";
 import { aviso, confirmar } from "../../lib/avisos";
@@ -269,9 +269,10 @@ function FilaTarea({ x, editable, onChange, onQuitar }: { x: TareaEd; editable: 
   );
 }
 
-export function RutasConfigModal({ inicial, onClose }: { inicial?: string | null; onClose: (cambio: boolean) => void }) {
+export function RutasConfigModal({ inicial, vistaInicial = "rutas", onClose }: { inicial?: string | null; vistaInicial?: "rutas" | "asignacion"; onClose: (cambio: boolean) => void }) {
   const { getToken } = useAuth();
   const { datos, cargar } = useRutas();
+  const [vista, setVista] = useState<"rutas" | "asignacion">(vistaInicial);
   const [selId, setSelId] = useState<string | null>(inicial || null);
   const [ed, setEd] = useState<RutaEd | null>(null);
   const [sucio, setSucio] = useState(false);
@@ -368,13 +369,27 @@ export function RutasConfigModal({ inicial, onClose }: { inicial?: string | null
   return (
     <Marco etiqueta="rutas-config" ancho="max-w-6xl" onClose={() => void cerrar()} titulo={t("Rutas de tramitación")}
       subtitulo={t("Las etapas y tareas de cada procedimiento, para todo el despacho. Los plazos se cuentan desde el día en que el expediente entra en la etapa.")}
-      pie={ed ? <>
+      pie={vista === "rutas" && ed ? <>
         {ed.id && editable && <button type="button" onClick={() => void archivar()} className="peligro mr-auto inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-red-600"><Archive size={13} />{t("Archivar")}</button>}
         {editable && <button type="button" onClick={duplicar} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"><Copy size={12} />{t("Duplicar")}</button>}
         {editable && <button type="button" disabled={guardando || !sucio} onClick={() => void guardar()} className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50">
           {guardando && <Loader2 size={12} className="animate-spin" />}{t("Guardar")}</button>}
       </> : undefined}>
-      {!datos ? <div className="p-8 flex justify-center"><Loader2 size={18} className="animate-spin text-slate-300" /></div> : (
+      {/* Dos vistas: las rutas y qué ruta se pone sola a cada tipo de asunto. */}
+      <div className="flex gap-1 border-b border-slate-100 px-3 sm:px-4 pt-2 overflow-x-auto">
+        {([["rutas", t("Rutas y etapas"), Route], ["asignacion", t("Ruta por tipo de asunto"), Tags]] as const).map(([k, l, Icono]) => (
+          <button key={k} type="button" aria-current={vista === k ? "page" : undefined}
+            onClick={async () => {
+              if (k === vista) return;
+              if (sucio && !(await confirmar({ titulo: t("¿Descartar los cambios sin guardar?"), confirmar: t("Descartar"), peligro: true }))) return;
+              setSucio(false); setVista(k);
+            }}
+            className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-bold ${vista === k ? "border-red-600 text-red-700" : "border-transparent text-slate-500 hover:text-slate-800"}`}>
+            <Icono size={13} />{l}
+          </button>
+        ))}
+      </div>
+      {vista === "asignacion" ? <AsignacionPorAsunto rutas={rutas.filter((r) => !r.archivada)} onCambio={() => setCambio(true)} /> : !datos ? <div className="p-8 flex justify-center"><Loader2 size={18} className="animate-spin text-slate-300" /></div> : (
         <div className="grid md:grid-cols-[17rem_minmax(0,1fr)] lg:grid-cols-[20rem_minmax(0,1fr)] min-h-full">
           {/* Lista: en móvil se oculta mientras se edita una ruta. */}
           <div className={`p-3 space-y-2 md:border-r border-slate-100 ${ed ? "hidden md:block" : ""}`}>
@@ -466,5 +481,121 @@ export function RutasConfigModal({ inicial, onClose }: { inicial?: string | null
         </div>
       )}
     </Marco>
+  );
+}
+
+// ── Ruta por tipo de asunto (17/12/2026) ────────────────────────────────────
+// Qué ruta se pone sola a cada expediente según su tipo de asunto (y, si no
+// tiene asunto, según su tipo de expediente). Se guarda solo lo que cambia,
+// para no pisar lo que otra persona del despacho haya cambiado en otra fila.
+interface FilaAsig { clave: string; nombre: string; ruta_id: string | null; expedientes: number; sin_ruta: number }
+
+function AsignacionPorAsunto({ rutas, onCambio }: { rutas: Ruta[]; onCambio: () => void }) {
+  const { getToken } = useAuth();
+  const [datos, setDatos] = useState<{ asuntos: FilaAsig[]; tipos: FilaAsig[]; puedeEditar: boolean } | null>(null);
+  const [cambios, setCambios] = useState<Record<string, string | null>>({});
+  const [guardando, setGuardando] = useState(false);
+  const [aplicando, setAplicando] = useState(false);
+
+  const cargar = useCallback(async () => {
+    const r = await apiFetch("/api/expedientes/rutas/asignacion", { getToken }).catch(() => null);
+    setDatos(r?.data ? { asuntos: r.data.asuntos || [], tipos: r.data.tipos || [], puedeEditar: Boolean(r.data.puedeEditar) } : { asuntos: [], tipos: [], puedeEditar: false });
+  }, [getToken]);
+  useEffect(() => { void cargar(); }, [cargar]);
+
+  const valor = (f: FilaAsig) => (f.clave in cambios ? cambios[f.clave] : f.ruta_id) || "";
+  const hayCambios = Object.keys(cambios).length > 0;
+  const editable = Boolean(datos?.puedeEditar);
+  const pendientes = datos ? [...datos.asuntos, ...datos.tipos].filter((f) => f.ruta_id).reduce((s, f) => s + f.sin_ruta, 0) : 0;
+
+  const guardar = async () => {
+    setGuardando(true);
+    try {
+      const items = Object.entries(cambios).map(([clave, ruta_id]) => ({ clave, ruta_id }));
+      const r = await apiFetch("/api/expedientes/rutas/asignacion", { method: "PUT", getToken, body: JSON.stringify({ items }) });
+      if (!r?.data) throw new Error(r?.error || "No se pudo guardar.");
+      setDatos({ asuntos: r.data.asuntos, tipos: r.data.tipos, puedeEditar: true });
+      setCambios({}); onCambio();
+      aviso.ok(t("Guardado: los expedientes nuevos tomarán su ruta solos"));
+    } catch (e: any) { aviso.error(t(e?.message || "No se pudo guardar.")); } finally { setGuardando(false); }
+  };
+
+  const aplicar = async () => {
+    if (!(await confirmar({
+      titulo: t("¿Poner su ruta a los expedientes abiertos que no tienen?"),
+      mensaje: t("Se asigna según su tipo de asunto. No se cambia la etapa en la que están ni se crean tareas: son expedientes ya en marcha. Los que ya tienen ruta no se tocan."),
+      confirmar: t("Asignar rutas"),
+    }))) return;
+    setAplicando(true);
+    try {
+      const r = await apiFetch("/api/expedientes/rutas/asignacion/aplicar", { method: "POST", getToken });
+      if (!r?.data) throw new Error(r?.error || "No se pudo asignar.");
+      aviso.ok(r.data.hechos === 1 ? t("1 expediente con su ruta") : t("{n} expedientes con su ruta", { n: r.data.hechos }));
+      onCambio(); await cargar();
+    } catch (e: any) { aviso.error(t(e?.message || "No se pudo asignar.")); } finally { setAplicando(false); }
+  };
+
+  if (!datos) return <div className="p-8 flex justify-center"><Loader2 size={18} className="animate-spin text-slate-300" /></div>;
+
+  const fila = (f: FilaAsig, nombre: string) => (
+    <div key={f.clave} className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] items-center gap-x-4 gap-y-1.5 py-2.5 border-b border-slate-100 last:border-0">
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-slate-800 break-words">{nombre}</p>
+        {f.expedientes > 0 && (
+          <p className="text-[11px] text-slate-400">
+            {f.expedientes === 1 ? t("1 expediente abierto") : t("{n} expedientes abiertos", { n: f.expedientes })}
+            {f.sin_ruta > 0 && <> · <span className="text-amber-700">{t("{n} sin ruta", { n: f.sin_ruta })}</span></>}
+          </p>
+        )}
+      </div>
+      <select value={valor(f)} disabled={!editable} aria-label={t("Ruta para {tipo}", { tipo: nombre })}
+        onChange={(e) => setCambios((c) => {
+          const v = e.target.value || null;
+          const n = { ...c };
+          if (v === (f.ruta_id || null)) delete n[f.clave]; else n[f.clave] = v;
+          return n;
+        })}
+        className={`w-full min-w-0 rounded-lg border px-2.5 py-2 text-sm ${valor(f) ? "border-red-200 bg-red-50/40 font-semibold text-slate-800" : "border-slate-200 bg-white text-slate-500"}`}>
+        <option value="">{t("— Sin ruta automática —")}</option>
+        {rutas.map((r) => <option key={r.id} value={r.id}>{t(r.nombre)}</option>)}
+      </select>
+    </div>
+  );
+
+  // Primero los asuntos que se usan; luego el resto de la lista.
+  const asuntos = [...datos.asuntos].sort((a, b) => b.expedientes - a.expedientes || t(a.nombre).localeCompare(t(b.nombre)));
+  return (
+    <div className="p-4 sm:p-5 space-y-5">
+      <div className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2.5 text-xs text-sky-900">
+        {t("Al crear un expediente, o al cambiarle el tipo de asunto, se le pone sola la ruta de su tipo y empieza en su primera etapa con sus tareas. Si alguien elige otra ruta a mano en un expediente, esa se respeta.")}
+      </div>
+      {!editable && <p className="text-xs text-amber-700">{t("Solo un administrador del despacho puede cambiarlas.")}</p>}
+
+      <section>
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">{t("Por tipo de asunto")}</h3>
+        <div>{asuntos.map((f) => fila(f, t(f.nombre)))}</div>
+      </section>
+      <section>
+        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">{t("Si no tiene tipo de asunto: por tipo de expediente")}</h3>
+        <div>{datos.tipos.map((f) => fila(f, TIPOS[f.nombre] ? t(TIPOS[f.nombre].label) : f.nombre))}</div>
+      </section>
+
+      {editable && (
+        <div className="sticky bottom-0 -mx-4 sm:-mx-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-white/95 px-4 sm:px-5 py-3">
+          {pendientes > 0 && !hayCambios && (
+            <button type="button" disabled={aplicando} onClick={() => void aplicar()}
+              className="mr-auto inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+              {aplicando ? <Loader2 size={12} className="animate-spin" /> : <Wand2 size={12} />}
+              {pendientes === 1 ? t("Poner su ruta a 1 expediente abierto sin ruta") : t("Poner su ruta a {n} expedientes abiertos sin ruta", { n: pendientes })}
+            </button>
+          )}
+          {hayCambios && <button type="button" onClick={() => setCambios({})} className="px-3 py-2 text-xs font-bold text-slate-500 hover:text-slate-700">{t("Deshacer cambios")}</button>}
+          <button type="button" disabled={!hayCambios || guardando} onClick={() => void guardar()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50">
+            {guardando && <Loader2 size={12} className="animate-spin" />}{t("Guardar")}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
