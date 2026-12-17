@@ -203,8 +203,13 @@ export async function aplicarPlantillas(organizacionId: string, expedienteId: st
   if (ruta) {
     const lista = tareasDeRuta(ruta, etapa);
     const ids = lista.map((t) => t.id).filter(esUuid);
+    // También las que se generaron y luego se borraron: borrar una tarea es
+    // decir «esta no», no tiene que volver.
     const ya = ids.length
-      ? new Set((await pool.query(`SELECT plantilla_id::text AS id FROM client_tasks WHERE expediente_id = $1 AND plantilla_id = ANY($2::uuid[])`, [expedienteId, ids])).rows.map((r: any) => r.id))
+      ? new Set((await pool.query(
+        `SELECT plantilla_id::text AS id FROM client_tasks WHERE expediente_id = $1 AND plantilla_id = ANY($2::uuid[])
+         UNION SELECT plantilla_id::text FROM expediente_tareas_generadas WHERE expediente_id = $1 AND plantilla_id = ANY($2::uuid[])`,
+        [expedienteId, ids])).rows.map((r: any) => r.id))
       : new Set<string>();
     // Al cambiar de ruta no se repite una tarea que otra ruta ya creó con el mismo título.
     const titulos = new Set((await pool.query(
@@ -215,6 +220,7 @@ export async function aplicarPlantillas(organizacionId: string, expedienteId: st
       `SELECT p.* FROM expediente_plantillas_tareas p
         WHERE p.organizacion_id = $1 AND p.tipo = $2 AND p.etapa IS NOT DISTINCT FROM $3
           AND NOT EXISTS (SELECT 1 FROM client_tasks ct WHERE ct.expediente_id = $4 AND ct.plantilla_id = p.id)
+          AND NOT EXISTS (SELECT 1 FROM expediente_tareas_generadas g WHERE g.expediente_id = $4 AND g.plantilla_id = p.id)
         ORDER BY p.orden`,
       [organizacionId, exp.tipo, etapa, expedienteId])).rows;
   }
@@ -232,7 +238,9 @@ export async function aplicarPlantillas(organizacionId: string, expedienteId: st
     try {
       await db.query('BEGIN');
       await db.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`plantilla:${expedienteId}:${p.id}`]);
-      const ya = await db.query(`SELECT 1 FROM client_tasks WHERE expediente_id = $1 AND plantilla_id = $2`, [expedienteId, p.id]);
+      const ya = await db.query(
+        `SELECT 1 FROM client_tasks WHERE expediente_id = $1 AND plantilla_id = $2
+         UNION ALL SELECT 1 FROM expediente_tareas_generadas WHERE expediente_id = $1 AND plantilla_id = $2`, [expedienteId, p.id]);
       if (ya.rows.length) { await db.query('COMMIT'); continue; }
       const plazo = p.dias == null ? null : calcularVencimiento(hoy, p.dias, p.habiles ? 'habiles' : 'naturales', cfg);
       const t = await crearTarea(organizacionId, userId, {
@@ -240,6 +248,9 @@ export async function aplicarPlantillas(organizacionId: string, expedienteId: st
         etapa: null, descripcion: etapa ? (ingles ? `Task for the «${tr(etapa)}» stage` : `Tarea de la etapa «${etapa}»`) : null,
       });
       await pool.query(`UPDATE client_tasks SET plantilla_id = $1 WHERE id = $2`, [p.id, t.id]);
+      await pool.query(
+        `INSERT INTO expediente_tareas_generadas (expediente_id, plantilla_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+        [expedienteId, p.id]).catch((e) => console.warn('tareas generadas:', e?.message));
       creadas.push(t);
       await db.query('COMMIT');
     } catch (e: any) {

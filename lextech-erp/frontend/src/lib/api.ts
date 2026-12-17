@@ -105,6 +105,48 @@ function withOrgHeader(init: RequestInit | undefined, url: string): RequestInit 
   return { ...init, headers };
 }
 
+// ── Listas que traían lo recién borrado (17/12/2026) ─────────────────────────
+// Si una lista se pide justo antes de borrar/guardar algo y su respuesta llega
+// después, trae el estado de ANTES: lo borrado vuelve a aparecer (y lo nuevo
+// desaparece) hasta el siguiente refresco. Ahora, si mientras se pedía una
+// lista terminó un cambio en el servidor, se vuelve a pedir una vez.
+let cambiosTerminados = 0;
+/** Peticiones de fondo que no cambian nada que se vea en las listas. */
+const SIN_EFECTO_EN_LISTAS = /\/(heartbeat|typing|escribiendo|presence|presencia|errores-cliente|ping|telemetr|leido|leidos|read|seen|visto|push\/subscribe)(\/|\?|$)/i;
+
+function esCambio(method: string, url: string): boolean {
+  return method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS' && !SIN_EFECTO_EN_LISTAS.test(url);
+}
+
+function metodoDe(input: RequestInfo | URL, init?: RequestInit): string {
+  return String(init?.method || (input instanceof Request ? input.method : 'GET') || 'GET').toUpperCase();
+}
+
+async function pedirSinDatosViejos(
+  originalFetch: typeof window.fetch,
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  url: string,
+): Promise<Response> {
+  const method = metodoDe(input, init);
+  if (!isApiUrl(url)) return originalFetch(input, init);
+  if (esCambio(method, url)) {
+    try { return await originalFetch(input, init); }
+    finally { cambiosTerminados++; }
+  }
+  if (method !== 'GET' || input instanceof Request) return originalFetch(input, init);
+  const antes = cambiosTerminados;
+  const res = await originalFetch(input, init);
+  if (cambiosTerminados === antes || !res.ok || init?.signal?.aborted) return res;
+  // Solo listas/datos JSON (no descargas ni flujos en directo).
+  if (!(res.headers.get('content-type') || '').includes('application/json')) return res;
+  try {
+    const otra = await originalFetch(input, init);
+    if (otra.ok) { void res.body?.cancel().catch(() => {}); return otra; }
+  } catch { /* sin conexión: vale la primera respuesta */ }
+  return res;
+}
+
 export function installBackendFetchShim(): void {
   if (typeof window === 'undefined') return;
   const anyWindow = window as typeof window & { __vantiaFetchShimInstalled?: boolean };
@@ -115,11 +157,11 @@ export function installBackendFetchShim(): void {
   window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     if (typeof input === 'string') {
       const resolved = resolveApiUrl(input);
-      return originalFetch(resolved, withOrgHeader(init, resolved));
+      return pedirSinDatosViejos(originalFetch, resolved, withOrgHeader(init, resolved), resolved);
     }
     if (input instanceof URL) {
       const resolved = resolveApiUrl(input.toString());
-      return originalFetch(new URL(resolved), withOrgHeader(init, resolved));
+      return pedirSinDatosViejos(originalFetch, new URL(resolved), withOrgHeader(init, resolved), resolved);
     }
     if (input instanceof Request) {
       const resolved = resolveApiUrl(input.url);
@@ -128,9 +170,9 @@ export function installBackendFetchShim(): void {
       if (orgId && isApiUrl(resolved)) {
         const headers = new Headers(proxied.headers);
         headers.set('X-Organizacion-Id', orgId);
-        return originalFetch(new Request(proxied, { headers }), init);
+        return pedirSinDatosViejos(originalFetch, new Request(proxied, { headers }), init, resolved);
       }
-      return originalFetch(proxied, init);
+      return pedirSinDatosViejos(originalFetch, proxied, init, resolved);
     }
     return originalFetch(input, init);
   }) as typeof window.fetch;

@@ -35,9 +35,9 @@ import {
 import { apiFetch } from "../lib/api";
 import { UndoToast } from "../components/UndoToast";
 import { Modal } from "../components/Modal";
-import { useUndoDelete } from "../lib/useUndoDelete";
+import { useUndoDelete, sinBorrandose, comprobarRespuesta } from "../lib/useUndoDelete";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { confirmar } from "../lib/avisos";
+import { aviso, confirmar } from "../lib/avisos";
 import { ReciboAcciones, ReciboBadge, type ReciboEstado } from "../components/ReciboProcurador";
 import { useOrganizacion } from "../lib/useOrganizacion";
 import { t } from '../lib/i18n';
@@ -1707,7 +1707,7 @@ function FacturacionContent() {
   const facturaRouteMode = isFacturaCreatePage ? "create" : isFacturaEditPage ? "edit" : null;
 
   const deleteFacturaPermanently = useCallback(async (id: string) => {
-    await apiFetch(`/api/facturacion/facturas/${id}`, { method: "DELETE", getToken });
+    comprobarRespuesta(await apiFetch(`/api/facturacion/facturas/${id}`, { method: "DELETE", getToken }));
   }, [getToken]);
 
   const {
@@ -1717,6 +1717,15 @@ function FacturacionContent() {
     dismiss: dismissFacturaDelete,
   } = useUndoDelete<PendingFacturaDelete>({
     onDelete: deleteFacturaPermanently,
+    // El servidor no la ha borrado (p. ej. ya emitida): vuelve a su sitio.
+    onError: (_id, pendiente) => {
+      setFacturas((current) => {
+        if (current.some((f) => f.id === pendiente.factura.id)) return current;
+        const next = [...current];
+        next.splice(Math.max(0, Math.min(pendiente.index, next.length)), 0, pendiente.factura);
+        return next;
+      });
+    },
   });
 
   // Cada sub-opción de "Tesorería" en el sidebar enlaza con ?tab=X y espera
@@ -1741,7 +1750,7 @@ function FacturacionContent() {
     try {
       const response = await apiFetch("/api/facturacion/bootstrap", { getToken });
       const data = response?.data || {};
-      setFacturas(Array.isArray(data.facturas) ? data.facturas.map(mapFacturaFromApi) : []);
+      setFacturas(Array.isArray(data.facturas) ? sinBorrandose(data.facturas.map(mapFacturaFromApi)) : []);
       setGastos(Array.isArray(data.gastos) ? data.gastos.map(mapGastoFromApi) : []);
       setProcuradores(
         Array.isArray(data.procuradores)
@@ -2140,7 +2149,7 @@ function FacturacionContent() {
         type === "gasto"
             ? "/api/facturacion/gastos"
             : "/api/facturacion/presupuestos";
-      await apiFetch(`${basePath}/${id}`, { method: "DELETE", getToken });
+      comprobarRespuesta(await apiFetch(`${basePath}/${id}`, { method: "DELETE", getToken }));
       if (type === "gasto") setGastos((current) => current.filter((item) => item.id !== id));
       if (type === "presupuesto") setPresupuestos((current) => current.filter((item) => item.id !== id));
     } catch (error: any) {
@@ -2350,7 +2359,7 @@ function FacturacionContent() {
   const deleteContact = async (id: string) => {
     if (!(await confirmar({ titulo: t("¿Eliminar este contacto de Quipu?"), confirmar: t("Eliminar contacto"), peligro: true }))) return;
     try {
-      await apiFetch(`/api/quipu/contacts/${id}`, { method: "DELETE", getToken });
+      comprobarRespuesta(await apiFetch(`/api/quipu/contacts/${id}`, { method: "DELETE", getToken }));
       setQuipuContacts(prev => prev.filter(c => c.id !== id));
     } catch (e: any) { setErrorMsg(e?.message || t("Error al eliminar contacto.")); }
   };
@@ -3517,8 +3526,10 @@ function BankAccountsTab({
   };
 
   const deleteAcc = async (id: string) => {
-    await apiFetch(`/api/facturacion/bank-accounts/${id}`, { method: "DELETE", getToken }).catch(() => {});
-    setManualAccounts(prev => prev.filter(a => a.id !== id));
+    try {
+      comprobarRespuesta(await apiFetch(`/api/facturacion/bank-accounts/${id}`, { method: "DELETE", getToken }));
+      setManualAccounts(prev => prev.filter(a => a.id !== id));
+    } catch (e: any) { aviso.error(e?.message || t("No se pudo eliminar.")); }
   };
 
   const selectedAcc = accounts.find(a => a.id === selectedId) || null;

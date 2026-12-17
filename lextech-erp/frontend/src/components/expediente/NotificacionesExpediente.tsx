@@ -7,7 +7,7 @@ import {
 import { apiFetch, resolveApiUrl } from "../../lib/api";
 import { aviso } from "../../lib/avisos";
 import { t } from "../../lib/i18n";
-import { useUndoDelete } from "../../lib/useUndoDelete";
+import { useUndoDelete, comprobarRespuesta } from "../../lib/useUndoDelete";
 import { UndoToast } from "../UndoToast";
 import FestivosModal from "./FestivosModal";
 
@@ -217,9 +217,11 @@ export default function NotificacionesExpediente({ expediente, locked = false, o
 
   const { pending, startDelete, undo, dismiss } = useUndoDelete<any>({
     onDelete: async (nid: string) => {
-      await apiFetch(`/api/expedientes/${expedienteId}/notificaciones/${nid}`, { method: "DELETE", getToken }).catch(() => {});
+      comprobarRespuesta(await apiFetch(`/api/expedientes/${expedienteId}/notificaciones/${nid}`, { method: "DELETE", getToken }));
       await cargar();
     },
+    // No se ha borrado: vuelve a verse.
+    onError: (nid) => { setQuitadas((q) => q.filter((x) => x !== nid)); },
   });
 
   // ── Leer con IA ──

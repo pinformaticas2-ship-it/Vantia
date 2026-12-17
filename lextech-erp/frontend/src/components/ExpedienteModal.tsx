@@ -15,7 +15,7 @@ import BackButton from "./BackButton";
 import { ProfesionalInput } from "./ProfesionalInput";
 import { UndoToast } from "./UndoToast";
 import { Modal } from "./Modal";
-import { useUndoDelete } from "../lib/useUndoDelete";
+import { useUndoDelete, sinBorrandose, comprobarBorrado } from "../lib/useUndoDelete";
 import { loadJuzgadosEspana, getProvincias, getPartidosJudiciales, getJuzgadosDePartido, detectarUbicacion } from "../lib/juzgadosEspana";
 import type { JuzgadoProvinciaData } from "../lib/juzgadosEspanaData";
 import { t } from '../lib/i18n';
@@ -280,9 +280,10 @@ export function AdjuntosPanel({ entityId, entityName, onOpenFull }: {
   const { pending: pendingFileDel, startDelete: startFileDel, undo: undoFileDel, dismiss: dismissFileDel } = useUndoDelete<any>({
     onDelete: async (fileId: string) => {
       const token = await getToken({ skipCache: true });
-      await fetch(`/api/files/${entityId}/${fileId}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      await comprobarBorrado(await fetch(`/api/files/${entityId}/${fileId}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }));
       window.dispatchEvent(new CustomEvent("historial-changed"));
     },
+    onError: () => { void load(); },
   });
 
   const load = useCallback(async () => {
@@ -292,7 +293,7 @@ export function AdjuntosPanel({ entityId, entityName, onOpenFull }: {
       const token = await getToken({ skipCache: true });
       const res = await fetch(`/api/files/${entityId}`, { headers: { Authorization: `Bearer ${token}` } });
       const data = await safeJson(res);
-      if (res.ok) setFiles(data.data || []);
+      if (res.ok) setFiles(sinBorrandose(data.data || []));
       else setError(data?.error || t("Error al cargar"));
     } catch (e: any) { setError(e?.message || t("Error de conexión")); }
     finally { setLoading(false); }

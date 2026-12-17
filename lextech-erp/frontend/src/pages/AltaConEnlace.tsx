@@ -4,7 +4,7 @@ import { useAuth } from "@clerk/clerk-react";
 import { Link2, Plus, Trash2, Copy, Check, Loader2, AlertCircle, RefreshCw, Clock, User, Tag, AlertTriangle } from "lucide-react";
 import { safeJson } from "../lib/api";
 import { UndoToast } from "../components/UndoToast";
-import { useUndoDelete } from "../lib/useUndoDelete";
+import { useUndoDelete, sinBorrandose, comprobarBorrado } from "../lib/useUndoDelete";
 import { t } from '../lib/i18n';
 
 interface InviteLink {
@@ -51,11 +51,12 @@ export default function AltaConEnlace() {
   const { pending: pendingLinkDelete, startDelete: startLinkDelete, undo: undoLinkDelete, dismiss: dismissLinkDelete } = useUndoDelete<InviteLink>({
     onDelete: async (id: string) => {
       const token = await getToken();
-      await fetch(`/api/clientes/invites/${id}`, {
+      await comprobarBorrado(await fetch(`/api/clientes/invites/${id}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
-      });
+      }));
     },
+    onError: () => { void fetchLinks(); },
   });
 
   const fetchLinks = useCallback(async () => {
@@ -67,7 +68,7 @@ export default function AltaConEnlace() {
         headers: { Authorization: `Bearer ${token}` },
       });
       const d = await safeJson(res);
-      if (res.ok) setLinks(d.data || []);
+      if (res.ok) setLinks(sinBorrandose(d.data || []));
       else throw new Error(d.error || t("Error al cargar los enlaces"));
     } catch (e: any) {
       setError(e.message);

@@ -2953,7 +2953,12 @@ export default function Agenda() {
       },
     });
 
-    const data = await safeJson(res);
+    // Borrar devuelve 204 sin cuerpo: safeJson lo tomaba por error y parecía
+    // que no se había borrado en Google.
+    if (res.status === 204) return null;
+    const data = (res.headers.get("content-type") || "").includes("application/json")
+      ? await safeJson(res)
+      : { error: `${res.status} ${res.statusText}` };
 
     if (!res.ok) {
       const message =
@@ -3507,24 +3512,34 @@ export default function Agenda() {
     setSaving(true); setErrorMsg(null);
     try {
       const deletingEvent = events.find((ev) => ev.id === id) || editEvent;
+      const deGoogle = deletingEvent?.external_provider === "google" && deletingEvent.external_id ? deletingEvent.external_id : null;
+
+      // Un evento que viene de Google se borra PRIMERO allí: si se quitaba
+      // solo del ERP, la siguiente sincronización lo volvía a traer.
+      if (deGoogle && gcalEnabled && gcalToken) {
+        try {
+          await deleteGoogleCalendarEvent(deGoogle);
+        } catch (syncError: any) {
+          const msg = String(syncError?.message || "");
+          // Ya no estaba en Google (404/410): se puede quitar del ERP sin más.
+          if (!/\b(404|410)\b|not found|deleted/i.test(msg)) {
+            setErrorMsg(t("No se pudo borrar en Google Calendar, así que se deja también en Vantia (si no, volvería a aparecer). {motivo}", { motivo: msg }).trim());
+            return;
+          }
+        }
+        setGcalEvents((prev) => prev.filter((ev) => ev.id !== deGoogle));
+      }
+
       const token = await getToken({ skipCache: true });
       const res = await fetch(`/api/agenda/${id}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!res.ok) { const j = await safeJson(res); setErrorMsg(j?.error || t("Error al eliminar")); return; }
+      if (!res.ok && res.status !== 404) { const j = await safeJson(res).catch(() => null); setErrorMsg(j?.error || t("Error al eliminar")); return; }
 
-      if (deletingEvent?.external_provider === "google" && deletingEvent.external_id) {
-        try {
-          if (!gcalEnabled) {
-            setGcalError(t("El evento se elimino del ERP, pero sigue en Google porque no hay una sesion activa para borrarlo alli."));
-          } else {
-            await deleteGoogleCalendarEvent(deletingEvent.external_id);
-            setGcalNotice("Evento eliminado en el ERP y en Google Calendar.");
-          }
-        } catch (syncError: any) {
-          setGcalError(syncError?.message || t("El evento se elimino del ERP, pero no se pudo borrar de Google."));
-        }
+      if (deGoogle) {
+        if (gcalEnabled && gcalToken) setGcalNotice(t("Evento eliminado en el ERP y en Google Calendar."));
+        else setGcalError(t("El evento se ha quitado de Vantia, pero sigue en Google Calendar: conecta Google en la Agenda o bórralo allí, o volverá a aparecer al sincronizar."));
       }
 
       setShowModal(false);

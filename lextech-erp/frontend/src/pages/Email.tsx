@@ -35,7 +35,7 @@ import { BotonEtiquetas, ChipsEtiquetas, SeccionEtiquetas, esCarpetaEtiqueta, us
 import { getActiveOrganizacionId } from '../lib/api';
 import SignatureEditor from '../components/SignatureEditor';
 import { getStoredGmailToken, saveGmailToken, clearGmailToken, getLastMailAccount, saveLastMailAccount, readDraftsRaw, writeDraftsRaw } from '../lib/mailLocalState';
-import { confirmar } from "../lib/avisos";
+import { aviso, confirmar } from "../lib/avisos";
 import { confirmarAntesDeEnviar } from "../lib/preferencias";
 import { t, locale as localeApp } from '../lib/i18n';
 import { avisoSyncCorreo } from '../lib/avisoSyncCorreo';
@@ -5269,8 +5269,15 @@ export default function Email() {
 
   // ── Delete ────────────────────────────────────────────────────────────────
   const deleteEmail = useCallback((id: string) => {
+    const antes = emails.find((e) => e.id === id) || (selectedEmail?.id === id ? selectedEmail : null);
     setEmails(prev => prev.filter(e => e.id !== id));
     setSelectedEmail(se => se?.id === id ? null : se);
+    // Si el servidor de correo no lo borra, vuelve a la lista con el motivo
+    // (antes desaparecía y volvía solo en la siguiente sincronización).
+    const devolver = (motivo?: string) => {
+      aviso.error(motivo || t("No se pudo borrar el correo."));
+      if (antes) setEmails((prev) => (prev.some((e) => e.id === id) ? prev : [antes, ...prev]));
+    };
     if (id.startsWith('draft:')) {
       const draftId = id.replace(/^draft:/, '');
       const nextDrafts = removeLocalDraft(draftId);
@@ -5278,11 +5285,17 @@ export default function Email() {
       return;
     }
     if (selectedEmail?.source === 'imap' || emails.find((email) => email.id === id)?.source === 'imap') {
-      authFetch(`${API}/email/messages/${id}`, { method: 'DELETE' }).catch(() => {});
+      authFetch(`${API}/email/messages/${id}`, { method: 'DELETE' })
+        .then(async (r) => {
+          if (r.ok || r.status === 404) return;
+          const d = await r.json().catch(() => null);
+          devolver(d?.error ? t(d.error) : undefined);
+        })
+        .catch(() => devolver(t("Sin conexión con el servidor.")));
       return;
     }
-    if (gmail) gmail.trash(id).catch(() => {});
-  }, [authFetch, emails, gmail, gmailLabels, selectedEmail?.source]);
+    if (gmail) gmail.trash(id).catch((e: any) => devolver(e?.message));
+  }, [authFetch, emails, gmail, gmailLabels, selectedEmail]);
 
   const togglePinned = useCallback((email: ParsedEmail) => {
     if (email.source === 'draft') return;
@@ -5309,13 +5322,22 @@ export default function Email() {
 
   const emptyTrashAction = useCallback(async () => {
     if (activeProvider === 'none') return;
+    if (activeProvider === 'gmail') {
+      // Antes «vaciaba» mandando a la papelera lo que ya estaba en ella: no
+      // hacía nada y todo volvía al recargar. Borrar para siempre en Gmail
+      // necesita un permiso que Vantia no pide.
+      aviso.info(t("Gmail vacía la papelera solo a los 30 días. Para vaciarla ya, hazlo desde Gmail."), { duracion: 9000 });
+      return;
+    }
     const confirmed = await confirmar({ titulo: t("¿Vaciar la papelera?"), mensaje: t("Se eliminarán para siempre todos los mensajes de la papelera."), confirmar: t("Vaciar papelera"), peligro: true });
     if (!confirmed) return;
     if (activeProvider === 'imap' && currentImapAccount) {
-      await authFetch(`${API}/email/trash?account_id=${currentImapAccount.id}`, { method: 'DELETE' }).catch(() => {});
-    } else if (activeProvider === 'gmail' && gmail) {
-      const trashEmails = emails.filter(e => e.source === 'gmail' && e.labelIds?.includes('TRASH'));
-      await Promise.all(trashEmails.map(e => gmail.trash(e.id).catch(() => {}))).catch(() => {});
+      const r = await authFetch(`${API}/email/trash?account_id=${currentImapAccount.id}`, { method: 'DELETE' }).catch(() => null);
+      const d = r ? await r.json().catch(() => null) : null;
+      if (!r || !r.ok || d?.success === false) {
+        aviso.error(d?.error ? t(d.error) : t("No se pudo vaciar la papelera."));
+        return;
+      }
     }
     if (selectedFolder === 'TRASH') {
       setEmails([]);

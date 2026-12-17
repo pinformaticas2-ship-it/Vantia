@@ -5,6 +5,7 @@ import { Loader2, Plus, UserPlus, Users, X } from "lucide-react";
 import { apiFetch } from "../../lib/api";
 import { aviso, confirmar } from "../../lib/avisos";
 import { t } from "../../lib/i18n";
+import { comprobarBorrado, comprobarRespuesta } from "../../lib/useUndoDelete";
 
 // ── Otros clientes del expediente (11/12/2026) ─────────────────────────────
 // Además del titular, otros clientes del despacho que intervienen (p. ej. dos
@@ -57,7 +58,7 @@ export default function ClientesVinculados({ expedienteId, titularId, clientes, 
     const ok = await confirmar({ titulo: t("¿Desvincular a {n} del expediente?", { n: v.nombre }), confirmar: t("Desvincular"), peligro: true });
     if (!ok) return;
     try {
-      await apiFetch(`/api/expedientes/${expedienteId}/clientes-vinculados/${v.cliente_id}`, { method: "DELETE", getToken });
+      comprobarRespuesta(await apiFetch(`/api/expedientes/${expedienteId}/clientes-vinculados/${v.cliente_id}`, { method: "DELETE", getToken }));
       await cargar();
     } catch (e: any) {
       aviso.error(e?.message || t("No se pudo desvincular."));

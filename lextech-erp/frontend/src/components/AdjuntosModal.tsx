@@ -15,7 +15,7 @@ import { safeJson, resolveApiUrl } from "../lib/api";
 import { abrirEnEscritorio, abrirEnOffice, conectorConfirmado } from "../lib/abrirEnEscritorio";
 import EditorPdf, { esPdf } from "./EditorPdf";
 import { UndoToast } from "./UndoToast";
-import { useUndoDelete } from "../lib/useUndoDelete";
+import { useUndoDelete, sinBorrandose, comprobarBorrado } from "../lib/useUndoDelete";
 import { Modal } from "./Modal";
 import PdfToolModal, { isPdfToolCompatible } from "./PdfToolModal";
 import { aviso } from "../lib/avisos";
@@ -140,12 +140,13 @@ export default function AdjuntosModal({
   const { pending: pendingFileDelete, startDelete: startFileDelete, undo: undoFileDelete, dismiss: dismissFileDelete } = useUndoDelete<any>({
     onDelete: async (fileId: string) => {
       const token = await getToken({ skipCache: true });
-      await fetch(`/api/files/${entityId}/${fileId}`, {
+      await comprobarBorrado(await fetch(`/api/files/${entityId}/${fileId}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
-      });
+      }));
       window.dispatchEvent(new CustomEvent("historial-changed"));
     },
+    onError: () => { void loadFiles(true); },
   });
 
   // Template pending
@@ -223,7 +224,7 @@ export default function AdjuntosModal({
       const res = await fetch(`/api/files/${entityId}`, { headers: { Authorization: `Bearer ${token}` } });
       const data = await safeJson(res);
       if (res.ok) {
-        setFiles(data.data || []);
+        setFiles(sinBorrandose(data.data || []));
         for (const f of (data.data || [])) {
           if (f.mimetype?.startsWith("image/")) loadThumb(f.id);
         }

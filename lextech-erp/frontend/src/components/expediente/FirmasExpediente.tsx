@@ -45,7 +45,8 @@ export default function FirmasExpediente({ expediente, cliente, locked, onCambio
   };
   const anular = async (f: any) => {
     if (!(await confirmar({ titulo: t("¿Anular la firma pendiente?"), mensaje: t("El enlace dejará de funcionar."), confirmar: t("Anular"), peligro: true }))) return;
-    await apiFetch(`/api/expedientes/${expediente.id}/firmas/${f.id}`, { method: "DELETE", getToken }).catch(() => {});
+    const r = await apiFetch(`/api/expedientes/${expediente.id}/firmas/${f.id}`, { method: "DELETE", getToken }).catch((e) => ({ success: false, error: e?.message }));
+    if (r?.success === false) aviso.error(r.error || t("No se pudo anular la firma."));
     await cargar(); onCambio?.();
   };
 

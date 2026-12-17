@@ -25,7 +25,7 @@ import { ProfesionalInput } from "../components/ProfesionalInput";
 import { useIsMobile } from "../lib/useIsMobile";
 import BackButton from "../components/BackButton";
 import { UndoToast } from "../components/UndoToast";
-import { useUndoDelete } from "../lib/useUndoDelete";
+import { useUndoDelete, sinBorrandose, comprobarBorrado } from "../lib/useUndoDelete";
 import { useDocumentProcessing } from "../contexts/DocumentProcessingContext";
 
 type ViewMode = "list" | "detail" | "multiselect" | "csvImport" | "csvImportConfigure" | "csvImportReview" | "csvImportComplete" | "csvImportHistory" | "csvImportErrorDetail" | "documentImport" | "documentImportVerify" | "documentImportHistory";
@@ -4689,15 +4689,19 @@ export default function ExpedienteList() {
   // "Dar de baja" archiva (estado=archivado) en vez de borrar físicamente el
   // registro -- así el expediente sigue existiendo para consultarlo/recuperarlo
   // más allá de los 15s de deshacer del toast, en vez de perderse para siempre.
+  const fetchExpedientesRef = useRef<(silent?: boolean) => Promise<void>>(async () => {});
   const { pending: pendingDelete, startDelete, undo: undoDelete, dismiss: dismissDelete } = useUndoDelete<any>({
     onDelete: async (id: string) => {
       const token = await getToken({ skipCache: true });
-      await fetch(`/api/expedientes/${id}`, {
+      await comprobarBorrado(await fetch(`/api/expedientes/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ estado: "archivado" }),
-      });
+      }));
+      void fetchExpedientesRef.current(true);
     },
+    onError: () => { void fetchExpedientesRef.current(true); },
+    ocultarDespues: false,
   });
 
   // Borrado masivo (misma logica de deshacer que el borrado individual, ids
@@ -4705,14 +4709,23 @@ export default function ExpedienteList() {
   const { pending: pendingBulkDelete, startDelete: startBulkDelete, undo: undoBulkDelete, dismiss: dismissBulkDelete } = useUndoDelete<any[]>({
     onDelete: async (idsJoined: string) => {
       const token = await getToken({ skipCache: true });
-      await Promise.all(idsJoined.split(",").map(id =>
+      const res = await Promise.all(idsJoined.split(",").map(id =>
         fetch(`/api/expedientes/${id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
           body: JSON.stringify({ estado: "archivado" }),
         })
       ));
+      void fetchExpedientesRef.current(true);
+      const fallos = res.filter((r) => !r.ok && r.status !== 404);
+      if (fallos.length) {
+        await comprobarBorrado(fallos[0]).catch((e) => {
+          throw new Error(fallos.length === 1 ? e.message : t("{n} no se pudieron archivar: {motivo}", { n: fallos.length, motivo: e.message }));
+        });
+      }
     },
+    onError: () => { void fetchExpedientesRef.current(true); },
+    ocultarDespues: false,
   });
 
   // Vistas
@@ -4787,13 +4800,19 @@ export default function ExpedienteList() {
     setHardDeleteLoading(true);
     try {
       const token = await getToken({ skipCache: true });
-      await Promise.all(ids.map(id =>
+      const res = await Promise.all(ids.map(id =>
         fetch(`/api/expedientes/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } })
       ));
-      setExpedientes(prev => prev.filter(e => !ids.includes(e.id)));
-      setSelectedIds(new Set());
+      // Solo se quitan de la lista los que el servidor ha borrado de verdad.
+      const borrados = ids.filter((_, i) => res[i].ok || res[i].status === 404);
+      const fallos = res.filter((r) => !r.ok && r.status !== 404);
+      setExpedientes(prev => prev.filter(e => !borrados.includes(e.id)));
+      setSelectedIds(new Set(ids.filter((id) => !borrados.includes(id))));
       setHardDeleteConfirm(false);
-    } catch { /* ignore */ } finally { setHardDeleteLoading(false); }
+      if (fallos.length) {
+        await comprobarBorrado(fallos[0]).catch((e) => aviso.error(fallos.length === 1 ? e.message : t("{n} no se pudieron eliminar: {motivo}", { n: fallos.length, motivo: e.message })));
+      }
+    } catch (e: any) { aviso.error(e?.message || t("No se pudo eliminar.")); } finally { setHardDeleteLoading(false); }
   };
 
   // Quitar de archivado (restaura a "abierto") -- igual, solo afecta a los
@@ -5918,7 +5937,7 @@ export default function ExpedienteList() {
         all = all.concat(pageData.data);
         offset += pageData.data.length;
       }
-      setExpedientes(all);
+      setExpedientes(sinBorrandose(all));
       // Próximo plazo, última actividad y saldo de cada uno (no frena la lista).
       fetch("/api/expedientes/indicadores", { headers })
         .then((r) => (r.ok ? safeJson(r) : null))
@@ -5932,6 +5951,7 @@ export default function ExpedienteList() {
   }, [getToken]);
 
   useEffect(() => { fetchExpedientes(); }, [fetchExpedientes]);
+  fetchExpedientesRef.current = fetchExpedientes;
   useAutoRefresh(() => fetchExpedientes(true), { intervalMs: 30_000 });
 
   const cargarVistasGuardadas = useCallback(async () => {
@@ -6128,11 +6148,11 @@ export default function ExpedienteList() {
     setHardDeleteSingleLoading(true);
     try {
       const token = await getToken({ skipCache: true });
-      await fetch(`/api/expedientes/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      await comprobarBorrado(await fetch(`/api/expedientes/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }));
       setExpedientes(prev => prev.filter(x => x.id !== id));
       if (selected === id) setSelected(null);
       setDeleteId(null);
-    } catch { /* ignore */ } finally { setHardDeleteSingleLoading(false); }
+    } catch (e: any) { aviso.error(e?.message || t("No se pudo eliminar.")); } finally { setHardDeleteSingleLoading(false); }
   };
 
   const [unarchiveSingleLoading, setUnarchiveSingleLoading] = useState(false);
@@ -7618,7 +7638,8 @@ export default function ExpedienteList() {
                   onClick={async () => {
                     if (!(await confirmar({ titulo: t("¿Borrar la vista «{n}»?", { n: v.nombre }), confirmar: t("Borrar"), peligro: true }))) return;
                     const token = await getToken({ skipCache: true });
-                    await fetch(`/api/expedientes/vistas-guardadas/${v.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+                    try { await comprobarBorrado(await fetch(`/api/expedientes/vistas-guardadas/${v.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } })); }
+                    catch (e: any) { aviso.error(e?.message || t("No se pudo eliminar.")); }
                     void cargarVistasGuardadas();
                   }}>×</button>
               </span>

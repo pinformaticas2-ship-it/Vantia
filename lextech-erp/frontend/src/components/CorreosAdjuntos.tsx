@@ -4,6 +4,7 @@ import { ArrowDownLeft, ArrowUpRight, Download, FileWarning, Loader2, Mail, Pape
 import { apiFetch } from "../lib/api";
 import { aviso, confirmar } from "../lib/avisos";
 import { t, tn, locale } from "../lib/i18n";
+import { comprobarBorrado, comprobarRespuesta } from "../lib/useUndoDelete";
 import { Modal } from "./Modal";
 
 // ── Correos adjuntos (11/12/2026) ──────────────────────────────────────────
@@ -125,7 +126,7 @@ export default function CorreosAdjuntos({ expedienteId, clienteId, locked = fals
     });
     if (!ok) return;
     try {
-      await apiFetch(`/api/correos-adjuntos/${c.id}`, { method: "DELETE", getToken });
+      comprobarRespuesta(await apiFetch(`/api/correos-adjuntos/${c.id}`, { method: "DELETE", getToken }));
       setAbierto(null);
       await cargar();
     } catch (e: any) {

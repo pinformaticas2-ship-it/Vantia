@@ -1871,15 +1871,15 @@ export async function deleteMessage(req: Request, res: Response) {
   const uid = userId(req);
   if (!uid) return err(res, 'No autenticado', 401);
   const { id } = req.params;
-  const permanent = req.query.permanent === '1';
+  let permanent = req.query.permanent === '1';
 
   try {
-    // LEFT JOIN (no JOIN): un correo de Gmail no tiene account_id -- con JOIN
-    // esta consulta no encontraba nunca esos mensajes y el borrado devolvía
-    // 404 en silencio para cualquier cuenta de Gmail (la mayoría de cuentas).
+    // LEFT JOIN (no JOIN): un correo de Gmail no tiene account_id.
     const { rows } = await pool.query(
-      `SELECT e.uid, e.folder, e.gmail_profile_id, e.gmail_message_id,
-              a.imap_host, a.imap_port, a.imap_secure, a.username, a.password_enc
+      `SELECT e.uid, e.folder, e.gmail_profile_id, e.gmail_message_id, e.account_id, e.message_id,
+              ${CONSERVAR_CORREO} AS vinculado,
+              a.id AS acc_id, a.imap_host, a.imap_port, a.imap_secure, a.username, a.password_enc,
+              a.auth_error, a.auth_error_at
        FROM emails e LEFT JOIN email_accounts a ON a.id=e.account_id
        WHERE e.id=$1 AND e.user_id=$2`,
       [id, uid],
@@ -1887,45 +1887,99 @@ export async function deleteMessage(req: Request, res: Response) {
     if (!rows.length) return err(res, 'Email no encontrado', 404);
     const row = rows[0];
 
-    if (permanent) {
-      await pool.query(`DELETE FROM emails WHERE id=$1 AND user_id=$2`, [id, uid]);
-    } else {
-      await pool.query(
-        `UPDATE emails SET folder='Trash' WHERE id=$1 AND user_id=$2`,
-        [id, uid],
-      );
-    }
-
+    // ── Borrar primero en el servidor de correo (17/12/2026) ──
+    // Antes se marcaba como borrado en Vantia y el servidor se intentaba "si
+    // se podía", callando el fallo: el correo seguía en la bandeja del
+    // servidor y la siguiente sincronización lo volvía a traer. Además se
+    // movía a una carpeta «Trash» fija que en muchos buzones no existe
+    // («INBOX.Papelera», «Deleted Items»…). Ahora, si el servidor no lo borra,
+    // Vantia tampoco y se dice por qué.
     if (row.gmail_profile_id && row.gmail_message_id) {
-      // Best-effort Gmail trash/delete -- si el token falla, el mensaje ya
-      // ha desaparecido de la bandeja local igualmente.
       try {
         const accessToken = await getGmailAccessToken(row.gmail_profile_id, uid, (req as any).organizacionId);
         if (permanent) await gmailApiDelete(`/messages/${row.gmail_message_id}`, accessToken);
         else await gmailApiPost(`/messages/${row.gmail_message_id}/trash`, accessToken, {});
-      } catch (_e) {}
-    } else if (row.uid) {
-      // Best-effort IMAP delete
-      try {
-        const password = decryptPassword(row.password_enc);
-        const cfg: ImapConfig = {
-          host: row.imap_host, port: row.imap_port, secure: row.imap_secure,
-          user: row.username, password,
-        };
-        const client = new ImapClient(cfg);
-        await client.connect();
-        await client.login();
-        await client.selectFolder(row.folder);
-        if (permanent) {
-          await client.addFlag(row.uid, '\\Deleted');
-          await client.expunge();
-        } else {
-          await client.moveToTrash(row.uid);
-        }
-        await client.logout();
-      } catch (_e) {}
+      } catch (e: any) {
+        return err(res, `Gmail no ha dejado borrarlo: ${e?.message || e}`, 502);
+      }
+      if (permanent) await pool.query(`DELETE FROM emails WHERE id=$1 AND user_id=$2`, [id, uid]);
+      else await pool.query(`UPDATE emails SET folder='TRASH' WHERE id=$1 AND user_id=$2`, [id, uid]);
+      return ok(res, { id, deleted: true, permanent });
     }
 
+    if (row.uid && row.imap_host) {
+      const acc = { id: row.acc_id, auth_error: row.auth_error, auth_error_at: row.auth_error_at };
+      if (accesoEnPausa(acc)) {
+        return err(res, 'El servidor de correo rechazó la contraseña de esta cuenta. Actualízala en Correo para poder borrar.', 409);
+      }
+      const client = new ImapClient({
+        host: row.imap_host, port: row.imap_port, secure: row.imap_secure,
+        user: row.username, password: decryptPassword(row.password_enc),
+      });
+      let papelera: string | null = null;
+      let nuevoUid: number | null = null;
+      let yaNoEsta = false;
+      try {
+        try {
+          await client.connect();
+          await client.login();
+        } catch (e: any) {
+          if (esErrorDeAcceso(e)) await marcarErrorAcceso(acc, e);
+          throw e;
+        }
+        if (!permanent) {
+          papelera = await withTimeout(client.findTrashFolder(), LIST_TIMEOUT_MS, 'listar carpetas');
+          // Borrar desde la propia papelera = borrar para siempre (como en
+          // cualquier programa de correo).
+          if (papelera && (papelera === row.folder || row.folder === 'Trash')) permanent = true;
+          if (!papelera && !permanent) {
+            return err(res, 'Este buzón no tiene carpeta «Papelera» en el servidor de correo. Créala desde el webmail y vuelve a intentarlo.', 409);
+          }
+        }
+        await client.selectFolder(row.folder);
+        // Solo si ese UID es de verdad ESTE correo (mismo Message-ID): filas
+        // antiguas guardaban el UID de la bandeja tras moverlas, y en la
+        // papelera ese número puede ser otro mensaje.
+        const idServidor = await withTimeout(client.messageIdOf(Number(row.uid)), 30_000, 'comprobar el mensaje');
+        const idLocal = String(row.message_id || '').replace(/[<>]/g, '').trim();
+        yaNoEsta = idServidor === null || Boolean(idLocal && idServidor && idServidor !== idLocal);
+        if (!yaNoEsta) {
+          if (permanent) await client.deleteForever(Number(row.uid));
+          else nuevoUid = await client.moveMessage(Number(row.uid), papelera!);
+        }
+      } catch (e: any) {
+        return err(res, `El servidor de correo no ha dejado borrarlo: ${explainMailConnectionError(e, 'imap')}`, 502);
+      } finally {
+        await client.logout().catch(() => undefined);
+      }
+
+      if (yaNoEsta) {
+        // En el servidor ya no está (lo borraron desde otro sitio): solo se
+        // quita de aquí; uno vinculado a un expediente se conserva.
+        if (row.vinculado) await pool.query(`UPDATE emails SET uid=NULL WHERE id=$1 AND user_id=$2`, [id, uid]);
+        else await pool.query(`DELETE FROM emails WHERE id=$1 AND user_id=$2`, [id, uid]);
+      } else if (permanent) {
+        await pool.query(`DELETE FROM emails WHERE id=$1 AND user_id=$2`, [id, uid]);
+      } else if (nuevoUid || row.vinculado) {
+        // Con su UID nuevo en la papelera real: así se ve en «Papelera» y se
+        // puede vaciar o restaurar. (Uno vinculado sin UID se conserva igual.)
+        await pool.query(
+          `UPDATE emails SET folder=$3, uid=$4 WHERE id=$1 AND user_id=$2`,
+          [id, uid, papelera, nuevoUid],
+        ).catch(async () => {
+          // Si la papelera ya se sincronizó con ese UID, sobra esta fila.
+          await pool.query(`DELETE FROM emails WHERE id=$1 AND user_id=$2 AND NOT ${CONSERVAR_CORREO.replace(/\be\./g, 'emails.')}`, [id, uid]);
+        });
+      } else {
+        // El servidor no dice el UID nuevo: la papelera lo traerá al sincronizar.
+        await pool.query(`DELETE FROM emails WHERE id=$1 AND user_id=$2`, [id, uid]);
+      }
+      return ok(res, { id, deleted: true, permanent, folder: permanent ? null : papelera });
+    }
+
+    // Copia interna sin servidor detrás (p. ej. enviado guardado solo en Vantia).
+    if (permanent) await pool.query(`DELETE FROM emails WHERE id=$1 AND user_id=$2`, [id, uid]);
+    else await pool.query(`UPDATE emails SET folder='Trash' WHERE id=$1 AND user_id=$2`, [id, uid]);
     return ok(res, { id, deleted: true, permanent });
   } catch (e: any) { return err(res, e.message); }
 }
@@ -1936,17 +1990,59 @@ export async function emptyTrash(req: Request, res: Response) {
   const uid = userId(req);
   if (!uid) return err(res, 'No autenticado', 401);
   const accountId = req.query.account_id as string | undefined;
+  if (!accountId) return err(res, 'Falta la cuenta de correo.', 400);
 
   try {
-    const params: any[] = [uid];
-    const accCond = accountId ? `AND account_id=$2` : '';
-    if (accountId) params.push(accountId);
+    const { rows: [acc] } = await pool.query(`SELECT * FROM email_accounts WHERE id=$1 AND user_id=$2`, [accountId, uid]);
+    if (!acc) return err(res, 'Cuenta no encontrada', 404);
+    if (accesoEnPausa(acc)) {
+      return err(res, 'El servidor de correo rechazó la contraseña de esta cuenta. Actualízala en Correo para poder vaciar la papelera.', 409);
+    }
 
+    // Antes solo se borraba en Vantia: la papelera del servidor seguía llena y
+    // la siguiente sincronización la volvía a traer entera. Ahora se vacía en
+    // el servidor, salvo los correos vinculados a un expediente, cliente o
+    // vista, que se conservan (en Vantia y en el servidor).
+    const client = new ImapClient({
+      host: acc.imap_host, port: acc.imap_port, secure: acc.imap_secure,
+      user: acc.username, password: decryptPassword(acc.password_enc),
+    });
+    let papelera: string | null = null;
+    let enServidor = 0;
+    try {
+      try {
+        await client.connect();
+        await client.login();
+      } catch (e: any) {
+        if (esErrorDeAcceso(e)) await marcarErrorAcceso(acc, e);
+        throw e;
+      }
+      papelera = await withTimeout(client.findTrashFolder(), LIST_TIMEOUT_MS, 'listar carpetas');
+      if (papelera) {
+        const { rows: vinc } = await pool.query(
+          `SELECT e.uid, e.message_id, e.folder FROM emails e WHERE e.account_id=$1 AND e.folder IN ($2, 'Trash') AND ${CONSERVAR_CORREO}`,
+          [accountId, papelera],
+        );
+        await client.selectFolder(papelera);
+        // El UID solo vale si la fila es de esta carpeta (las antiguas en «Trash» guardaban el de la bandeja).
+        const uidsVinc = new Set(vinc.filter((r: any) => r.uid != null && r.folder === papelera).map((r: any) => Number(r.uid)));
+        const idsVinc = new Set<string>(vinc.map((r: any) => String(r.message_id || '').replace(/[<>]/g, '').trim()).filter(Boolean));
+        enServidor = await withTimeout(client.deleteAllExcept(uidsVinc, idsVinc), 120_000, 'vaciar papelera');
+      }
+    } catch (e: any) {
+      return err(res, `El servidor de correo no ha dejado vaciar la papelera: ${explainMailConnectionError(e, 'imap')}`, 502);
+    } finally {
+      await client.logout().catch(() => undefined);
+    }
+
+    const carpetas = Array.from(new Set(['Trash', papelera].filter(Boolean)));
     const { rowCount } = await pool.query(
-      `DELETE FROM emails WHERE user_id=$1 ${accCond} AND folder='Trash'`,
-      params,
+      `DELETE FROM emails e WHERE e.user_id=$1 AND e.account_id=$2 AND e.folder = ANY($3::text[]) AND NOT ${CONSERVAR_CORREO}`,
+      [uid, accountId, carpetas],
     );
-    return ok(res, { deleted: rowCount ?? 0 });
+    const { rows: [c] } = await pool.query(
+      `SELECT COUNT(*)::int AS n FROM emails e WHERE e.account_id=$1 AND e.folder = ANY($2::text[])`, [accountId, carpetas]);
+    return ok(res, { deleted: rowCount ?? 0, enServidor, conservados: c?.n || 0 });
   } catch (e: any) { return err(res, e.message); }
 }
 

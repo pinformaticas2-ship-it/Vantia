@@ -3874,6 +3874,27 @@ export async function runMigrations(): Promise<void> {
       console.warn('⚠️  rutas de tramitación:', e?.message || e);
     }
 
+    // ── Tareas de etapa que volvían a aparecer (17/12/2026) ──
+    // Para no repetir una tarea de plantilla se miraba si existía la tarea:
+    // si alguien la borraba, al volver a la etapa o cambiar de ruta se creaba
+    // otra vez. Ahora queda apuntado que esa plantilla ya generó su tarea.
+    try {
+      await client.query(
+        `CREATE TABLE IF NOT EXISTS expediente_tareas_generadas (
+           expediente_id UUID NOT NULL REFERENCES expedientes(id) ON DELETE CASCADE,
+           plantilla_id  UUID NOT NULL,
+           created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+           PRIMARY KEY (expediente_id, plantilla_id))`);
+      await client.query(
+        `INSERT INTO expediente_tareas_generadas (expediente_id, plantilla_id)
+         SELECT DISTINCT t.expediente_id, t.plantilla_id FROM client_tasks t
+           JOIN expedientes e ON e.id = t.expediente_id
+          WHERE t.plantilla_id IS NOT NULL
+         ON CONFLICT DO NOTHING`);
+    } catch (e: any) {
+      console.warn('⚠️  tareas generadas:', e?.message || e);
+    }
+
     // ── Instagram: adjuntos, reacciones y «visto» en los mensajes (02/12/2026) ──
     try {
       for (const sql of [

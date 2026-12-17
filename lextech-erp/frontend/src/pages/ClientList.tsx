@@ -30,7 +30,7 @@ import AdjuntosModal from "../components/AdjuntosModal";
 import { EtapaSelect } from "../components/EtapaSelect";
 import ColumnVisibilityModal from "../components/ColumnVisibilityModal";
 import { UndoToast } from "../components/UndoToast";
-import { useUndoDelete } from "../lib/useUndoDelete";
+import { useUndoDelete, sinBorrandose, comprobarBorrado } from "../lib/useUndoDelete";
 import { aviso, proximamente } from "../lib/avisos";
 import { t } from '../lib/i18n';
 import { estadoCliente } from '../lib/estadoCliente';
@@ -1429,11 +1429,13 @@ export default function ClientList() {
   const [bajaConfirm, setBajaConfirm] = useState(false);                     // modal confirmar baja
   const [bajaLoading, setBajaLoading] = useState(false);                     // spinner baja
 
+  const fetchClientsRef = useRef<(silent?: boolean) => Promise<void>>(async () => {});
   const { pending: pendingClientDelete, startDelete: startClientDelete, undo: undoClientDelete, dismiss: dismissClientDelete } = useUndoDelete<any>({
     onDelete: async (id: string) => {
       const token = await getToken({ skipCache: true });
-      await fetch(`/api/entities/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      await comprobarBorrado(await fetch(`/api/entities/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }));
     },
+    onError: () => { void fetchClientsRef.current(true); },
   });
 
   // Borrado masivo (misma logica de deshacer; ids van concatenados por ","
@@ -1442,10 +1444,19 @@ export default function ClientList() {
   const { pending: pendingClientBulkDelete, startDelete: startClientBulkDelete, undo: undoClientBulkDelete, dismiss: dismissClientBulkDelete } = useUndoDelete<any[]>({
     onDelete: async (idsJoined: string) => {
       const token = await getToken({ skipCache: true });
-      await Promise.all(idsJoined.split(",").map(id =>
+      const res = await Promise.all(idsJoined.split(",").map(id =>
         fetch(`/api/entities/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } })
       ));
+      const fallos = res.filter((r) => !r.ok && r.status !== 404);
+      if (fallos.length) {
+        // Los que sí se borraron no deben volver; los que no, sí.
+        void fetchClientsRef.current(true);
+        await comprobarBorrado(fallos[0]).catch((e) => {
+          throw new Error(fallos.length === 1 ? e.message : t("{n} no se pudieron eliminar: {motivo}", { n: fallos.length, motivo: e.message }));
+        });
+      }
     },
+    onError: () => { void fetchClientsRef.current(true); },
   });
   const [showQuickTaskModal, setShowQuickTaskModal] = useState(false);
   const [quickTaskSaving, setQuickTaskSaving] = useState(false);
@@ -1546,7 +1557,7 @@ export default function ClientList() {
       // (su valor por defecto) y el resto quedaba invisible sin ningun aviso.
       const res   = await fetch("/api/entities?limit=5000", { headers: { Authorization: `Bearer ${token}` } });
       const result = await safeJson(res);
-      if (res.ok) setClients(result.data || []);
+      if (res.ok) setClients(sinBorrandose(result.data || []));
       else throw new Error(result.error || t("Error al obtener clientes"));
     } catch (err: any) {
       if (!silent) setError(err.message);
@@ -1555,6 +1566,7 @@ export default function ClientList() {
     }
   }, [getToken]);
 
+  fetchClientsRef.current = fetchClients;
   useEffect(() => { fetchClients(); }, [fetchClients]);
   useAutoRefresh(() => fetchClients(true), { intervalMs: 30_000 });
 

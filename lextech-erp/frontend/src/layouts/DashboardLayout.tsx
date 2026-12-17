@@ -52,6 +52,8 @@ const fuenteDeAviso = (id: string) =>
   : id.startsWith("vista-") ? "vistas" : id.startsWith("auto-") ? "auto" : id.startsWith("ig-") ? "ig" : "otro";
 import type { Modulo } from "../lib/useOrganizacion";
 import { t, t as tr, tn, idioma, locale as localeApp } from '../lib/i18n';
+import { aviso } from "../lib/avisos";
+import { comprobarBorrado, comprobarRespuesta } from "../lib/useUndoDelete";
 import { haceTiempo } from "../lib/haceTiempo";
 
 // Qué módulo de la matriz de permisos (Configuración → Gestión de usuarios →
@@ -696,12 +698,14 @@ function VantiaWidget({ pathname, getToken }: { pathname: string; getToken: (opt
     setShowMenu(false);
     try {
       const token = await getToken({ skipCache: true });
-      await fetch(`/api/vantia/chat/history?moduleId=${pathname}`, {
+      await comprobarBorrado(await fetch(`/api/vantia/chat/history?moduleId=${pathname}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
-      });
+      }));
       setMessages([greeting()]);
       setRetryText("");
+    } catch (e: any) {
+      aviso.error(e?.message || t("No se pudo borrar la conversación."));
     } finally {
       setClearing(false);
     }
@@ -1287,8 +1291,10 @@ function QuickLinksPanel({ getToken, onClose }: { getToken: () => Promise<string
     setDeletingId(id);
     try {
       const token = await getToken();
-      await fetch(`/api/quick-links/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      await comprobarBorrado(await fetch(`/api/quick-links/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }));
       setLinks(prev => prev.filter(l => l.id !== id));
+    } catch (e: any) {
+      aviso.error(e?.message || t("No se pudo eliminar."));
     } finally {
       setDeletingId(null);
     }

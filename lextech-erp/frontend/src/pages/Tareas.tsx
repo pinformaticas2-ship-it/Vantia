@@ -25,7 +25,8 @@ import { PlazoCalculator } from "../components/PlazoCalculator";
 import { createPortal } from "react-dom";
 import { EtapaSelect } from "../components/EtapaSelect";
 import BackButton from "../components/BackButton";
-import { confirmar } from "../lib/avisos";
+import { aviso, confirmar } from "../lib/avisos";
+import { comprobarBorrado, comprobarRespuesta } from "../lib/useUndoDelete";
 import { useAvisoSalida } from "../lib/borradores";
 import { t, t as tr } from '../lib/i18n';
 
@@ -244,11 +245,11 @@ function TaskPanel({
     setDeletingFile(fileId);
     try {
       const token = await getToken({ skipCache: true });
-      await fetch(`/api/tasks/${task.id}/files/${fileId}`, {
+      await comprobarBorrado(await fetch(`/api/tasks/${task.id}/files/${fileId}`, {
         method: "DELETE", headers: { Authorization: `Bearer ${token}` },
-      });
+      }));
       setFiles(prev => prev.filter(f => f.id !== fileId));
-    } catch {}
+    } catch (e: any) { aviso.error(e?.message || t("No se pudo eliminar.")); }
     setDeletingFile(null);
   };
 
@@ -1385,10 +1386,17 @@ export default function Tareas() {
     const ids = Array.from(selectedIds);
     setTasks(prev => prev.filter(t => !ids.includes(t.id)));
     setSelectedIds(new Set());
-    await Promise.all(ids.map(async id => {
+    const res = await Promise.all(ids.map(async id => {
       const token = await getToken({ skipCache: true });
-      return fetch(`/api/tasks/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      return fetch(`/api/tasks/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }).catch(() => null);
     }));
+    // Antes, si alguna no se borraba, volvía a aparecer sin decir nada.
+    const fallos = res.filter((r) => !r || (!r.ok && r.status !== 404));
+    if (fallos.length) {
+      const primero = fallos.find((r): r is Response => !!r);
+      const motivo = primero ? await comprobarBorrado(primero).then(() => "", (e) => e.message) : t("Sin conexión con el servidor.");
+      aviso.error(t("{n} no se pudieron eliminar: {motivo}", { n: fallos.length, motivo }));
+    }
     fetchTasks(true);
   }, [selectedIds, getToken, fetchTasks]);
 
@@ -1474,10 +1482,10 @@ export default function Tareas() {
     setSaving(true);
     try {
       const token = await getToken({ skipCache: true });
-      await fetch(`/api/tasks/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      await comprobarBorrado(await fetch(`/api/tasks/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }));
       setShowPanel(false); setEditTask(null);
       fetchTasks(true);
-    } catch {}
+    } catch (e: any) { aviso.error(e?.message || t("No se pudo eliminar.")); }
     finally { setSaving(false); }
   };
 

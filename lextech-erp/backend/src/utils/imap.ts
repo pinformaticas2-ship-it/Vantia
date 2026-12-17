@@ -709,6 +709,68 @@ export class ImapClient {
     const client = this.ensureClient();
     await client.messageMove(uid, trashFolder, { uid: true });
   }
+
+  /** La papelera REAL del buzón (\\Trash, o por nombre: «INBOX.Papelera»,
+   *  «Deleted Items»…). Antes se movía siempre a «Trash», que en muchos
+   *  servidores no existe: el correo seguía en la bandeja y volvía a salir. */
+  async findTrashFolder(): Promise<string | null> {
+    const carpetas = (await this.listFolders({ includeUnsubscribed: true })).filter((f) => !f.noSelect);
+    const porUso = carpetas.find((f) => /\\Trash/i.test(f.specialUse || '') || (f.flags || []).some((x) => /\\Trash/i.test(x)));
+    if (porUso) return porUso.path;
+    const NOMBRE = /^(inbox[./])?(trash|papelera|deleted|deleted items|deleted messages|elementos eliminados|eliminados|correo eliminado)$/i;
+    return carpetas.find((f) => NOMBRE.test(f.path) || NOMBRE.test(f.name))?.path || null;
+  }
+
+  /** Mueve un mensaje (la carpeta de origen ya seleccionada). Devuelve su UID
+   *  en el destino si el servidor lo dice (UIDPLUS), o null. */
+  async moveMessage(uid: number, destino: string): Promise<number | null> {
+    const client = this.ensureClient();
+    const r: any = await client.messageMove(uid, destino, { uid: true });
+    if (!r) throw new Error(`El servidor no ha movido el mensaje a «${destino}».`);
+    const nuevo = r.uidMap?.get?.(uid) ?? r.uidMap?.get?.(String(uid));
+    return nuevo ? Number(nuevo) : null;
+  }
+
+  /** Message-ID (sin <>) del mensaje con ese UID en la carpeta seleccionada:
+   *  null si ese UID ya no existe, '' si no tiene. Para no borrar nunca otro
+   *  mensaje por un UID desfasado. */
+  async messageIdOf(uid: number): Promise<string | null> {
+    const client = this.ensureClient();
+    const m: any = await client.fetchOne(String(uid), { envelope: true, uid: true }, { uid: true });
+    if (!m) return null;
+    return String(m.envelope?.messageId || '').replace(/[<>]/g, '').trim();
+  }
+
+  /** Borra para siempre UN mensaje (la carpeta ya seleccionada). Solo ese:
+   *  con UIDPLUS no purga otros marcados como borrados. */
+  async deleteForever(uid: number): Promise<void> {
+    const client = this.ensureClient();
+    const hecho = await client.messageDelete(uid, { uid: true });
+    if (!hecho) throw new Error('El servidor no ha borrado el mensaje.');
+  }
+
+  /** Vacía la carpeta ya seleccionada salvo los UID de `conservar`. Devuelve
+   *  cuántos borró. imapflow devuelve false (sin lanzar) si SEARCH falla:
+   *  entonces se lanza, para no dar por vacía una papelera que no lo está. */
+  async deleteAllExcept(conservar: Set<number>, conservarMessageIds: Set<string> = new Set()): Promise<number> {
+    const client = this.ensureClient();
+    const todos = await client.search({ all: true }, { uid: true });
+    if (todos === false || !Array.isArray(todos)) throw new Error('El servidor no ha devuelto la lista de mensajes de la papelera.');
+    // También se conservan por Message-ID (por si el UID guardado está desfasado).
+    const porId = new Set<number>();
+    if (conservarMessageIds.size && todos.length) {
+      for await (const m of client.fetch('1:*', { uid: true, envelope: true }, { uid: false }) as any) {
+        const mid = String(m?.envelope?.messageId || '').replace(/[<>]/g, '').trim();
+        if (mid && conservarMessageIds.has(mid)) porId.add(Number(m.uid));
+      }
+    }
+    const borrar = todos.map(Number).filter((u) => u > 0 && !conservar.has(u) && !porId.has(u));
+    for (let i = 0; i < borrar.length; i += 500) {
+      const hecho = await client.messageDelete(borrar.slice(i, i + 500).join(','), { uid: true });
+      if (!hecho) throw new Error('El servidor no ha vaciado la papelera.');
+    }
+    return borrar.length;
+  }
 }
 
 export async function testImapConnection(cfg: ImapConfig): Promise<void> {

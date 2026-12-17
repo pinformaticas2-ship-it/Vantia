@@ -11,6 +11,8 @@ import { VantiaHistoryModal } from '../components/VantiaHistoryPanel';
 import PanelDocumento from '../components/PanelDocumento';
 import { useIsMobile } from '../lib/useIsMobile';
 import { t } from '../lib/i18n';
+import { aviso } from "../lib/avisos";
+import { comprobarBorrado, comprobarRespuesta } from "../lib/useUndoDelete";
 
 // ─── Keyframe styles ──────────────────────────────────────────────────────────
 
@@ -596,12 +598,12 @@ export default function ChatIA() {
     setDeletingId(conv.id);
     try {
       const token = await getToken();
-      await fetch(resolveApiUrl(`/api/vantia/conversations/${conv.id}`), {
+      await comprobarBorrado(await fetch(resolveApiUrl(`/api/vantia/conversations/${conv.id}`), {
         method: 'DELETE', headers: { Authorization: `Bearer ${token}` },
-      });
+      }));
       setConversations(prev => prev.filter(c => c.id !== conv.id));
       if (activeId === conv.id) { setActiveModuleId(null); setActiveId(null); setMessages([]); }
-    } catch { /**/ } finally { setDeletingId(null); }
+    } catch (e: any) { aviso.error(e?.message || t("No se pudo eliminar.")); } finally { setDeletingId(null); }
   };
 
   // ── Attach text file ────────────────────────────────────────────────────────

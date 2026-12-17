@@ -27,6 +27,7 @@ import { LinkPreviewCard, firstUrlIn, textoSinEnlace } from "../components/LinkP
 import { useOrganizacion } from "../lib/useOrganizacion";
 import { TarjetaPersonaChat, abrirPerfilChat } from "../components/TarjetaPersonaChat";
 import { aviso, confirmar } from "../lib/avisos";
+import { comprobarBorrado, comprobarRespuesta } from "../lib/useUndoDelete";
 import { abrirPaleta } from "../components/PaletaComandos";
 import { t, t as tr } from '../lib/i18n';
 import { haceTiempo, localeApp } from "../lib/haceTiempo";
@@ -2549,7 +2550,8 @@ function PanelMiembros({ canal, sysUsers, getToken, currentUserId, onClose, onDM
   const removeM = async (uid: string) => {
     setActing(uid);
     const token = await getToken();
-    await fetch(`/api/chat/canales/${canal.id}/miembros/${uid}`, { method:"DELETE", headers:{Authorization:`Bearer ${token}`} });
+    try { await comprobarBorrado(await fetch(`/api/chat/canales/${canal.id}/miembros/${uid}`, { method:"DELETE", headers:{Authorization:`Bearer ${token}`} })); }
+    catch (e: any) { aviso.error(e?.message || t("No se pudo quitar.")); }
     await fetch_(); onRefresh(); setActing(null);
   };
 
@@ -5260,7 +5262,8 @@ export default function Chat() {
   const cerrarSesionExpediente = async () => {
     if (!canalActivo) return;
     const h = await hdr();
-    await fetch(`/api/chat/canales/${canalActivo.id}/sesion-expediente`, { method: "DELETE", headers: h });
+    try { await comprobarBorrado(await fetch(`/api/chat/canales/${canalActivo.id}/sesion-expediente`, { method: "DELETE", headers: h })); }
+    catch (e: any) { aviso.error(e?.message || t("No se pudo cerrar.")); return; }
     setSesionExpediente(null);
   };
 

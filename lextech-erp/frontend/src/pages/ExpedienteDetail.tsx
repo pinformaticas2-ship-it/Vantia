@@ -76,7 +76,7 @@ import { FilesTabPanel } from "../components/FilesTabPanel";
 import { EtapaSelect } from "../components/EtapaSelect";
 import BackButton from "../components/BackButton";
 import { UndoToast } from "../components/UndoToast";
-import { useUndoDelete } from "../lib/useUndoDelete";
+import { useUndoDelete, sinBorrandose, comprobarBorrado } from "../lib/useUndoDelete";
 import { PlazoCalculator } from "../components/PlazoCalculator";
 import { aviso, confirmar } from "../lib/avisos";
 import { confirmarAntesDeEnviar } from "../lib/preferencias";
@@ -412,8 +412,9 @@ function TabNotas({
   const { pending: pendingNotaDelete, startDelete: startNotaDelete, undo: undoNotaDelete, dismiss: dismissNotaDelete } = useUndoDelete<Nota>({
     onDelete: async (id: string) => {
       const headers = await authHeaders();
-      await fetch(`/api/expedientes/${expedienteId}/notes/${id}`, { method: "DELETE", headers });
+      await comprobarBorrado(await fetch(`/api/expedientes/${expedienteId}/notes/${id}`, { method: "DELETE", headers }));
     },
+    onError: () => { void cargarNotas(true); },
   });
 
   const authHeaders = useCallback(async (): Promise<Record<string, string>> => {
@@ -457,7 +458,7 @@ function TabNotas({
       const response = await fetch(`/api/expedientes/${expedienteId}/notes`, { headers });
       if (response.ok) {
         const data = await response.json();
-        setNotas(data.data || []);
+        setNotas(sinBorrandose(data.data || []));
       }
     } catch (error) {
       if (!silent) console.error("Error cargando notas expediente:", error);
@@ -851,9 +852,10 @@ function TabTareas({
   const { pending: pendingTareaDelete, startDelete: startTareaDelete, undo: undoTareaDelete, dismiss: dismissTareaDelete } = useUndoDelete<any>({
     onDelete: async (id: string) => {
       const token = await getToken({ skipCache: true });
-      await fetch(`/api/tasks/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      await comprobarBorrado(await fetch(`/api/tasks/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }));
       window.dispatchEvent(new CustomEvent("historial-changed"));
     },
+    onError: () => { void fetchTareas(); },
   });
 
   useEffect(() => {
@@ -897,7 +899,7 @@ function TabTareas({
       const res = await fetch(`/api/tasks/expediente/${expedienteId}`, { headers: { Authorization: `Bearer ${token}` } });
       const data = await safeJson(res);
       if (res.ok) {
-        setTareas((data.data || []).filter((t: any) => t.tipo !== "actuacion"));
+        setTareas(sinBorrandose((data.data || []).filter((t: any) => t.tipo !== "actuacion")));
       } else {
         setFetchError(data.error || t("Error al cargar tareas"));
       }
@@ -1605,8 +1607,9 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
   const { pending: pendingFileDelete, startDelete: startFileDelete, undo: undoFileDelete, dismiss: dismissFileDelete } = useUndoDelete<any>({
     onDelete: async (id: string) => {
       const token = await getToken({ skipCache: true });
-      await fetch(`/api/tasks/${taskId}/files/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      await comprobarBorrado(await fetch(`/api/tasks/${taskId}/files/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }));
     },
+    onError: () => { void loadFiles(true); },
   });
   const [editDocName, setEditDocName] = useState("");
   const [editAttachmentType, setEditAttachmentType] = useState("Sin clasificar");
@@ -1691,7 +1694,7 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
       const res = await fetch(`/api/tasks/${taskId}/files`, { headers: { Authorization: `Bearer ${token}` } });
       const data = await safeJson(res);
       if (res.ok) {
-        const fileList = data.data || [];
+        const fileList = sinBorrandose(data.data || []);
         setFiles(fileList);
         fileList.forEach((file: any) => {
           if (!file?.open_token) return;
