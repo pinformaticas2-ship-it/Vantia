@@ -421,7 +421,11 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
 
 // Arrancar servidor después de ejecutar migraciones
 runMigrations().then(() => {
-  app.listen(PORT, async () => {
+  // Subidas grandes (paquetes de migración de cientos de MB con conexiones
+  // de oficina): Node cortaba a los 5 min cualquier petición sin terminar y
+  // salía «Error interno del servidor». 30 min para recibirla.
+  setImmediate(() => { try { servidor.requestTimeout = 30 * 60 * 1000; } catch { /* sin servidor */ } });
+  const servidor = app.listen(PORT, async () => {
     console.log(`🛡️  VANTIA Backend corriendo en http://localhost:${PORT}`);
 
     // Validar formato de GEMINI_API_KEY en arranque
