@@ -171,13 +171,24 @@ async function importar(req: any, buffer: Buffer, simular: boolean, usarExistent
       if (!txt(c?.ref)) throw new Conflicto('Hay un cliente sin «ref» en el manifiesto.');
       if (!txt(d.first_name)) throw new Conflicto(`El cliente ${c.ref} no tiene nombre.`);
       const nif = nifNorm(d.nif_cif);
-      if (!nif) throw new Conflicto(`El cliente «${d.first_name} ${d.last_name || ''}» no tiene NIF.`);
       const nombre = [d.first_name, d.last_name].filter(Boolean).join(' ').trim();
-      const ya = await db.query(
-        `SELECT id, internal_number, TRIM(first_name || COALESCE(' ' || last_name, '')) AS nombre FROM entities
-          WHERE organizacion_id = $1 AND UPPER(REGEXP_REPLACE(COALESCE(nif_cif, ''), '[\\s.-]', '', 'g')) = $2 LIMIT 1`, [org, nif]);
+      // Sin NIF (18/12/2026): en otros programas hay familiares, personas
+      // mayores o con discapacidad sin NIF anotado. Antes se rechazaba el
+      // paquete entero; ahora se buscan por nombre completo entre los que
+      // tampoco tienen NIF y, si no están, se crean avisando de completarlo.
+      const ya = nif
+        ? await db.query(
+          `SELECT id, internal_number, TRIM(first_name || COALESCE(' ' || last_name, '')) AS nombre FROM entities
+            WHERE organizacion_id = $1 AND UPPER(REGEXP_REPLACE(COALESCE(nif_cif, ''), '[\\s.-]', '', 'g')) = $2 LIMIT 1`, [org, nif])
+        : await db.query(
+          `SELECT id, internal_number, TRIM(first_name || COALESCE(' ' || last_name, '')) AS nombre FROM entities
+            WHERE organizacion_id = $1 AND COALESCE(TRIM(nif_cif), '') = ''
+              AND UPPER(unaccent(REGEXP_REPLACE(TRIM(first_name || COALESCE(' ' || last_name, '')), '\\s+', ' ', 'g'))) = UPPER(unaccent(REGEXP_REPLACE($2, '\\s+', ' ', 'g'))) LIMIT 1`, [org, nombre]);
+      if (!nif) avisos.push(`El cliente «${nombre}» no tiene NIF: complétalo en su ficha.`);
       if (ya.rows.length) {
-        if (!usarExistentes) throw new Conflicto(`Ya existe en Vantia el cliente «${ya.rows[0].nombre}» (nº ${ya.rows[0].internal_number ?? '—'}) con el NIF ${d.nif_cif}. No se ha importado nada.`);
+        if (!usarExistentes) throw new Conflicto(nif
+          ? `Ya existe en Vantia el cliente «${ya.rows[0].nombre}» (nº ${ya.rows[0].internal_number ?? '—'}) con el NIF ${d.nif_cif}. No se ha importado nada.`
+          : `Ya existe en Vantia el cliente «${ya.rows[0].nombre}» (nº ${ya.rows[0].internal_number ?? '—'}), sin NIF y con el mismo nombre. No se ha importado nada.`);
         cliId.set(c.ref, ya.rows[0].id); cliNombre.set(c.ref, ya.rows[0].nombre);
         resumen.clientes_existentes++;
         avisos.push(`El cliente «${ya.rows[0].nombre}» ya existía: se ha enlazado sin cambiar su ficha.`);
