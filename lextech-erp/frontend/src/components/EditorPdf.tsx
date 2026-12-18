@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   X, Loader2, MousePointer2, Type, Highlighter, PenLine, Check, PenTool, Undo2, Trash2, RotateCw,
-  ZoomIn, ZoomOut, Save, Copy, Download, ExternalLink, ListChecks, AlertTriangle,
+  ZoomIn, ZoomOut, Save, Copy, Download, ExternalLink, ListChecks, AlertTriangle, Plus, Minus, UserPlus,
 } from "lucide-react";
 import { t } from "../lib/i18n";
 import { confirmar } from "../lib/avisos";
@@ -31,7 +31,20 @@ type Item =
   | { id: string; tipo: "resaltado"; pagina: number; x: number; y: number; w: number; h: number }
   | { id: string; tipo: "trazo"; pagina: number; puntos: [number, number][]; grosor: number; color: string }
   | { id: string; tipo: "marca"; pagina: number; x: number; y: number; tam: number }
-  | { id: string; tipo: "imagen"; pagina: number; x: number; y: number; w: number; h: number; png: string };
+  | { id: string; tipo: "imagen"; pagina: number; x: number; y: number; w: number; h: number; png: string; firmante?: string };
+
+// Firmantes del documento (18/12/2026): cada uno con su firma (y, si se pide,
+// su nombre, DNI y la fecha debajo); se puede colocar cada firma las veces
+// que haga falta y ajustar su tamaño.
+interface Firmante { id: string; nombre: string; png: string; aspecto: number }
+
+/** Tamaño inicial de una firma en el PDF según su forma (puntos de PDF). */
+function tamFirma(aspecto: number) {
+  const alto = aspecto >= 2.2 ? 60 : aspecto >= 1.2 ? 75 : 90;
+  let w = alto * aspecto;
+  if (w > 230) w = 230;
+  return { w, h: w / aspecto };
+}
 
 interface Campo { nombre: string; tipo: "texto" | "casilla" | "opciones" | "radio"; valor: string | boolean; opciones: string[]; soloLectura: boolean }
 interface Pagina { ancho: number; alto: number; vp: any; page: any }
@@ -74,7 +87,9 @@ export default function EditorPdf({ nombre, cargar, guardar, onCerrar, puedeCopi
   const [verCampos, setVerCampos] = useState(false);
   const [rotar, setRotar] = useState<Record<number, number>>({});
   const [quitar, setQuitar] = useState<Set<number>>(new Set());
-  const [firma, setFirma] = useState<{ png: string; aspecto: number } | null>(null);
+  const [firmantes, setFirmantes] = useState<Firmante[]>([]);
+  const [firmaActual, setFirmaActual] = useState<string | null>(null);
+  const firma = firmantes.find((f) => f.id === firmaActual) || null;
   const [pidiendoFirma, setPidiendoFirma] = useState(false);
   const [guardando, setGuardando] = useState<null | "encima" | "copia">(null);
   const contenedor = useRef<HTMLDivElement>(null);
@@ -180,7 +195,7 @@ export default function EditorPdf({ nombre, cargar, guardar, onCerrar, puedeCopi
   };
 
   // ── Dibujo sobre cada página ──────────────────────────────────────────────
-  const arrastre = useRef<null | { modo: "mover" | "resaltar" | "dibujar"; id: string; pagina: number; x0: number; y0: number; ox: number; oy: number }>(null);
+  const arrastre = useRef<null | { modo: "mover" | "resaltar" | "dibujar" | "escalar"; id: string; pagina: number; x0: number; y0: number; ox: number; oy: number }>(null);
   const local = (e: React.PointerEvent, el: HTMLElement) => { const r = el.getBoundingClientRect(); return [(e.clientX - r.left) / zoom, (e.clientY - r.top) / zoom] as [number, number]; };
 
   const alPulsarPagina = (e: React.PointerEvent<HTMLDivElement>, pagina: number) => {
@@ -197,9 +212,9 @@ export default function EditorPdf({ nombre, cargar, guardar, onCerrar, puedeCopi
       cambiar((p) => [...p, { id: nuevoId(), tipo: "marca", pagina, x: x - 7, y: y - 9, tam: 16 }]);
     } else if (herramienta === "firma") {
       if (!firma) { setPidiendoFirma(true); return; }
-      const w = 170, h = w / firma.aspecto;
+      const { w, h } = tamFirma(firma.aspecto);
       const id = nuevoId();
-      cambiar((p) => [...p, { id, tipo: "imagen", pagina, x: x - w / 2, y: y - h / 2, w, h, png: firma.png }]);
+      cambiar((p) => [...p, { id, tipo: "imagen", pagina, x: x - w / 2, y: y - h / 2, w, h, png: firma.png, firmante: firma.nombre }]);
       setSeleccion(id); setHerramienta("mano");
     } else if (herramienta === "resaltar" || herramienta === "dibujar") {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -218,6 +233,11 @@ export default function EditorPdf({ nombre, cargar, guardar, onCerrar, puedeCopi
       if (a.modo === "resaltar" && it.tipo === "resaltado") return { ...it, x: Math.min(a.x0, x), y: Math.min(a.y0, y), w: Math.abs(x - a.x0), h: Math.abs(y - a.y0) };
       if (a.modo === "dibujar" && it.tipo === "trazo") return { ...it, puntos: [...it.puntos, [x, y]] };
       if (a.modo === "mover" && "x" in it) return { ...it, x: x - a.ox, y: y - a.oy };
+      // Escalar una firma desde la esquina: mantiene la proporción (ox/oy = ancho/alto al empezar).
+      if (a.modo === "escalar" && it.tipo === "imagen") {
+        const w = Math.max(24, Math.min(560, a.ox + Math.max(x - a.x0, (y - a.y0) * (a.ox / a.oy))));
+        return { ...it, w, h: w * (a.oy / a.ox) };
+      }
       return it;
     }));
   };
@@ -238,6 +258,23 @@ export default function EditorPdf({ nombre, cargar, guardar, onCerrar, puedeCopi
     historial.current.push(items);
     arrastre.current = { modo: "mover", id: it.id, pagina: it.pagina, x0: x, y0: y, ox: x - it.x, oy: y - it.y };
   };
+
+  const empezarEscalar = (e: React.PointerEvent, it: Item) => {
+    e.stopPropagation();
+    if (it.tipo !== "imagen") return;
+    const pagEl = (e.currentTarget as HTMLElement).closest("[data-pagina]") as HTMLElement;
+    pagEl.setPointerCapture(e.pointerId);
+    const [x, y] = local(e as any, pagEl);
+    historial.current.push(items);
+    setSeleccion(it.id);
+    arrastre.current = { modo: "escalar", id: it.id, pagina: it.pagina, x0: x, y0: y, ox: it.w, oy: it.h };
+  };
+  /** Agrandar o achicar la firma seleccionada un 15 %, sin moverle el centro. */
+  const escalarSel = (factor: number) => cambiar((p) => p.map((it) => {
+    if (it.id !== seleccion || it.tipo !== "imagen") return it;
+    const w = Math.max(24, Math.min(560, it.w * factor)), h = w * (it.h / it.w);
+    return { ...it, x: it.x + (it.w - w) / 2, y: it.y + (it.h - h) / 2, w, h };
+  }));
 
   const botonH = (h: Herramienta, Icono: any, etiqueta: string) => (
     <button type="button" onClick={() => { setHerramienta(h); setSeleccion(null); if (h === "firma" && !firma) setPidiendoFirma(true); }} title={etiqueta}
@@ -289,7 +326,19 @@ export default function EditorPdf({ nombre, cargar, guardar, onCerrar, puedeCopi
             {[9, 10, 11, 12, 14, 16, 20, 24].map((n) => <option key={n} value={n}>{n} pt</option>)}
           </select>
         )}
-        {herramienta === "firma" && firma && <button type="button" onClick={() => setPidiendoFirma(true)} className="text-xs font-semibold text-slate-500 hover:text-slate-800">{t("Cambiar firma")}</button>}
+        {herramienta === "firma" && (
+          <div className="flex flex-wrap items-center gap-1">
+            {firmantes.map((f, i) => (
+              <button key={f.id} type="button" onClick={() => setFirmaActual(f.id)} title={t("Pulsa en el PDF para colocar esta firma")}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-xs font-semibold ${firmaActual === f.id ? "border-red-500 bg-red-50 text-red-700" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
+                <img src={f.png} alt="" className="h-4 max-w-[48px] object-contain" />{f.nombre || t("Firmante {n}", { n: i + 1 })}
+              </button>
+            ))}
+            <button type="button" onClick={() => setPidiendoFirma(true)} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800">
+              <UserPlus size={13} />{firmantes.length ? t("Añadir firmante") : t("Firmar")}
+            </button>
+          </div>
+        )}
         <span className="flex-1" />
         <button type="button" onClick={deshacer} title={t("Deshacer (Ctrl+Z)")} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"><Undo2 size={15} /></button>
         <button type="button" onClick={borrarSel} disabled={!seleccion} title={t("Quitar lo seleccionado (Supr)")} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 disabled:opacity-40"><Trash2 size={15} /></button>
@@ -318,7 +367,7 @@ export default function EditorPdf({ nombre, cargar, guardar, onCerrar, puedeCopi
               <PaginaPdf key={i} pg={pg} indice={i} zoom={zoom} cursor={cursor} items={items.filter((it) => it.pagina === i)}
                 seleccion={seleccion} editando={editando} rotacion={rotar[i] || 0} quitada={quitar.has(i)}
                 onPulsar={(e) => alPulsarPagina(e, i)} onMover={alMover} onSoltar={alSoltar}
-                onItem={empezarMover}
+                onItem={empezarMover} onEscalar={empezarEscalar} onMas={() => escalarSel(1.15)} onMenos={() => escalarSel(1 / 1.15)} onBorrar={borrarSel}
                 onTexto={(id, texto) => setItems((p) => p.map((it) => (it.id === id && it.tipo === "texto" ? { ...it, texto } : it)))}
                 onEditar={(id) => { setEditando(id); setSeleccion(id); }}
                 onFinTexto={(id) => { setEditando(null); setItems((p) => p.filter((it) => it.id !== id || it.tipo !== "texto" || it.texto.trim())); }}
@@ -358,8 +407,12 @@ export default function EditorPdf({ nombre, cargar, guardar, onCerrar, puedeCopi
       </div>
 
       {pidiendoFirma && (
-        <PedirFirma onCancelar={() => { setPidiendoFirma(false); if (!firma) setHerramienta("mano"); }}
-          onListo={(png, aspecto) => { setFirma({ png, aspecto }); setPidiendoFirma(false); setHerramienta("firma"); }} />
+        <PedirFirma numero={firmantes.length + 1} onCancelar={() => { setPidiendoFirma(false); if (!firma) setHerramienta("mano"); }}
+          onListo={(png, aspecto, nombre) => {
+            const id = nuevoId();
+            setFirmantes((l) => [...l, { id, png, aspecto, nombre }]);
+            setFirmaActual(id); setPidiendoFirma(false); setHerramienta("firma");
+          }} />
       )}
     </div>,
     document.body,
@@ -367,11 +420,12 @@ export default function EditorPdf({ nombre, cargar, guardar, onCerrar, puedeCopi
 }
 
 // ── Una página: lienzo de pdf.js + capa de anotaciones ──────────────────────
-function PaginaPdf({ pg, indice, zoom, cursor, items, seleccion, editando, rotacion, quitada, onPulsar, onMover, onSoltar, onItem, onTexto, onEditar, onFinTexto, onRotar, onQuitar }: {
+function PaginaPdf({ pg, indice, zoom, cursor, items, seleccion, editando, rotacion, quitada, onPulsar, onMover, onSoltar, onItem, onEscalar, onMas, onMenos, onBorrar, onTexto, onEditar, onFinTexto, onRotar, onQuitar }: {
   pg: Pagina; indice: number; zoom: number; cursor: string; items: Item[]; seleccion: string | null; editando: string | null;
   rotacion: number; quitada: boolean;
   onPulsar: (e: React.PointerEvent<HTMLDivElement>) => void; onMover: (e: React.PointerEvent<HTMLDivElement>) => void; onSoltar: () => void;
   onItem: (e: React.PointerEvent, it: Item) => void; onTexto: (id: string, texto: string) => void; onEditar: (id: string) => void; onFinTexto: (id: string) => void;
+  onEscalar: (e: React.PointerEvent, it: Item) => void; onMas: () => void; onMenos: () => void; onBorrar: () => void;
   onRotar: () => void; onQuitar: () => void;
 }) {
   const lienzo = useRef<HTMLCanvasElement>(null);
@@ -452,11 +506,33 @@ function PaginaPdf({ pg, indice, zoom, cursor, items, seleccion, editando, rotac
             <div key={it.id} data-item onPointerDown={(e) => onItem(e, it)} className={`absolute font-bold leading-none text-slate-900 ${seleccion === it.id ? "outline outline-1 outline-dashed outline-red-500" : ""}`}
               style={{ left: it.x * zoom, top: it.y * zoom, fontSize: it.tam * zoom, cursor: "move" }}>✔</div>
           );
-          if (it.tipo === "imagen") return (
-            <img key={it.id} data-item src={it.png} alt="" draggable={false} onPointerDown={(e) => onItem(e, it)}
-              className={`absolute ${seleccion === it.id ? "outline outline-1 outline-dashed outline-red-500" : ""}`}
-              style={{ left: it.x * zoom, top: it.y * zoom, width: it.w * zoom, height: it.h * zoom, cursor: "move" }} />
-          );
+          if (it.tipo === "imagen") {
+            const sel = seleccion === it.id;
+            const boton = "flex h-6 w-6 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100";
+            return (
+              <React.Fragment key={it.id}>
+                <img data-item src={it.png} alt="" draggable={false} onPointerDown={(e) => onItem(e, it)} title={it.firmante || undefined}
+                  className={`absolute ${sel ? "outline outline-1 outline-dashed outline-red-500" : "hover:outline hover:outline-1 hover:outline-dashed hover:outline-slate-300"}`}
+                  style={{ left: it.x * zoom, top: it.y * zoom, width: it.w * zoom, height: it.h * zoom, cursor: "move" }} />
+                {sel && (
+                  <>
+                    {/* Tirador de la esquina: arrastrar para cambiar el tamaño */}
+                    <div data-item onPointerDown={(e) => onEscalar(e, it)} title={t("Arrastra para cambiar el tamaño")}
+                      className="absolute h-3.5 w-3.5 rounded-sm border-2 border-white bg-red-500 shadow"
+                      style={{ left: (it.x + it.w) * zoom - 7, top: (it.y + it.h) * zoom - 7, cursor: "nwse-resize" }} />
+                    <div data-item onPointerDown={(e) => e.stopPropagation()}
+                      className="absolute flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-0.5 shadow-md"
+                      style={{ left: it.x * zoom, top: Math.max(0, it.y * zoom - 32) }}>
+                      <button type="button" onClick={onMenos} title={t("Más pequeña")} className={boton}><Minus size={13} /></button>
+                      <button type="button" onClick={onMas} title={t("Más grande")} className={boton}><Plus size={13} /></button>
+                      <button type="button" onClick={onBorrar} title={t("Quitar esta firma")} className={`${boton} hover:text-red-600`}><Trash2 size={13} /></button>
+                      {it.firmante && <span className="px-1.5 text-[10px] font-semibold text-slate-500">{it.firmante}</span>}
+                    </div>
+                  </>
+                )}
+              </React.Fragment>
+            );
+          }
           return null;
         })}
         {bloqueada && (
@@ -473,24 +549,66 @@ function PaginaPdf({ pg, indice, zoom, cursor, items, seleccion, editando, rotac
 
 // ── Firma a mano ────────────────────────────────────────────────────────────
 // Con la tableta Wacom STU (si está conectada) o con el ratón, el lápiz o el
-// dedo: el mismo panel que los recibos en efectivo (16/12/2026).
-function PedirFirma({ onCancelar, onListo }: { onCancelar: () => void; onListo: (png: string, aspecto: number) => void }) {
+// dedo: el mismo panel que los recibos en efectivo (16/12/2026). Cada firma es
+// de un firmante; opcionalmente lleva debajo su nombre, DNI/NIE y la fecha
+// (18/12/2026), dibujados en la misma imagen para que escalen con ella.
+const fechaHoraMadrid = () => new Date().toLocaleString("es-ES", {
+  timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+}).replace(",", "");
+
+async function firmaConPie(png: string, lineas: string[]): Promise<{ png: string; aspecto: number }> {
+  const img = await new Promise<HTMLImageElement>((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = png; });
+  const tam = Math.max(22, Math.round(img.height * 0.13));
+  const c = document.createElement("canvas");
+  const ctx = c.getContext("2d")!;
+  ctx.font = `${tam}px Helvetica, Arial, sans-serif`;
+  const anchoTexto = Math.max(0, ...lineas.map((l) => ctx.measureText(l).width));
+  c.width = Math.ceil(Math.max(img.width, anchoTexto + 8));
+  c.height = Math.ceil(img.height + lineas.length * tam * 1.3 + tam * 0.4);
+  ctx.drawImage(img, (c.width - img.width) / 2, 0);
+  ctx.font = `${tam}px Helvetica, Arial, sans-serif`;
+  ctx.fillStyle = "#334155";
+  ctx.textBaseline = "top";
+  ctx.textAlign = "center";
+  lineas.forEach((l, i) => ctx.fillText(l, c.width / 2, img.height + tam * 0.2 + i * tam * 1.3));
+  return { png: c.toDataURL("image/png"), aspecto: c.width / c.height };
+}
+
+function PedirFirma({ numero, onCancelar, onListo }: { numero: number; onCancelar: () => void; onListo: (png: string, aspecto: number, nombre: string) => void }) {
   const panel = useRef<PanelFirmaRef>(null);
   const [vacia, setVacia] = useState(true);
-  const listo = () => {
+  const [nombre, setNombre] = useState("");
+  const [dni, setDni] = useState("");
+  const [pie, setPie] = useState(true);
+  const listo = async () => {
     const f = panel.current?.firma();
-    if (f) onListo(f.png, f.aspecto);
+    if (!f) return;
+    const n = nombre.trim(), d = dni.trim().toUpperCase();
+    const lineas = pie ? [n, d && `DNI/NIE ${d}`, fechaHoraMadrid()].filter(Boolean) as string[] : [];
+    const final = lineas.length ? await firmaConPie(f.png, lineas).catch(() => f) : f;
+    onListo(final.png, final.aspecto, n);
   };
+  const listoRef = useRef(listo);
+  listoRef.current = listo;
+  const inp = "w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm";
   return (
     <div className="fixed inset-0 z-[10045] flex items-center justify-center bg-slate-900/40 p-4" onPointerDown={onCancelar}>
       <div className="w-full max-w-xl rounded-2xl bg-white p-5 shadow-2xl" onPointerDown={(e) => e.stopPropagation()}>
-        <p className="text-sm font-bold text-slate-900">{t("Tu firma")}</p>
+        <p className="text-sm font-bold text-slate-900">{numero > 1 ? t("Firmante {n}", { n: numero }) : t("Tu firma")}</p>
         <p className="mb-3 mt-0.5 text-xs text-slate-500">{t("Firma en la tableta Wacom, con el ratón o con el dedo. Después pulsa en el PDF donde quieras ponerla.")}</p>
+        <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-[2fr_1fr]">
+          <input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder={t("Nombre de quien firma (opcional)")} aria-label={t("Nombre de quien firma")} className={inp} />
+          <input value={dni} onChange={(e) => setDni(e.target.value)} placeholder={t("DNI/NIE (opcional)")} aria-label={t("DNI/NIE")} className={inp + " font-mono"} />
+        </div>
         <PanelFirma ref={panel} onCambio={(hay) => setVacia(!hay)}
-          enTableta={{ titulo: t("Firme y pulse Aceptar"), onAceptar: listo, onCancelar }} />
+          enTableta={{ titulo: nombre.trim() ? t("{n}: firme y pulse Aceptar", { n: nombre.trim() }) : t("Firme y pulse Aceptar"), onAceptar: () => void listoRef.current(), onCancelar }} />
+        <label className="mt-2 flex items-center gap-2 text-xs text-slate-600">
+          <input type="checkbox" checked={pie} onChange={(e) => setPie(e.target.checked)} className="accent-red-600" />
+          {t("Poner debajo de la firma el nombre, el DNI/NIE y la fecha")}
+        </label>
         <div className="mt-3 flex items-center justify-end gap-2">
           <button type="button" onClick={onCancelar} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">{t("Cancelar")}</button>
-          <button type="button" disabled={vacia} onClick={listo} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50">{t("Usar esta firma")}</button>
+          <button type="button" disabled={vacia} onClick={() => void listo()} className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50">{t("Usar esta firma")}</button>
         </div>
       </div>
     </div>

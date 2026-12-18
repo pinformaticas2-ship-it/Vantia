@@ -165,6 +165,18 @@ const PanelFirma = forwardRef<PanelFirmaRef, {
     return () => window.clearInterval(id);
   }, [pintarTableta]);
 
+  // Si cambia el texto de la tableta (p. ej. se escribe el nombre del
+  // firmante) y aún no se ha firmado, se repinta con el texto nuevo.
+  const tituloTableta = enTableta?.titulo;
+  useEffect(() => {
+    const tb = tableta.current;
+    if (!tb || !pantalla.current || actual.current || trazos.current.length) return;
+    const h = window.setTimeout(() => {
+      void pintarTableta(tb).then((ok) => (ok && deshabilitadoRef.current ? tb.tinta(false) : undefined)).catch(() => {});
+    }, 600);
+    return () => window.clearTimeout(h);
+  }, [tituloTableta, pintarTableta]);
+
   const pulsarBoton = useCallback((b: BotonStu) => {
     if (b === "borrar") borrarRef.current();
     else if (b === "aceptar") enTabletaRef.current?.onAceptar?.();

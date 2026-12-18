@@ -63,4 +63,10 @@ registrarEn({
   "Los botones también están en la pantalla de la tableta.": "The buttons are also on the pad's screen.",
   "¿Se ve en negativo? Invertir": "Looks inverted? Invert",
   "Marca la casilla de abajo para confirmar que has leído el documento.": "Tick the box below to confirm you have read the document.",
+  // Editor de PDF: varios firmantes y firmas ajustables (18/12/2026)
+  "Firmante {n}": "Signer {n}", "Añadir firmante": "Add signer", "Firmar": "Sign",
+  "Pulsa en el PDF para colocar esta firma": "Click on the PDF to place this signature",
+  "Arrastra para cambiar el tamaño": "Drag to resize", "Más pequeña": "Smaller", "Más grande": "Larger", "Quitar esta firma": "Remove this signature",
+  "Nombre de quien firma (opcional)": "Signer's name (optional)", "Nombre de quien firma": "Signer's name", "DNI/NIE (opcional)": "ID number (optional)",
+  "Poner debajo de la firma el nombre, el DNI/NIE y la fecha": "Add the name, ID number and date below the signature",
 });
