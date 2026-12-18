@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { CheckCircle2, FileSignature, Loader2, ShieldCheck } from "lucide-react";
+import { CheckCircle2, Clock, FileSignature, Loader2, ShieldCheck } from "lucide-react";
 import PanelFirma, { type PanelFirmaRef } from "../components/PanelFirma";
 import { t } from "../lib/i18n";
 
@@ -59,6 +59,25 @@ function PaginasPdf({ url }: { url: string }) {
   );
 }
 
+/** Varios firmantes (18/12/2026): quiénes firman y cómo va, sin datos de contacto. */
+function Firmantes({ lista, enOrden }: { lista: any[]; enOrden: boolean }) {
+  if (!lista?.length) return null;
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-4">
+      <p className="text-xs font-bold text-slate-500 mb-2">{enOrden ? t("Firman, en este orden:") : t("Firman este documento:")}</p>
+      <ul className="space-y-1">
+        {lista.map((f) => (
+          <li key={`${f.orden}-${f.nombre}`} className="flex items-center gap-2 text-sm">
+            {f.estado === "firmado" ? <CheckCircle2 size={14} className="text-emerald-600 shrink-0" /> : <Clock size={14} className="text-slate-400 shrink-0" />}
+            <span className={f.tu ? "font-bold text-slate-900" : "text-slate-700"}>{enOrden ? `${f.orden}. ` : ""}{f.nombre}{f.tu ? ` (${t("tú")})` : ""}</span>
+            <span className="text-xs text-slate-400">{f.estado === "firmado" ? t("firmado") : t("pendiente")}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function FirmarDocumento() {
   const { token } = useParams<{ token: string }>();
   const [info, setInfo] = useState<any>(null);
@@ -68,6 +87,7 @@ export default function FirmarDocumento() {
   const [acepto, setAcepto] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [firmado, setFirmado] = useState(false);
+  const [resultado, setResultado] = useState<{ firmados: number; total: number; completo: boolean } | null>(null);
 
   useEffect(() => {
     fetch(`/api/public/firma/${token}`).then((r) => r.json()).then((d) => {
@@ -84,6 +104,7 @@ export default function FirmarDocumento() {
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d?.success) throw new Error(t(d?.error || "No se pudo guardar la firma. Inténtalo de nuevo."));
       setFirmado(true);
+      if (d?.data?.total > 1) setResultado(d.data);
     } catch (e: any) { setError(e?.message); } finally { setEnviando(false); }
   };
 
@@ -106,13 +127,25 @@ export default function FirmarDocumento() {
             <CheckCircle2 size={36} className="mx-auto text-emerald-600" />
             <p className="text-lg font-bold text-slate-900">{t("Documento firmado")}</p>
             <p className="text-sm text-slate-600">{t("Gracias, {n}. El despacho ya tiene tu firma; puedes cerrar esta página.", { n: info.firmante })}</p>
+            {resultado && (
+              <p className="text-sm text-slate-500">{resultado.completo
+                ? t("Ya han firmado todos: el despacho tiene el documento completo.")
+                : t("Han firmado {a} de {b}. Cuando firmen todos, el despacho tendrá el documento completo.", { a: resultado.firmados, b: resultado.total })}</p>
+            )}
           </div>
         ) : info && info.estado !== "pendiente" ? (
           <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">{info.estado === "caducado" ? t("Este enlace ha caducado. Pide al despacho uno nuevo.") : t("Este enlace ya no está activo.")}</p>
         ) : info ? (
           <>
             <p className="text-sm text-slate-700">{t("Hola, {n}. Lee el documento y, si estás de acuerdo, fírmalo al final.", { n: info.firmante })}</p>
+            <Firmantes lista={info.firmantes} enOrden={info.enOrden} />
             <PaginasPdf url={`/api/public/firma/${token}/pdf`} />
+            {info.esperaA?.length ? (
+              <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+                <Clock size={16} className="shrink-0 mt-0.5" />
+                {t("Todavía no te toca firmar: antes tiene que firmar {n}. Puedes leer el documento; vuelve a este enlace cuando te avisen.", { n: info.esperaA.join(", ") })}
+              </p>
+            ) : (
             <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
               <h2 className="text-sm font-bold text-slate-900">{t("Tu firma")}</h2>
               <PanelFirma ref={panel} deshabilitado={enviando} onCambio={(hay) => setHayFirma(hay)}
@@ -135,6 +168,7 @@ export default function FirmarDocumento() {
               <p className="flex items-start gap-1.5 text-[11px] text-slate-500"><ShieldCheck size={13} className="shrink-0 mt-px" />
                 {t("Se guardan contigo la fecha y hora, tu dirección IP y la huella del documento, para que quede constancia de la firma.")}</p>
             </section>
+            )}
           </>
         ) : null}
       </main>

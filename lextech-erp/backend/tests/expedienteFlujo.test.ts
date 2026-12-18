@@ -233,3 +233,40 @@ test('antes de cerrar: avisa de lo pendiente', { skip }, async () => {
   assert.ok(res.body.data.tareas.pendientes >= 1);
   assert.equal(res.body.data.firmas.firmados, 1);
 });
+
+test('firma con varios firmantes en orden: cada uno espera su turno y al final sale un único PDF', { skip }, async () => {
+  const { PDFDocument } = await import('pdf-lib');
+  const doc = await PDFDocument.create(); doc.addPage([300, 300]).drawText('Contrato');
+  const archivo = await files.saveExpedienteAttachmentFromBuffer(expA, Buffer.from(await doc.save()), 'Contrato.pdf', 'application/pdf', 'prueba');
+  const c = await call(firmas.crearFirma, orgA, { params: { id: expA }, body: {
+    fileId: archivo.id, enOrden: true, enlaceBase: 'https://app.example.com',
+    firmantes: [{ nombre: 'Ana' }, { nombre: 'Berta', nif: '12345678z' }, { nombre: 'Carlos' }],
+  } });
+  assert.equal(c.status, 201, JSON.stringify(c.body));
+  const [A, B, C] = c.body.data.firmantes;
+  assert.deepEqual(c.body.data.firmantes.map((f: any) => f.orden), [1, 2, 3]);
+  // PNG de 60×30 (el mismo truco que en el test de una firma).
+  const zlib = await import('zlib');
+  const w = 60, h = 30; const raw = Buffer.alloc((w * 4 + 1) * h, 0);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * (w * 4 + 1) + 1 + x * 4; raw[i + 3] = (x + y) % 7 === 0 ? 255 : 0; }
+  const crc = (b: Buffer) => { let k = ~0; for (const v of b) { k ^= v; for (let j = 0; j < 8; j++) k = (k >>> 1) ^ (0xedb88320 & -(k & 1)); } return (~k) >>> 0; };
+  const chunk = (t: string, d: Buffer) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const cc = Buffer.alloc(4); cc.writeUInt32BE(crc(td)); return Buffer.concat([l, td, cc]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
+  const firma = 'data:image/png;base64,' + Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw, { level: 0 })), chunk('IEND', Buffer.alloc(0))]).toString('base64');
+
+  const verB = await call(firmas.verFirmaPublica, orgA, { params: { token: B.token } });
+  assert.deepEqual(verB.body.data.esperaA, ['Ana']);
+  const pronto = await call(firmas.firmarPublico, orgA, { params: { token: B.token }, body: { firma, acepto: true } });
+  assert.equal(pronto.status, 409, 'Berta no puede firmar antes que Ana');
+  for (const [f, n] of [[A, 1], [B, 2]] as const) {
+    const r = await call(firmas.firmarPublico, orgA, { params: { token: f.token }, body: { firma, acepto: true } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual([r.body.data.firmados, r.body.data.completo], [n, false]);
+  }
+  const ultimo = await call(firmas.firmarPublico, orgA, { params: { token: C.token }, body: { firma, acepto: true } });
+  assert.equal(ultimo.body.data.completo, true);
+  const { rows } = await pool.query(`SELECT DISTINCT signed_file_id FROM firmas_documentos WHERE grupo_id = $1`, [c.body.data.grupoId]);
+  assert.equal(rows.length, 1, 'un único PDF para los tres');
+  const { rows: [sf] } = await pool.query(`SELECT original_name FROM client_files WHERE id = $1`, [rows[0].signed_file_id]);
+  assert.equal(sf.original_name, 'Contrato (firmado por todos).pdf');
+});

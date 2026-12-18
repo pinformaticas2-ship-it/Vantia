@@ -70,4 +70,27 @@ registrarEn({
   "Nombre de quien firma (opcional)": "Signer's name (optional)", "Nombre de quien firma": "Signer's name", "DNI/NIE (opcional)": "ID number (optional)",
   "Poner debajo de la firma el nombre, el DNI/NIE y la fecha": "Add the name, ID number and date below the signature",
   "Poner debajo de la firma el nombre, el DNI/NIE, la fecha y hora y los datos de la firma": "Add the name, ID number, date and time and the signing details below the signature",
+  // Enviar a firmar a varias personas (18/12/2026)
+  "Manda un documento a firmar a una o varias personas, cada una con su enlace. El firmado vuelve solo a los adjuntos.":
+    "Send a document to one or more people to sign, each with their own link. The signed copy goes back to the attachments.",
+  "Esperando su turno": "Waiting for their turn", "{a} de {b} firmados": "{a} of {b} signed", "en orden": "in order",
+  "Anular el envío": "Cancel the request", "su correo sale cuando le toque": "their email goes out when it's their turn",
+  "¿Anular el envío a todos los firmantes?": "Cancel the request for all signers?",
+  "Los enlaces de todos dejarán de funcionar y las firmas ya hechas de este envío se descartan.": "Everyone's links will stop working and signatures already made for this request are discarded.",
+  "Quiénes firman": "Who signs", "Añadir otro firmante": "Add another signer", "Quitar firmante": "Remove signer",
+  "En orden": "In order", "A la vez": "At the same time",
+  "Cada uno recibe el enlace cuando firme el anterior.": "Each person gets the link once the previous one has signed.",
+  "Todos pueden firmar desde ya, en cualquier orden.": "Everyone can sign right away, in any order.",
+  "Enviárselo por correo a quien tenga correo, desde la cuenta del despacho": "Email it to those with an email address, from the firm's account",
+  "Preparar enlaces": "Prepare links", "correo enviado": "email sent",
+  "Listo. Estos son los enlaces personales de cada firmante:": "Done. These are each signer's personal links:",
+  "Firmarán en orden: a cada uno le llega cuando firme el anterior. ": "They will sign in order: each one receives it once the previous one has signed. ",
+  "Caducan en 30 días. Cuando firmen todos, el PDF con todas las firmas aparecerá en Adjuntos y te llegará un aviso.":
+    "They expire in 30 days. When everyone has signed, the PDF with all the signatures will appear in Attachments and you'll be notified.",
+  "Firman, en este orden:": "Signing, in this order:", "Firman este documento:": "Signing this document:", "tú": "you",
+  "firmado": "signed", "pendiente": "pending",
+  "Ya han firmado todos: el despacho tiene el documento completo.": "Everyone has signed: the firm has the complete document.",
+  "Han firmado {a} de {b}. Cuando firmen todos, el despacho tendrá el documento completo.": "{a} of {b} have signed. When everyone has signed, the firm will have the complete document.",
+  "Todavía no te toca firmar: antes tiene que firmar {n}. Puedes leer el documento; vuelve a este enlace cuando te avisen.":
+    "It's not your turn to sign yet: {n} has to sign first. You can read the document; come back to this link when you're notified.",
 });

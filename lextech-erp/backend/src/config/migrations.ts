@@ -4077,6 +4077,18 @@ export async function runMigrations(): Promise<void> {
         `CREATE INDEX IF NOT EXISTS idx_exp_vistas_user ON expediente_vistas_guardadas (organizacion_id, user_id)`,
         // Idioma del correo y de la página de firma (16/12/2026)
         `ALTER TABLE firmas_documentos ADD COLUMN IF NOT EXISTS idioma VARCHAR(5)`,
+        // Varios firmantes por envío (18/12/2026): misma «grupo_id», orden de
+        // firma (si en_orden, cada uno espera al anterior), la firma de cada
+        // uno hasta que firman todos y se genera un único PDF, y el correo
+        // que queda pendiente de mandar cuando le llega el turno.
+        `ALTER TABLE firmas_documentos ADD COLUMN IF NOT EXISTS grupo_id UUID`,
+        `ALTER TABLE firmas_documentos ADD COLUMN IF NOT EXISTS orden INTEGER NOT NULL DEFAULT 1`,
+        `ALTER TABLE firmas_documentos ADD COLUMN IF NOT EXISTS en_orden BOOLEAN NOT NULL DEFAULT FALSE`,
+        `ALTER TABLE firmas_documentos ADD COLUMN IF NOT EXISTS firma_png BYTEA`,
+        `ALTER TABLE firmas_documentos ADD COLUMN IF NOT EXISTS correo_pendiente BOOLEAN NOT NULL DEFAULT FALSE`,
+        `ALTER TABLE firmas_documentos ADD COLUMN IF NOT EXISTS mensaje TEXT`,
+        `ALTER TABLE firmas_documentos ADD COLUMN IF NOT EXISTS enlace_base VARCHAR(300)`,
+        `CREATE INDEX IF NOT EXISTS idx_firmas_documentos_grupo ON firmas_documentos (grupo_id) WHERE grupo_id IS NOT NULL`,
         // Adjuntos de tareas también en Drive/Dropbox del despacho (16/12/2026)
         `ALTER TABLE task_files ADD COLUMN IF NOT EXISTS storage_provider VARCHAR(20)`,
         `ALTER TABLE task_files ADD COLUMN IF NOT EXISTS drive_file_id VARCHAR(200)`,
