@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { t } from "../lib/i18n";
 import { confirmar } from "../lib/avisos";
+import { useUser } from "@clerk/clerk-react";
 import PanelFirma, { type PanelFirmaRef } from "./PanelFirma";
 
 // ── Editor de PDF dentro de Vantia (09/12/2026) ─────────────────────────────
@@ -36,10 +37,12 @@ type Item =
 // Firmantes del documento (18/12/2026): cada uno con su firma (y, si se pide,
 // su nombre, DNI y la fecha debajo); se puede colocar cada firma las veces
 // que haga falta y ajustar su tamaño.
-interface Firmante { id: string; nombre: string; png: string; aspecto: number }
+interface Firmante { id: string; nombre: string; png: string; aspecto: number; conPie: boolean }
 
 /** Tamaño inicial de una firma en el PDF según su forma (puntos de PDF). */
-function tamFirma(aspecto: number) {
+function tamFirma(aspecto: number, conPie = false) {
+  // Con el pie de datos debajo, más ancha para que el texto se lea (≈ 10 pt).
+  if (conPie) { const w = 230; return { w, h: w / aspecto }; }
   const alto = aspecto >= 2.2 ? 60 : aspecto >= 1.2 ? 75 : 90;
   let w = alto * aspecto;
   if (w > 230) w = 230;
@@ -212,7 +215,7 @@ export default function EditorPdf({ nombre, cargar, guardar, onCerrar, puedeCopi
       cambiar((p) => [...p, { id: nuevoId(), tipo: "marca", pagina, x: x - 7, y: y - 9, tam: 16 }]);
     } else if (herramienta === "firma") {
       if (!firma) { setPidiendoFirma(true); return; }
-      const { w, h } = tamFirma(firma.aspecto);
+      const { w, h } = tamFirma(firma.aspecto, firma.conPie);
       const id = nuevoId();
       cambiar((p) => [...p, { id, tipo: "imagen", pagina, x: x - w / 2, y: y - h / 2, w, h, png: firma.png, firmante: firma.nombre }]);
       setSeleccion(id); setHerramienta("mano");
@@ -407,10 +410,10 @@ export default function EditorPdf({ nombre, cargar, guardar, onCerrar, puedeCopi
       </div>
 
       {pidiendoFirma && (
-        <PedirFirma numero={firmantes.length + 1} onCancelar={() => { setPidiendoFirma(false); if (!firma) setHerramienta("mano"); }}
-          onListo={(png, aspecto, nombre) => {
+        <PedirFirma numero={firmantes.length + 1} documento={nombre} onCancelar={() => { setPidiendoFirma(false); if (!firma) setHerramienta("mano"); }}
+          onListo={(png, aspecto, nombre, conPie) => {
             const id = nuevoId();
-            setFirmantes((l) => [...l, { id, png, aspecto, nombre }]);
+            setFirmantes((l) => [...l, { id, png, aspecto, nombre, conPie }]);
             setFirmaActual(id); setPidiendoFirma(false); setHerramienta("firma");
           }} />
       )}
@@ -552,13 +555,17 @@ function PaginaPdf({ pg, indice, zoom, cursor, items, seleccion, editando, rotac
 // dedo: el mismo panel que los recibos en efectivo (16/12/2026). Cada firma es
 // de un firmante; opcionalmente lleva debajo su nombre, DNI/NIE y la fecha
 // (18/12/2026), dibujados en la misma imagen para que escalen con ella.
+// Fecha y hora con segundos, en hora de Madrid (la del equipo en el que se firma).
 const fechaHoraMadrid = () => new Date().toLocaleString("es-ES", {
-  timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
-}).replace(",", "");
+  timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit",
+}).replace(",", " a las") + " (hora de Madrid)";
+/** Referencia corta y única de cada firma, para poder citarla. */
+const refFirma = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+const corto = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 async function firmaConPie(png: string, lineas: string[]): Promise<{ png: string; aspecto: number }> {
   const img = await new Promise<HTMLImageElement>((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = png; });
-  const tam = Math.max(22, Math.round(img.height * 0.13));
+  const tam = Math.max(20, Math.round(img.height * 0.11));
   const c = document.createElement("canvas");
   const ctx = c.getContext("2d")!;
   ctx.font = `${tam}px Helvetica, Arial, sans-serif`;
@@ -574,7 +581,8 @@ async function firmaConPie(png: string, lineas: string[]): Promise<{ png: string
   return { png: c.toDataURL("image/png"), aspecto: c.width / c.height };
 }
 
-function PedirFirma({ numero, onCancelar, onListo }: { numero: number; onCancelar: () => void; onListo: (png: string, aspecto: number, nombre: string) => void }) {
+function PedirFirma({ numero, documento, onCancelar, onListo }: { numero: number; documento: string; onCancelar: () => void; onListo: (png: string, aspecto: number, nombre: string, conPie: boolean) => void }) {
+  const { user } = useUser();
   const panel = useRef<PanelFirmaRef>(null);
   const [vacia, setVacia] = useState(true);
   const [nombre, setNombre] = useState("");
@@ -584,9 +592,19 @@ function PedirFirma({ numero, onCancelar, onListo }: { numero: number; onCancela
     const f = panel.current?.firma();
     if (!f) return;
     const n = nombre.trim(), d = dni.trim().toUpperCase();
-    const lineas = pie ? [n, d && `DNI/NIE ${d}`, fechaHoraMadrid()].filter(Boolean) as string[] : [];
+    // Pie con todo lo que se sabe en el momento de firmar (18/12/2026).
+    const registra = user?.fullName || user?.primaryEmailAddress?.emailAddress || "";
+    const lineas = pie ? [
+      n && `Firmado por ${n}`,
+      d && `DNI/NIE ${d}`,
+      `Fecha: ${fechaHoraMadrid()}`,
+      `Firmado con ${f.dispositivo === "wacom" ? `tableta ${f.tableta || "Wacom STU"}` : "la pantalla del equipo"}`,
+      registra && `Registrado en Vantia por ${registra}`,
+      documento && `Documento: ${corto(documento, 48)}`,
+      `Ref. ${refFirma()}`,
+    ].filter(Boolean) as string[] : [];
     const final = lineas.length ? await firmaConPie(f.png, lineas).catch(() => f) : f;
-    onListo(final.png, final.aspecto, n);
+    onListo(final.png, final.aspecto, n, lineas.length > 0);
   };
   const listoRef = useRef(listo);
   listoRef.current = listo;
@@ -604,7 +622,7 @@ function PedirFirma({ numero, onCancelar, onListo }: { numero: number; onCancela
           enTableta={{ titulo: nombre.trim() ? t("{n}: firme y pulse Aceptar", { n: nombre.trim() }) : t("Firme y pulse Aceptar"), onAceptar: () => void listoRef.current(), onCancelar }} />
         <label className="mt-2 flex items-center gap-2 text-xs text-slate-600">
           <input type="checkbox" checked={pie} onChange={(e) => setPie(e.target.checked)} className="accent-red-600" />
-          {t("Poner debajo de la firma el nombre, el DNI/NIE y la fecha")}
+          {t("Poner debajo de la firma el nombre, el DNI/NIE, la fecha y hora y los datos de la firma")}
         </label>
         <div className="mt-3 flex items-center justify-end gap-2">
           <button type="button" onClick={onCancelar} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">{t("Cancelar")}</button>

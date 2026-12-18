@@ -24,11 +24,14 @@ const fechaHoraMadrid = () => new Date().toLocaleString("es-ES", {
   timeZone: "Europe/Madrid", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
 }).replace(",", " ·");
 
+/** La firma y con qué se hizo (18/12/2026: para dejarlo escrito junto a ella). */
+export interface InfoFirma { png: string; aspecto: number; dispositivo: "wacom" | "pantalla"; tableta?: string }
+
 export interface PanelFirmaRef {
   /** PNG recortado y con fondo transparente; null si no hay firma. */
   png: () => string | null;
   /** Igual que png(), con la proporción ancho/alto (para colocarla en un PDF). */
-  firma: () => { png: string; aspecto: number } | null;
+  firma: () => InfoFirma | null;
   borrar: () => void;
 }
 type Trazo = { x: number; y: number; p: number }[];
@@ -265,7 +268,7 @@ const PanelFirma = forwardRef<PanelFirmaRef, {
   };
   const presionPantalla = (e: React.PointerEvent) => (e.pointerType === "pen" && e.pressure > 0 ? e.pressure : 0.45);
 
-  const recortar = useCallback((): { png: string; aspecto: number } | null => {
+  const recortar = useCallback((): InfoFirma | null => {
       const validos = trazos.current.filter((tr) => tr.length > 1);
       if (!validos.length) return null;
       // Recorta al contorno de la firma con un margen.
@@ -277,7 +280,11 @@ const PanelFirma = forwardRef<PanelFirmaRef, {
       const out = document.createElement("canvas");
       out.width = w * 2; out.height = h * 2; // al doble, para que se vea nítida en el PDF
       out.getContext("2d")?.drawImage(canvasRef.current!, x0, y0, w, h, 0, 0, w * 2, h * 2);
-      return { png: out.toDataURL("image/png"), aspecto: Math.max(0.5, w / h) };
+      return {
+        png: out.toDataURL("image/png"), aspecto: Math.max(0.5, w / h),
+        dispositivo: usoWacom.current ? "wacom" : "pantalla",
+        tableta: usoWacom.current ? tableta.current?.nombre : undefined,
+      };
   }, []);
 
   useImperativeHandle(ref, () => ({

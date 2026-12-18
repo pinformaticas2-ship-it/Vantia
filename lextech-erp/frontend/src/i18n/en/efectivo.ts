@@ -69,4 +69,5 @@ registrarEn({
   "Arrastra para cambiar el tamaño": "Drag to resize", "Más pequeña": "Smaller", "Más grande": "Larger", "Quitar esta firma": "Remove this signature",
   "Nombre de quien firma (opcional)": "Signer's name (optional)", "Nombre de quien firma": "Signer's name", "DNI/NIE (opcional)": "ID number (optional)",
   "Poner debajo de la firma el nombre, el DNI/NIE y la fecha": "Add the name, ID number and date below the signature",
+  "Poner debajo de la firma el nombre, el DNI/NIE, la fecha y hora y los datos de la firma": "Add the name, ID number, date and time and the signing details below the signature",
 });
