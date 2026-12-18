@@ -95,9 +95,11 @@ export default function FirmarDocumento() {
     }).catch(() => setError(t("No se pudo conectar con el servidor.")));
   }, [token]);
 
-  const enviar = async () => {
+  // aceptado: al pulsar «Aceptar» en la tableta, donde se ve la declaración
+  // «He leído el documento y lo firmo», cuenta como marcar la casilla.
+  const enviar = async (aceptado = acepto) => {
     const firma = panel.current?.png();
-    if (!firma || !acepto) return;
+    if (!firma || !aceptado) return;
     setEnviando(true); setError(null);
     try {
       const r = await fetch(`/api/public/firma/${token}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ firma, acepto: true }) });
@@ -150,10 +152,13 @@ export default function FirmarDocumento() {
               <h2 className="text-sm font-bold text-slate-900">{t("Tu firma")}</h2>
               <PanelFirma ref={panel} deshabilitado={enviando} onCambio={(hay) => setHayFirma(hay)}
                 enTableta={{
-                  titulo: t("Firme y pulse Aceptar"),
+                  titulo: t("He leído el documento y lo firmo"),
+                  subtitulo: `${info.firmante}${info.nif ? ` (${info.nif})` : ""}`,
                   onAceptar: () => {
-                    if (!acepto) { setError(t("Marca la casilla de abajo para confirmar que has leído el documento.")); return; }
-                    void enviar();
+                    if (enviando) return;
+                    if (!panel.current?.png()) { setError(t("Firma en la tableta y luego pulsa Aceptar.")); return; }
+                    setAcepto(true);
+                    void enviar(true);
                   },
                 }} />
               <label className="flex items-start gap-2 text-sm text-slate-700">
@@ -161,7 +166,7 @@ export default function FirmarDocumento() {
                 <span>{t("He leído el documento y lo firmo como {n}{nif}.", { n: info.firmante, nif: info.nif ? ` (${info.nif})` : "" })}</span>
               </label>
               {error && <p className="text-sm text-red-700">{error}</p>}
-              <button type="button" onClick={() => void enviar()} disabled={!hayFirma || !acepto || enviando}
+              <button type="button" onClick={() => void enviar(acepto)} disabled={!hayFirma || !acepto || enviando}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-3 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-50">
                 {enviando ? <Loader2 size={16} className="animate-spin" /> : <FileSignature size={16} />}{t("Firmar")}
               </button>

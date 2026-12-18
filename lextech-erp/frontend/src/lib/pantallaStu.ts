@@ -11,7 +11,7 @@ export interface PantallaStu { bits: Uint8Array; yBotones: number; botones: Zona
 
 const ETIQUETA: Record<BotonStu, string> = { borrar: "Borrar", cancelar: "Cancelar", aceptar: "Aceptar" };
 
-export function pantallaConBotones(ancho: number, alto: number, o: { titulo?: string; fechaHora?: string; botones: BotonStu[]; invertir?: boolean }): PantallaStu {
+export function pantallaConBotones(ancho: number, alto: number, o: { titulo?: string; subtitulo?: string; fechaHora?: string; botones: BotonStu[]; invertir?: boolean }): PantallaStu {
   const c = document.createElement("canvas");
   c.width = ancho; c.height = alto;
   const ctx = c.getContext("2d")!;
@@ -26,10 +26,13 @@ export function pantallaConBotones(ancho: number, alto: number, o: { titulo?: st
   ctx.font = `bold ${Math.round(alto * 0.065)}px Arial, sans-serif`;
   ctx.textAlign = "left";
   ctx.fillText(titulo, Math.round(ancho * 0.03), Math.round(alto * 0.07), ancho * 0.94);
-  // Fecha y hora (17/12/2026), debajo del título
-  if (o.fechaHora) {
-    ctx.font = `${Math.round(alto * 0.06)}px Arial, sans-serif`;
-    ctx.fillText(o.fechaHora, Math.round(ancho * 0.03), Math.round(alto * 0.15), ancho * 0.94);
+  // Subtítulo (18/12/2026: p. ej. el nombre de quien firma) y fecha y hora (17/12/2026)
+  ctx.font = `${Math.round(alto * 0.06)}px Arial, sans-serif`;
+  let yTexto = 0.15;
+  for (const linea of [o.subtitulo, o.fechaHora]) {
+    if (!linea) continue;
+    ctx.fillText(linea.slice(0, 70), Math.round(ancho * 0.03), Math.round(alto * yTexto), ancho * 0.94);
+    yTexto += 0.075;
   }
 
   // Línea de firma con su «X»

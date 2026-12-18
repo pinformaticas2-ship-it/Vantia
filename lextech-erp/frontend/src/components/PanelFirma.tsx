@@ -42,6 +42,8 @@ const TINTA = "#0b1f4d";
 export interface EnTableta {
   /** Texto de arriba en la pantalla de la tableta. */
   titulo?: string;
+  /** Segunda línea (p. ej. el nombre de quien firma). */
+  subtitulo?: string;
   /** Botón «Aceptar» de la tableta (si no se da, no sale). */
   onAceptar?: () => void;
   /** Botón «Cancelar» de la tableta (si no se da, no sale). */
@@ -104,7 +106,7 @@ const PanelFirma = forwardRef<PanelFirmaRef, {
     let invertir = false;
     try { invertir = localStorage.getItem(CLAVE_INVERTIR) === "1"; } catch { /* sin almacenamiento */ }
     fechaPintada.current = fechaHoraMadrid();
-    const p = pantallaConBotones(tb.capacidad.pantallaAncho, tb.capacidad.pantallaAlto, { titulo: et.titulo, fechaHora: fechaPintada.current, botones, invertir });
+    const p = pantallaConBotones(tb.capacidad.pantallaAncho, tb.capacidad.pantallaAlto, { titulo: et.titulo, subtitulo: et.subtitulo, fechaHora: fechaPintada.current, botones, invertir });
     const ok = await tb.mostrarImagen1Bit(p.bits);
     pantalla.current = ok ? p : null;
     setBotonesTableta(ok);
@@ -170,7 +172,7 @@ const PanelFirma = forwardRef<PanelFirmaRef, {
 
   // Si cambia el texto de la tableta (p. ej. se escribe el nombre del
   // firmante) y aún no se ha firmado, se repinta con el texto nuevo.
-  const tituloTableta = enTableta?.titulo;
+  const tituloTableta = `${enTableta?.titulo || ""}|${enTableta?.subtitulo || ""}`;
   useEffect(() => {
     const tb = tableta.current;
     if (!tb || !pantalla.current || actual.current || trazos.current.length) return;

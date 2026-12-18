@@ -93,4 +93,7 @@ registrarEn({
   "Han firmado {a} de {b}. Cuando firmen todos, el despacho tendrá el documento completo.": "{a} of {b} have signed. When everyone has signed, the firm will have the complete document.",
   "Todavía no te toca firmar: antes tiene que firmar {n}. Puedes leer el documento; vuelve a este enlace cuando te avisen.":
     "It's not your turn to sign yet: {n} has to sign first. You can read the document; come back to this link when you're notified.",
+  // Aceptar la declaración desde la tableta (18/12/2026)
+  "He leído el documento y lo firmo": "I have read the document and I sign it",
+  "Firma en la tableta y luego pulsa Aceptar.": "Sign on the pad and then press Accept.",
 });
