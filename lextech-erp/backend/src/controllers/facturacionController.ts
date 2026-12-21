@@ -326,6 +326,15 @@ export const createFactura = async (req: any, res: Response) => {
         [result.rows[0].id, ids(vinc.apuntes), exp, organizacionId]);
     }
 
+    // Apuntes de la cuenta general del cliente incluidos en la factura (21/12/2026)
+    const cli = sanitizeText(clientId);
+    if (cli && ids(vinc.apuntesCliente).length) {
+      await pool.query(
+        `UPDATE cliente_apuntes SET factura_id = $1, updated_at = NOW()
+          WHERE id = ANY($2::uuid[]) AND cliente_id::text = $3 AND organizacion_id = $4 AND factura_id IS NULL`,
+        [result.rows[0].id, ids(vinc.apuntesCliente), cli, organizacionId]).catch((e) => console.warn('vincular cuenta cliente:', e?.message));
+    }
+
     // Auto-push to Quipu in background if connected
     const newId = result.rows[0].id;
     // Solo si el Quipu del usuario es de la organización de esta factura.

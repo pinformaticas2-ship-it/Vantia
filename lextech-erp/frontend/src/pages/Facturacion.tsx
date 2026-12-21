@@ -43,6 +43,7 @@ import { useOrganizacion } from "../lib/useOrganizacion";
 import { t } from '../lib/i18n';
 import MovimientosBancarios from "../components/bancos/MovimientosBancarios";
 import { TesoreriaResumen, TesoreriaPorFacturar } from "../components/tesoreria/TesoreriaNueva";
+import { FacturaSimpleForm, FacturasLista } from "../components/tesoreria/FacturasSimple";
 
 type FilterPeriod = "year" | "q1" | "q2" | "q3" | "q4" | "jan" | "feb" | "mar" | "apr" | "may" | "jun" | "jul" | "aug" | "sep" | "oct" | "nov" | "dec";
 type TabKey = "dashboard" | "por_facturar" | "analitica" | "facturas" | "gastos" | "presupuestos" | "contacts" | "bank_accounts" | "receipts" | "config";
@@ -2473,13 +2474,14 @@ function FacturacionContent() {
                   <ArrowLeft size={14} />{" "}{t("Volver")}</button>
               </div>
             ) : (
-              <FacturaWorkspacePage
-                initialValues={facturaRouteRecord ?? prefillFactura ?? undefined}
-                clients={clientes}
+              <FacturaSimpleForm
+                inicial={facturaRouteRecord ?? prefillFactura ?? undefined}
+                clientes={clientes}
                 expedientes={expedientes}
-                saving={saving}
-                onBack={closeFacturaWorkspace}
-                onSave={saveFacturaWorkspace}
+                facturas={facturas}
+                guardando={saving}
+                onCancelar={closeFacturaWorkspace}
+                onGuardar={(p) => void saveFacturaWorkspace(p).catch(() => {})}
               />
             )
           ) : (
@@ -2496,7 +2498,7 @@ function FacturacionContent() {
                   <p className="mt-2 max-w-3xl text-sm text-slate-500">{SECTION_META[tab].desc}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {tab === "facturas" && (
+                  {tab === ("facturas_antigua" as TabKey) && ( /* lista antigua: sustituida por FacturasLista (21/12/2026) */
                     <button onClick={() => openEditor("factura")} disabled={loading || saving} className="inline-flex items-center gap-2 rounded-xl bg-red-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-60">
                       <Plus size={14} />{" "}{t("Nueva factura")}</button>
                   )}
@@ -2520,7 +2522,15 @@ function FacturacionContent() {
 
             <div className="space-y-5 bg-slate-50/70 p-5">
               {tab === "por_facturar" && <TesoreriaPorFacturar />}
-              {(["facturas","gastos","presupuestos"] as TabKey[]).includes(tab) && <OdooSection
+              {tab === "facturas" && (
+                <FacturasLista
+                  facturas={facturas}
+                  onNueva={() => navigate("/dashboard/facturacion/facturas/nueva")}
+                  onEditar={(f) => navigate(`/dashboard/facturacion/facturas/${f.id}/editar`)}
+                  onCobrada={(f, cobrada) => void saveBillingRecord("factura", { ...f, estado: cobrada ? "cobrada" : "pendiente" }, f).catch(() => {})}
+                />
+              )}
+              {(["gastos","presupuestos"] as TabKey[]).includes(tab) && <OdooSection
                 title={t("Criterios de facturación")}
                 subtitle={t("Busca por cliente, expediente, número, proveedor o responsable y refina por área, estado, serie y cobro.")}
                 action={
@@ -3222,7 +3232,7 @@ function FacturacionContent() {
                 );
               })()}
 
-              {tab === "facturas" && (
+              {tab === ("facturas_antigua" as TabKey) && ( /* lista antigua: sustituida por FacturasLista (21/12/2026) */
                 <TableShell title={t("Facturas de cliente")} count={`${filteredFacturas.length} facturas`} headers={["Número", "Cliente", "Expediente", "Área", "Serie", "Vencimiento", "Total", "Estado", ""]}
                   mobileCards={filteredFacturas.map((row) => (
                     <FinanceRecordCard
