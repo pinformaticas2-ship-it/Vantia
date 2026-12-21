@@ -42,10 +42,11 @@ import { ReciboAcciones, ReciboBadge, type ReciboEstado } from "../components/Re
 import { useOrganizacion } from "../lib/useOrganizacion";
 import { t } from '../lib/i18n';
 import MovimientosBancarios from "../components/bancos/MovimientosBancarios";
+import { TesoreriaResumen, TesoreriaPorFacturar } from "../components/tesoreria/TesoreriaNueva";
 
 type FilterPeriod = "year" | "q1" | "q2" | "q3" | "q4" | "jan" | "feb" | "mar" | "apr" | "may" | "jun" | "jul" | "aug" | "sep" | "oct" | "nov" | "dec";
-type TabKey = "dashboard" | "analitica" | "facturas" | "gastos" | "presupuestos" | "contacts" | "bank_accounts" | "receipts" | "config";
-const TAB_KEYS: TabKey[] = ["dashboard", "analitica", "facturas", "gastos", "presupuestos", "contacts", "bank_accounts", "receipts", "config"];
+type TabKey = "dashboard" | "por_facturar" | "analitica" | "facturas" | "gastos" | "presupuestos" | "contacts" | "bank_accounts" | "receipts" | "config";
+const TAB_KEYS: TabKey[] = ["por_facturar", "dashboard", "analitica", "facturas", "gastos", "presupuestos", "contacts", "bank_accounts", "receipts", "config"];
 
 type QuipuContact = {
   id: string;
@@ -1736,9 +1737,10 @@ function FacturacionContent() {
   // facturación", cambia según la sección activa (título, breadcrumb, y el
   // único botón de acción que tiene sentido en esa pantalla).
   const SECTION_META: Record<TabKey, { crumb: string; title: string; desc: string }> = {
-    dashboard:     { crumb: "Vista general",  title: "Vista general de tesorería", desc: "Resumen de facturación, cobros y gastos del despacho." },
+    dashboard:     { crumb: "Resumen",        title: "Tesorería", desc: "Lo que falta por facturar, lo que está por cobrar y lo cobrado." },
+    por_facturar:  { crumb: "Por facturar",   title: "Por facturar", desc: "Trabajo y honorarios sin facturar, por expediente y por cliente." },
     analitica:     { crumb: "Analítica",      title: "Analítica financiera", desc: "Evolución de ingresos, gastos y facturación por cliente." },
-    facturas:      { crumb: "Facturas",       title: "Facturas", desc: "Gestiona las facturas emitidas por el despacho." },
+    facturas:      { crumb: "Facturas y cobros", title: "Facturas y cobros", desc: "Facturas emitidas y su estado de cobro (de Quipu si está conectado)." },
     gastos:        { crumb: "Gastos",         title: "Gastos", desc: "Registra y controla los gastos y proveedores del despacho." },
     presupuestos:  { crumb: "Presupuestos",   title: "Presupuestos", desc: "Presupuestos enviados a clientes." },
     receipts:      { crumb: "Pagos y Cobros", title: "Pagos y Cobros", desc: "Cobros pendientes y realizados." },
@@ -2510,19 +2512,15 @@ function FacturacionContent() {
               </div>
 
               {tab === "dashboard" && (
-                <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-6">
-                  <OdooMiniStat label={t("Facturado")} value={fmtEur(totalFacturado)} tone="blue" />
-                  <OdooMiniStat label={t("Cobrado")} value={fmtEur(totalCobrado)} tone="emerald" />
-                  <OdooMiniStat label={t("Pendiente de cobro")} value={fmtEur(totalPendiente)} tone="amber" />
-                  <OdooMiniStat label={t("Pagos pendientes")} value={fmtEur(pagosPendientes)} tone="red" />
-                  <OdooMiniStat label={t("Expedientes facturables")} value={String(expedientesFacturables)} tone="violet" />
-                  <OdooMiniStat label={t("Clientes con movimiento")} value={String(clientesFacturables)} tone="slate" />
+                <div className="mt-5">
+                  <TesoreriaResumen facturas={facturas} irA={(k) => navigate(`/dashboard/facturacion?tab=${k}`)} />
                 </div>
               )}
             </div>
 
             <div className="space-y-5 bg-slate-50/70 p-5">
-              {(["dashboard","facturas","gastos","presupuestos"] as TabKey[]).includes(tab) && <OdooSection
+              {tab === "por_facturar" && <TesoreriaPorFacturar />}
+              {(["facturas","gastos","presupuestos"] as TabKey[]).includes(tab) && <OdooSection
                 title={t("Criterios de facturación")}
                 subtitle={t("Busca por cliente, expediente, número, proveedor o responsable y refina por área, estado, serie y cobro.")}
                 action={
@@ -2730,7 +2728,7 @@ function FacturacionContent() {
                 </div>
               )}
 
-              {tab === "dashboard" && (
+              {tab === "analitica" && ( /* panel antiguo de la vista general: en Analítica mientras se reestructura */
                 <>
                   {/* ── Filtros de periodo ── */}
                   <div className="flex flex-wrap items-center justify-between gap-3">

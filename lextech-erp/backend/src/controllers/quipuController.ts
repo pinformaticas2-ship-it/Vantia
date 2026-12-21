@@ -507,7 +507,19 @@ function normalizeOwnerSlugInput(value: any): string {
   return candidate.replace(/^\/+|\/+$/g, '');
 }
 
-function mapQuipuStatus(status: string): string {
+// Estado de cobro (21/12/2026): Quipu lo da en payment_status (paid/pending/due)
+// y paid_at; «status» no lo trae, y todas las facturas entraban «pendiente».
+function mapQuipuStatus(status: any): string {
+  if (status && typeof status === 'object') {
+    const a = status;
+    const pago = String(a.payment_status || '').toLowerCase();
+    if (pago === 'paid' || a.paid_at) return 'cobrada';
+    if (pago === 'due' || pago === 'overdue') return 'vencida';
+    const vence = a.due_date ? new Date(a.due_date) : null;
+    if (pago === 'pending' && vence && vence.getTime() < Date.now() - 86_400_000) return 'vencida';
+    if (pago) return 'pendiente';
+    status = a.status;
+  }
   const s = String(status || '').toLowerCase();
   if (s === 'paid') return 'cobrada';
   if (s === 'overdue') return 'vencida';
@@ -819,7 +831,7 @@ export async function syncQuipuForUserInternal(userId: string): Promise<{
     const fecha = item?.attributes?.issue_date || item?.attributes?.issued_at || new Date().toISOString().slice(0, 10);
     const vencimiento = item?.attributes?.due_date || null;
     const total = Number(item?.attributes?.total_amount || item?.attributes?.total || 0);
-    const estado = mapQuipuStatus(item?.attributes?.status || '');
+    const estado = mapQuipuStatus(item?.attributes || {});
     try {
       const r = await pool.query(
         `INSERT INTO facturacion_facturas

@@ -255,7 +255,7 @@ export async function fetchQuipuBootstrap(settings: QuipuStoredSettings) {
   await sleep(2000);
 
   const invoices = await safe(() =>
-    fetchQuipuPaginatedList<any>(settings, `/invoices?sort=-issued_at&filter[issued_at_gteq]=${sinceStr}`, accessToken, 10));
+    fetchQuipuPaginatedList<any>(settings, `/invoices?sort=-issued_at&filter[issued_at_gteq]=${sinceStr}`, accessToken, 40));
   await sleep(2000);
 
   const receivedInvoices = await safe(() =>

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { getPorFacturar } from '../controllers/porFacturarController';
 import { requireAuth } from '../middleware/auth';
 import { requireModulePermission } from '../middleware/requireModulePermission';
 import { ibanDespacho } from '../utils/ibanDespacho';
@@ -30,6 +31,7 @@ const router = Router();
 router.use(requireModulePermission('facturacion'));
 
 router.get('/bootstrap', requireAuth, getBillingBootstrap);
+router.get('/por-facturar', requireAuth, getPorFacturar);
 
 router.post('/facturas', requireAuth, createFactura);
 router.put('/facturas/:id', requireAuth, updateFactura);
