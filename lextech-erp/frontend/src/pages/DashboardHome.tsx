@@ -1427,10 +1427,10 @@ export default function DashboardHome() {
                   </div>
                   <ul className="divide-y divide-slate-50">
                     {c.lista.map((x: any) => (
-                      <li key={x.id}>
-                        <button type="button" onClick={() => goTo(`/dashboard/expedientes/${x.id}?tab=economico`)} className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-slate-50">
+                      <li key={(x.es_cliente ? "cli-" : "") + x.id}>
+                        <button type="button" onClick={() => goTo(x.es_cliente ? `/dashboard/clientes/${x.id}?tab=economico` : `/dashboard/expedientes/${x.id}?tab=economico`)} className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-slate-50">
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-medium text-slate-800">{x.ref} · {x.descripcion || t("Sin descripción")}</span>
+                            <span className="block truncate text-sm font-medium text-slate-800">{x.es_cliente ? `${t("Cuenta del cliente")} · ${t("general, sin expediente")}` : `${x.ref} · ${x.descripcion || t("Sin descripción")}`}</span>
                             <span className="block truncate text-[11px] text-slate-500">{x.cliente || "—"}</span>
                           </span>
                           <span className="shrink-0 text-right text-[11px] leading-tight">

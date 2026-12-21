@@ -378,6 +378,24 @@ async function importar(req: any, buffer: Buffer, simular: boolean, usarExistent
 
     // ── 7. Apuntes económicos ──────────────────────────────────────────
     for (const a of m.apuntes) {
+      // Sin expediente pero con cliente: a la cuenta general del cliente
+      // (21/12/2026). MN Program lleva la cuenta por cliente: antes se copiaba
+      // en cada expediente suyo y contaba varias veces.
+      if (!a?.expediente_ref && a?.cliente_ref) {
+        const cid = cliId.get(a.cliente_ref);
+        if (!cid) throw new Conflicto(`El apunte «${a?.concepto}» es de un cliente que no está en el paquete.`);
+        const categoria = ['provision', 'gasto', 'honorario', 'otro'].includes(a.categoria) ? a.categoria : 'otro';
+        const tipo = categoria === 'provision' ? 'abono' : (a.tipo === 'abono' ? 'abono' : 'cargo');
+        const fid = a.factura_ref ? facturaId.get(a.factura_ref) : null;
+        const r = await db.query(
+          `INSERT INTO cliente_apuntes (organizacion_id, cliente_id, concepto, categoria, tipo, importe, fecha, notas, factura_id, created_by)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+          [org, cid, txt(a.concepto, 300) || '—', categoria, tipo, Number(a.importe || 0), fecha(a.fecha) || new Date().toISOString().slice(0, 10),
+           txt(a.notas), fid || null, userName]);
+        items.push({ tabla: 'cliente_apuntes', id: r.rows[0].id, origen: a.origen });
+        resumen.apuntes++;
+        continue;
+      }
       const x = expDe(a?.expediente_ref, `El apunte «${a?.concepto}»`);
       const categoria = ['provision', 'gasto', 'honorario', 'otro'].includes(a.categoria) ? a.categoria : 'otro';
       const tipo = categoria === 'provision' ? 'abono' : (a.tipo === 'abono' ? 'abono' : 'cargo');
@@ -521,7 +539,7 @@ async function anadidoDespues(loteId: string, org: string) {
   return rows[0];
 }
 
-const ORDEN_BORRADO = ['correos_adjuntos', 'expediente_apuntes', 'facturacion_facturas', 'client_tasks', 'notes',
+const ORDEN_BORRADO = ['correos_adjuntos', 'expediente_apuntes', 'cliente_apuntes', 'facturacion_facturas', 'client_tasks', 'notes',
   'expediente_clientes', 'expedientes', 'directorio_profesionales', 'entities'];
 
 // POST /api/migracion/lotes/:id/deshacer   { forzar?: true }

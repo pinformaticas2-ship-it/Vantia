@@ -133,3 +133,33 @@ export async function indicadoresDeExpedientes(organizacionId: string, ids?: str
   }
   return out;
 }
+
+// ── Cuenta general del cliente (21/12/2026) ──────────────────────────────────
+// Apuntes del cliente que no son de un expediente concreto, y sus facturas sin
+// expediente. Misma fórmula que la de un expediente (calcularEconomico).
+export async function cuentasDeClientes(organizacionId: string, clienteIds?: string[]): Promise<Map<string, Economico>> {
+  const filtro = clienteIds?.length ? `AND x.cliente_id = ANY($2::uuid[])` : '';
+  const filtroF = clienteIds?.length ? `AND f.client_id::text = ANY($2::text[])` : '';
+  const p = clienteIds?.length ? [organizacionId, clienteIds] : [organizacionId];
+  const [ap, fac] = await Promise.all([
+    pool.query(
+      `SELECT x.cliente_id, x.categoria, x.tipo, COALESCE(SUM(x.importe),0)::float AS total,
+              COALESCE(SUM(x.importe) FILTER (WHERE x.factura_id IS NULL),0)::float AS sin_facturar
+         FROM cliente_apuntes x WHERE x.organizacion_id = $1 ${filtro} GROUP BY 1, 2, 3`, p).catch(() => ({ rows: [] as any[] })),
+    pool.query(
+      `SELECT f.client_id AS cliente_id, COALESCE(SUM(f.total),0)::float AS facturado,
+              COALESCE(SUM(f.total) FILTER (WHERE f.estado = 'cobrada'),0)::float AS cobrado, COUNT(*)::int AS n
+         FROM facturacion_facturas f
+        WHERE f.organizacion_id = $1 AND f.expediente_id IS NULL AND f.client_id IS NOT NULL ${filtroF} GROUP BY 1`, p).catch(() => ({ rows: [] as any[] })),
+  ]);
+  const ids = new Set<string>([...ap.rows.map((r: any) => String(r.cliente_id)), ...fac.rows.map((r: any) => String(r.cliente_id))]);
+  const out = new Map<string, Economico>();
+  for (const id of ids) {
+    out.set(id, calcularEconomico(
+      ap.rows.filter((r: any) => String(r.cliente_id) === id),
+      {},
+      fac.rows.find((r: any) => String(r.cliente_id) === id) || {},
+    ));
+  }
+  return out;
+}

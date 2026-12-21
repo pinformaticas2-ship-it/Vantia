@@ -5,6 +5,7 @@ import {
   undoEntityImportBatch, getEntitiesCounterConfig, setEntitiesCounterConfig,
 } from '../controllers/entities';
 import noteRoutes from './noteRoutes';
+import { getCuentaCliente, createApunteCliente, updateApunteCliente, deleteApunteCliente } from '../controllers/clienteCuentaController';
 import { requireAuth } from '../middleware/auth';
 import { requireModulePermission } from '../middleware/requireModulePermission';
 import { uploadDNI } from './../middleware/upload';
@@ -27,6 +28,12 @@ router.post('/', requireAuth, uploadDNI.single('dni_image'), createEntity);
 router.put('/:id', requireAuth, updateEntity);
 router.patch('/:id', requireAuth, patchEntity);
 router.delete('/:id', requireAuth, deleteEntity);
+
+// Cuenta del cliente (general) junto con las de sus expedientes
+router.get('/:id/cuenta', requireAuth, getCuentaCliente);
+router.post('/:id/apuntes', requireAuth, createApunteCliente);
+router.put('/:id/apuntes/:apunteId', requireAuth, updateApunteCliente);
+router.delete('/:id/apuntes/:apunteId', requireAuth, deleteApunteCliente);
 
 // Montar rutas de notas bajo /api/entities/:id/notes
 router.use('/:id/notes', noteRoutes);

@@ -1,7 +1,7 @@
 import { Response } from 'express';
 import pool from '../config/database';
 import { resolveEffectivePermission, nivelCubre } from '../config/permissions';
-import { indicadoresDeExpedientes, IndicadoresExpediente } from '../services/expedientesIndicadores';
+import { cuentasDeClientes, indicadoresDeExpedientes, IndicadoresExpediente } from '../services/expedientesIndicadores';
 import { REMITENTE_JUZGADO } from './expedienteFlujoController';
 import { resolveUserName } from './activityController';
 
@@ -137,12 +137,26 @@ export async function verHoy(req: any, res: Response) {
         .slice(0, 8)
         .map((x: any) => ({ id: x.id, ref: x.ref, descripcion: x.descripcion, cliente: x.cliente_nombre, abogado: x.abogado_propio, mio: x.abogado_user_id === uid, dias: x.dias_sin_movimiento, ultima_actividad: x.ultima_actividad }));
       if (gestor) {
-        const deudas = conInd.filter((x: any) => Number(x.saldo) < -0.005 || Number(x.sin_facturar) > 0.005);
+        // Cuenta general de cada cliente (lo que no es de un expediente): una
+        // fila por cliente, contada una sola vez (21/12/2026).
+        const cuentas = await cuentasDeClientes(org).catch(() => new Map());
+        let generales: any[] = [];
+        if (cuentas.size) {
+          const { rows: nombres } = await pool.query(
+            `SELECT id, TRIM(COALESCE(NULLIF(commercial_name, ''), first_name || COALESCE(' ' || last_name, ''))) AS nombre
+               FROM entities WHERE organizacion_id = $1 AND id = ANY($2::uuid[])`, [org, [...cuentas.keys()]]);
+          const nom = new Map(nombres.map((r: any) => [String(r.id), r.nombre]));
+          generales = [...cuentas.entries()].filter(([id]) => nom.has(id)).map(([id, c]: [string, any]) => ({
+            id, cliente_id: id, es_cliente: true, ref: 'Cuenta del cliente', descripcion: 'Cuenta general (sin expediente)',
+            cliente_nombre: nom.get(id), saldo: c.saldo, sin_facturar: Math.round(c.sinFacturar * 100) / 100,
+          }));
+        }
+        const deudas = [...conInd, ...generales].filter((x: any) => Number(x.saldo) < -0.005 || Number(x.sin_facturar) > 0.005);
         cobros = {
           lista: deudas
             .sort((a: any, b: any) => (Math.max(-a.saldo, a.sin_facturar)) < (Math.max(-b.saldo, b.sin_facturar)) ? 1 : -1)
             .slice(0, 8)
-            .map((x: any) => ({ id: x.id, ref: x.ref, descripcion: x.descripcion, cliente: x.cliente_nombre, saldo: x.saldo, sin_facturar: x.sin_facturar })),
+            .map((x: any) => ({ id: x.id, ref: x.ref, descripcion: x.descripcion, cliente: x.cliente_nombre, saldo: x.saldo, sin_facturar: x.sin_facturar, es_cliente: !!x.es_cliente })),
           total_pendiente: Math.round(deudas.reduce((s: number, x: any) => s + Math.max(0, -Number(x.saldo || 0)), 0) * 100) / 100,
           total_sin_facturar: Math.round(deudas.reduce((s: number, x: any) => s + Number(x.sin_facturar || 0), 0) * 100) / 100,
         };

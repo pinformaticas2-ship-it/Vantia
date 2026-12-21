@@ -3874,6 +3874,32 @@ export async function runMigrations(): Promise<void> {
       console.warn('⚠️  rutas de tramitación:', e?.message || e);
     }
 
+    // ── Cuenta del cliente (21/12/2026) ──
+    // Además de la cuenta de cada expediente, la general del cliente: lo que
+    // no es de un asunto concreto (provisiones generales, honorarios por
+    // cliente como los lleva MN Program…). Se ve junto con las de sus
+    // expedientes y en «Pendiente de cobro» cuenta una sola vez.
+    try {
+      await client.query(
+        `CREATE TABLE IF NOT EXISTS cliente_apuntes (
+           id              UUID          PRIMARY KEY DEFAULT uuid_generate_v4(),
+           organizacion_id UUID          NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+           cliente_id      UUID          NOT NULL REFERENCES entities(id) ON DELETE CASCADE,
+           concepto        VARCHAR(300)  NOT NULL,
+           categoria       VARCHAR(20)   NOT NULL DEFAULT 'otro',
+           tipo            VARCHAR(10)   NOT NULL DEFAULT 'cargo' CHECK (tipo IN ('cargo', 'abono')),
+           importe         NUMERIC(12,2) NOT NULL DEFAULT 0,
+           fecha           DATE          NOT NULL DEFAULT CURRENT_DATE,
+           notas           TEXT,
+           factura_id      UUID,
+           created_by      VARCHAR(150)  NOT NULL DEFAULT 'SYSTEM',
+           created_at      TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+           updated_at      TIMESTAMPTZ   NOT NULL DEFAULT NOW())`);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_cliente_apuntes ON cliente_apuntes (organizacion_id, cliente_id, fecha DESC)`);
+    } catch (e: any) {
+      console.warn('⚠️  cuenta del cliente:', e?.message || e);
+    }
+
     // ── Tareas de etapa que volvían a aparecer (17/12/2026) ──
     // Para no repetir una tarea de plantilla se miraba si existía la tarea:
     // si alguien la borraba, al volver a la etapa o cambiar de ruta se creaba

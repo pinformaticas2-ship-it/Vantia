@@ -30,6 +30,7 @@ import { t, t as tr, tn } from '../lib/i18n';
 import { estadoCliente } from '../lib/estadoCliente';
 import { traducirActividad } from "../lib/actividad";
 import { AvisoChoqueFicha, aTexto, juntarObjetos, type Choque } from "../components/AvisoChoqueFicha";
+import CuentaCliente from "../components/CuentaCliente";
 
 // Cliente de la base de datos → valores del formulario de edición
 const formDesdeCliente = (c: any): Record<string, any> => ({
@@ -1943,6 +1944,7 @@ function TabEconomico({ clientId }: { clientId: string }) {
 
   return (
     <div className="space-y-5">
+      <CuentaCliente clienteId={clientId} />
       <div className="grid grid-cols-3 gap-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
           <div className="flex items-center gap-2 mb-3">

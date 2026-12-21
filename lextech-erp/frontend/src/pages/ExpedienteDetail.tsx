@@ -108,6 +108,7 @@ import { guardarSinPisar, enviarConVersion } from "../lib/guardarSinPisar";
 // ETIQUETAS_EXP: en lib/etiquetasCampos.ts (también la usa la lista).
 import { abrirEnEscritorio, abrirEnOffice, conectorConfirmado } from '../lib/abrirEnEscritorio';
 import EditorPdf, { esPdf } from '../components/EditorPdf';
+import { AvisoCuentaGeneral } from "../components/CuentaCliente";
 
 // ── Google Meet (vía Google Calendar) para el evento rápido del expediente ──
 // Mismas claves que el módulo Agenda (Agenda.tsx) para compartir la sesión
@@ -5507,6 +5508,7 @@ export default function ExpedienteDetail() {
                 <div className="space-y-5">
                   {/* Resumen: provisión, gastos, trabajo, saldo y «Facturar lo pendiente» */}
                   <EconomicoResumen expediente={exp} recarga={recargaEco} />
+                  <AvisoCuentaGeneral clienteId={exp.cliente_id} />
                   {/* Apuntes contables */}
                   <TabApuntesEconomicos key={recargaApuntes} expedienteId={id!} locked={exp?.estado === "cerrado" || exp?.estado === "archivado"} onCambio={alCambiar} />
                   {/* Pagos y cobros en efectivo con recibo firmado (Wacom STU o pantalla) */}
