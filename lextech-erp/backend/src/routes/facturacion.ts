@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getPorFacturar } from '../controllers/porFacturarController';
+import { listTarjetas, createTarjeta, updateTarjeta, deleteTarjeta, createCargo, updateCargo, deleteCargo } from '../controllers/tarjetasController';
 import { requireAuth } from '../middleware/auth';
 import { requireModulePermission } from '../middleware/requireModulePermission';
 import { ibanDespacho } from '../utils/ibanDespacho';
@@ -32,6 +33,15 @@ router.use(requireModulePermission('facturacion'));
 
 router.get('/bootstrap', requireAuth, getBillingBootstrap);
 router.get('/por-facturar', requireAuth, getPorFacturar);
+
+// Tarjetas del despacho y sus cargos (21/12/2026)
+router.get('/tarjetas', requireAuth, listTarjetas);
+router.post('/tarjetas', requireAuth, createTarjeta);
+router.put('/tarjetas/cargos/:cargoId', requireAuth, updateCargo);
+router.delete('/tarjetas/cargos/:cargoId', requireAuth, deleteCargo);
+router.put('/tarjetas/:id', requireAuth, updateTarjeta);
+router.delete('/tarjetas/:id', requireAuth, deleteTarjeta);
+router.post('/tarjetas/:id/cargos', requireAuth, createCargo);
 
 router.post('/facturas', requireAuth, createFactura);
 router.put('/facturas/:id', requireAuth, updateFactura);

@@ -3900,6 +3900,50 @@ export async function runMigrations(): Promise<void> {
       console.warn('⚠️  cuenta del cliente:', e?.message || e);
     }
 
+    // ── Tarjetas del despacho (21/12/2026) ──
+    // Las tarjetas de crédito/débito del despacho y lo que se paga con ellas.
+    // Del número solo se guardan los 4 últimos dígitos (nunca el número
+    // completo). Un cargo puede pasarse a la cuenta de un expediente como
+    // gasto/suplido: entonces se crea su apunte y se mantiene sincronizado.
+    try {
+      await client.query(
+        `CREATE TABLE IF NOT EXISTS tesoreria_tarjetas (
+           id              UUID          PRIMARY KEY DEFAULT uuid_generate_v4(),
+           organizacion_id UUID          NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+           nombre          VARCHAR(120)  NOT NULL,
+           banco           VARCHAR(120),
+           ultimos4        CHAR(4),
+           titular         VARCHAR(150),
+           tipo            VARCHAR(10)   NOT NULL DEFAULT 'credito' CHECK (tipo IN ('credito', 'debito')),
+           limite          NUMERIC(12,2),
+           dia_cargo       SMALLINT      CHECK (dia_cargo BETWEEN 1 AND 31),
+           activa          BOOLEAN       NOT NULL DEFAULT TRUE,
+           notas           TEXT,
+           created_by      VARCHAR(150)  NOT NULL DEFAULT 'SYSTEM',
+           created_at      TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+           updated_at      TIMESTAMPTZ   NOT NULL DEFAULT NOW())`);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_tes_tarjetas_org ON tesoreria_tarjetas (organizacion_id)`);
+      await client.query(
+        `CREATE TABLE IF NOT EXISTS tesoreria_tarjeta_cargos (
+           id              UUID          PRIMARY KEY DEFAULT uuid_generate_v4(),
+           organizacion_id UUID          NOT NULL REFERENCES organizaciones(id) ON DELETE CASCADE,
+           tarjeta_id      UUID          NOT NULL REFERENCES tesoreria_tarjetas(id) ON DELETE CASCADE,
+           fecha           DATE          NOT NULL DEFAULT CURRENT_DATE,
+           concepto        VARCHAR(300)  NOT NULL,
+           importe         NUMERIC(12,2) NOT NULL DEFAULT 0,
+           categoria       VARCHAR(20)   NOT NULL DEFAULT 'despacho',
+           expediente_id   UUID          REFERENCES expedientes(id) ON DELETE SET NULL,
+           apunte_id       UUID,
+           justificante    BOOLEAN       NOT NULL DEFAULT FALSE,
+           notas           TEXT,
+           created_by      VARCHAR(150)  NOT NULL DEFAULT 'SYSTEM',
+           created_at      TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
+           updated_at      TIMESTAMPTZ   NOT NULL DEFAULT NOW())`);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_tes_cargos ON tesoreria_tarjeta_cargos (organizacion_id, tarjeta_id, fecha DESC)`);
+    } catch (e: any) {
+      console.warn('⚠️  tarjetas del despacho:', e?.message || e);
+    }
+
     // ── Tareas de etapa que volvían a aparecer (17/12/2026) ──
     // Para no repetir una tarea de plantilla se miraba si existía la tarea:
     // si alguien la borraba, al volver a la etapa o cambiar de ruta se creaba

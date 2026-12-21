@@ -30,6 +30,8 @@ import {
   TrendingUp,
   Upload,
   Users,
+  Receipt,
+  FileText,
   X,
 } from "lucide-react";
 import { apiFetch } from "../lib/api";
@@ -44,10 +46,11 @@ import { t } from '../lib/i18n';
 import MovimientosBancarios from "../components/bancos/MovimientosBancarios";
 import { TesoreriaResumen, TesoreriaPorFacturar } from "../components/tesoreria/TesoreriaNueva";
 import { FacturaSimpleForm, FacturasLista } from "../components/tesoreria/FacturasSimple";
+import { TarjetasDespacho } from "../components/tesoreria/TarjetasDespacho";
 
 type FilterPeriod = "year" | "q1" | "q2" | "q3" | "q4" | "jan" | "feb" | "mar" | "apr" | "may" | "jun" | "jul" | "aug" | "sep" | "oct" | "nov" | "dec";
-type TabKey = "dashboard" | "por_facturar" | "analitica" | "facturas" | "gastos" | "presupuestos" | "contacts" | "bank_accounts" | "receipts" | "config";
-const TAB_KEYS: TabKey[] = ["por_facturar", "dashboard", "analitica", "facturas", "gastos", "presupuestos", "contacts", "bank_accounts", "receipts", "config"];
+type TabKey = "dashboard" | "por_facturar" | "tarjetas" | "analitica" | "facturas" | "gastos" | "presupuestos" | "contacts" | "bank_accounts" | "receipts" | "config";
+const TAB_KEYS: TabKey[] = ["por_facturar", "tarjetas", "dashboard", "analitica", "facturas", "gastos", "presupuestos", "contacts", "bank_accounts", "receipts", "config"];
 
 type QuipuContact = {
   id: string;
@@ -1747,7 +1750,8 @@ function FacturacionContent() {
     receipts:      { crumb: "Pagos y Cobros", title: "Pagos y Cobros", desc: "Cobros pendientes y realizados." },
     contacts:      { crumb: "Contactos",      title: "Contactos", desc: "Contactos de facturación sincronizados con Quipu." },
     bank_accounts: { crumb: "Cuentas",        title: "Cuentas bancarias", desc: "Saldos y movimientos de las cuentas del despacho: importa el extracto del banco y asigna cada movimiento a su expediente o factura." },
-    config:        { crumb: "Conexión Quipu", title: "Conexión con Quipu", desc: "Configura la integración con Quipu." },
+    tarjetas:      { crumb: "Tarjetas",       title: "Tarjetas del despacho", desc: "Lo que se paga con las tarjetas del despacho cada mes, y qué parte es de cada cliente." },
+    config:        { crumb: "Conexión Quipu", title: "Conexión con Quipu", desc: "Quipu lleva la facturación y la contabilidad; Vantia trae de allí las facturas y su estado de cobro." },
   };
 
   const loadBilling = useCallback(async () => {
@@ -2414,53 +2418,6 @@ function FacturacionContent() {
             </div>
           )}
 
-          {tab === "config" && (!quipuStatus.connected ? (
-            <div className="flex items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100">
-                  <LinkIcon size={16} className="text-amber-600" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-amber-800">{t("Conecta Quipu para completar la capa contable")}</p>
-                  <p className="mt-0.5 text-xs text-amber-600">{t("La pantalla ya trabaja con backend real del ERP; cuando conectes Quipu podrás preparar conciliación y sincronización de series, contactos y facturas.")}</p>
-                </div>
-              </div>
-              <button onClick={() => setShowQuipuModal(true)} className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-white hover:bg-amber-600">
-                <ExternalLink size={13} />{" "}{t("Conectar Quipu")}</button>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <p className="text-sm font-semibold text-emerald-800">{t("Quipu conectado")}</p>
-                  {isSilentSyncing && <span className="flex items-center gap-1 text-[11px] text-emerald-600"><Loader2 size={11} className="animate-spin" />{" "}{t("sincronizando…")}</span>}
-                </div>
-                <p className="mt-0.5 text-xs text-emerald-700">
-                  {quipuStatus.syncError
-                    ? <span className="text-red-600">{quipuStatus.syncError}</span>
-                    : quipuStatus.lastSyncAt
-                      ? t("Última sincronización: {v}", { v: fmtDateTime(quipuStatus.lastSyncAt) })
-                      : t("Sincronización pendiente")}
-                </p>
-                {quipuStatus.ownerSlug && (
-                  <p className="mt-1 text-xs text-emerald-700">{t("Owner slug activo:")}{" "}<span className="font-semibold">{quipuStatus.ownerSlug}</span>
-                  </p>
-                )}
-                {quipuStatus.syncSummary && (
-                  <p className="mt-1 text-xs text-emerald-700">{t("Contactos:")}{" "}{quipuStatus.syncSummary.contacts || 0}{" "}{t("· Facturas Quipu:")}{" "}{quipuStatus.syncSummary.invoices || 0}{" "}{t("· Importadas:")}{" "}{quipuStatus.syncSummary.importedToFacturacion ?? 0}{" "}{t("· Actualizadas:")}{" "}{quipuStatus.syncSummary.updatedInFacturacion ?? 0}
-                  </p>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                <button onClick={() => setShowQuipuModal(true)} disabled={saving} className="inline-flex items-center gap-2 rounded-xl border border-emerald-300 bg-white px-4 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60">
-                  <ExternalLink size={13} />{" "}{t("Editar conexion")}</button>
-                <button onClick={syncQuipu} disabled={saving} className="inline-flex items-center gap-2 rounded-xl border border-emerald-300 bg-white px-4 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60">
-                  <RefreshCw size={13} className={saving ? "animate-spin" : ""} />{" "}{t("Sincronizar")}</button>
-                <button onClick={disconnectQuipu} disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60">{t("Desconectar")}</button>
-              </div>
-            </div>
-          ))}
-
           {facturaRouteMode ? (
             loading ? (
               <div className="flex items-center justify-center gap-3 rounded-3xl border border-slate-200 bg-white px-6 py-6 shadow-[0_20px_80px_rgba(15,23,42,0.06)]">
@@ -2492,10 +2449,10 @@ function FacturacionContent() {
                   <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
                     <span>{t("Tesorería")}</span>
                     <span className="text-slate-300">/</span>
-                    <span className="text-red-600">{SECTION_META[tab].crumb}</span>
+                    <span className="text-red-600">{t(SECTION_META[tab].crumb)}</span>
                   </div>
-                  <h1 className="mt-3 text-xl font-bold tracking-tight text-slate-900">{SECTION_META[tab].title}</h1>
-                  <p className="mt-2 max-w-3xl text-sm text-slate-500">{SECTION_META[tab].desc}</p>
+                  <h1 className="mt-3 text-xl font-bold tracking-tight text-slate-900">{t(SECTION_META[tab].title)}</h1>
+                  <p className="mt-2 max-w-3xl text-sm text-slate-500">{t(SECTION_META[tab].desc)}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {tab === ("facturas_antigua" as TabKey) && ( /* lista antigua: sustituida por FacturasLista (21/12/2026) */
@@ -2522,6 +2479,7 @@ function FacturacionContent() {
 
             <div className="space-y-5 bg-slate-50/70 p-5">
               {tab === "por_facturar" && <TesoreriaPorFacturar />}
+              {tab === "tarjetas" && <TarjetasDespacho expedientes={expedientes} />}
               {tab === "facturas" && (
                 <FacturasLista
                   facturas={facturas}
@@ -2678,63 +2636,93 @@ function FacturacionContent() {
 
               {/* ══ CONFIGURACIÓN ═══════════════════════════════════════════════════ */}
               {tab === "config" && (
-                <div className="space-y-4 max-w-2xl">
-                  <OdooSection title={t("Conexión con Quipu")} subtitle={t("Gestiona las credenciales API para sincronizar facturas, contactos y cuentas bancarias.")}>
+                <div className="grid gap-5 lg:grid-cols-3">
+                  <div className="space-y-4 lg:col-span-2">
                     {quipuStatus.needsOrganizacion && (
-                      <div className="mb-3 flex items-start gap-3 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3">
-                        <AlertTriangle size={18} className="text-amber-600 shrink-0 mt-0.5" />
+                      <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+                        <AlertTriangle size={17} className="mt-0.5 shrink-0 text-amber-600" />
                         <p className="text-sm text-amber-900">{t("Ahora cada organización tiene su propia facturación y Quipu pertenece a la organización en la que se conecta. Si esta es la organización de tu Quipu, pulsa")}{" "}<b>{t("Conectar")}</b>{" "}{t("(no hace falta volver a escribir App ID ni App Secret, solo el owner_slug).")}</p>
                       </div>
                     )}
-                    {quipuStatus.connectedInOtherOrg ? (
-                      <div className="flex items-start gap-3 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3">
-                        <AlertTriangle size={18} className="text-amber-600 shrink-0 mt-0.5" />
-                        <p className="text-sm text-amber-900">{t("Tu Quipu está conectado en la organización")}{" "}<b>{quipuStatus.connectedInOtherOrg}</b>{t(". Cada organización tiene su propia facturación: cámbiate a ella para usarlo, o desconéctalo allí si quieres conectarlo en esta.")}</p>
-                      </div>
-                    ) : quipuStatus.connected ? (
-                      <div className="space-y-4">
-                        <div className="flex items-center gap-3 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3">
-                          <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
-                          <div>
-                            <p className="text-sm font-semibold text-emerald-800">{t("Quipu conectado")}</p>
-                            <p className="text-xs text-emerald-700 mt-0.5">
-                              {quipuStatus.lastSyncAt ? t("Última sincronización: {v}", { v: fmtDateTime(quipuStatus.lastSyncAt) }) : t("Sin sincronizar aún")}
-                            </p>
-                          </div>
+                    <div className="rounded-xl border border-slate-200 bg-white">
+                      <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-4">
+                        <span className={`h-2.5 w-2.5 rounded-full ${quipuStatus.connected ? "bg-emerald-500" : quipuStatus.connectedInOtherOrg ? "bg-amber-500" : "bg-slate-300"}`} />
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-slate-900">
+                            {quipuStatus.connected ? t("Quipu conectado") : quipuStatus.connectedInOtherOrg ? t("Conectado en otra organización") : t("Quipu sin conectar")}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {quipuStatus.connected
+                              ? (quipuStatus.syncError ? <span className="peligro text-red-600">{quipuStatus.syncError}</span>
+                                : quipuStatus.lastSyncAt ? t("Última sincronización: {v}", { v: fmtDateTime(quipuStatus.lastSyncAt) }) : t("Sin sincronizar aún"))
+                              : t("Las facturas se pueden hacer igualmente en Vantia; con Quipu se traen las de allí y su estado de cobro.")}
+                          </p>
                         </div>
-                        {quipuStatus.syncSummary && (
-                          <div className="grid grid-cols-3 gap-3">
-                            <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center">
-                              <p className="text-2xl font-bold text-slate-900">{quipuStatus.syncSummary.contacts || 0}</p>
-                              <p className="text-xs text-slate-500 mt-0.5">{t("Contactos")}</p>
-                            </div>
-                            <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center">
-                              <p className="text-2xl font-bold text-slate-900">{quipuStatus.syncSummary.invoices || 0}</p>
-                              <p className="text-xs text-slate-500 mt-0.5">{t("Facturas Quipu")}</p>
-                            </div>
-                            <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-center">
-                              <p className="text-2xl font-bold text-slate-900">{quipuStatus.syncSummary.numberingSeries || 0}</p>
-                              <p className="text-xs text-slate-500 mt-0.5">{t("Series")}</p>
-                            </div>
-                          </div>
-                        )}
-                        <div className="flex gap-3">
-                          <button onClick={syncQuipu} disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60">
-                            <RefreshCw size={14} className={saving ? "animate-spin" : ""} />{" "}{t("Sincronizar ahora")}</button>
-                          <button onClick={() => setShowQuipuModal(true)} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-                            <Settings size={14} />{" "}{t("Editar credenciales")}</button>
-                          <button onClick={disconnectQuipu} disabled={saving} className="peligro inline-flex items-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-60">
-                            <Trash2 size={14} />{" "}{t("Desconectar")}</button>
+                        {isSilentSyncing && <span className="flex items-center gap-1 text-xs text-slate-500"><Loader2 size={12} className="animate-spin" />{" "}{t("sincronizando…")}</span>}
+                        <div className="ml-auto flex flex-wrap gap-2">
+                          {quipuStatus.connected ? (
+                            <>
+                              <button onClick={syncQuipu} disabled={saving} className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60">
+                                <RefreshCw size={14} className={saving ? "animate-spin" : ""} />{" "}{t("Sincronizar ahora")}</button>
+                              <button onClick={() => setShowQuipuModal(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                                <Settings size={14} />{" "}{t("Editar credenciales")}</button>
+                              <button onClick={disconnectQuipu} disabled={saving} className="peligro inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-60">
+                                <Trash2 size={14} />{" "}{t("Desconectar")}</button>
+                            </>
+                          ) : !quipuStatus.connectedInOtherOrg && (
+                            <button onClick={() => setShowQuipuModal(true)} className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-red-700">
+                              <LinkIcon size={14} />{" "}{t("Conectar Quipu")}</button>
+                          )}
                         </div>
                       </div>
-                    ) : (
-                      <div className="space-y-4">
-                        <p className="text-sm text-slate-500">{t("Conecta con Quipu para sincronizar tu contabilidad automáticamente.")}</p>
-                        <button onClick={() => setShowQuipuModal(true)} className="inline-flex items-center gap-2 rounded-xl bg-red-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-800">
-                          <ExternalLink size={14} />{" "}{t("Conectar Quipu")}</button>
-                      </div>
-                    )}
-                  </OdooSection>
+
+                      {quipuStatus.connectedInOtherOrg ? (
+                        <p className="px-5 py-4 text-sm text-slate-600">{t("Tu Quipu está conectado en la organización")}{" "}<b>{quipuStatus.connectedInOtherOrg}</b>{t(". Cada organización tiene su propia facturación: cámbiate a ella para usarlo, o desconéctalo allí si quieres conectarlo en esta.")}</p>
+                      ) : quipuStatus.connected ? (
+                        <div className="grid grid-cols-2 divide-x divide-slate-100 sm:grid-cols-4">
+                          {[
+                            { n: quipuStatus.syncSummary?.invoices || 0, l: t("Facturas en Quipu") },
+                            { n: quipuStatus.syncSummary?.importedToFacturacion ?? 0, l: t("Importadas") },
+                            { n: quipuStatus.syncSummary?.contacts || 0, l: t("Contactos") },
+                            { n: quipuStatus.syncSummary?.numberingSeries || 0, l: t("Series") },
+                          ].map((k) => (
+                            <div key={k.l} className="px-5 py-4">
+                              <p className="text-xl font-semibold tabular-nums text-slate-900">{k.n}</p>
+                              <p className="text-xs text-slate-500">{k.l}</p>
+                            </div>
+                          ))}
+                          {quipuStatus.ownerSlug && <p className="col-span-2 border-t border-slate-100 px-5 py-3 text-xs text-slate-500 sm:col-span-4">{t("Cuenta de Quipu:")}{" "}<span className="font-medium text-slate-700">{quipuStatus.ownerSlug}</span></p>}
+                        </div>
+                      ) : (
+                        <ol className="space-y-3 px-5 py-4">
+                          {[
+                            [t("En Quipu, abre el apartado de la API en la configuración de tu cuenta"), t("y copia el App ID y el App Secret.")],
+                            [t("Pulsa «Conectar Quipu»"), t("y pégalos junto con el nombre de tu cuenta (owner_slug).")],
+                            [t("Vantia traerá tus facturas y si están cobradas."), t("Después se sincroniza solo; también puedes hacerlo a mano.")],
+                          ].map(([a, b], i) => (
+                            <li key={i} className="flex gap-3 text-sm">
+                              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-slate-200 text-xs font-semibold text-slate-500">{i + 1}</span>
+                              <span className="pt-0.5 text-slate-600"><span className="font-medium text-slate-800">{a}</span>{" "}{b}</span>
+                            </li>
+                          ))}
+                        </ol>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-slate-200 bg-white px-5 py-4">
+                    <p className="text-sm font-semibold text-slate-900">{t("Qué trae Quipu")}</p>
+                    <ul className="mt-3 space-y-2.5 text-sm text-slate-600">
+                      {[
+                        [Receipt, t("Las facturas emitidas, con su estado: cobrada, pendiente o vencida.")],
+                        [Users, t("Los contactos de facturación, para enlazarlos con tus clientes.")],
+                        [FileText, t("Las series de numeración de las facturas.")],
+                      ].map(([Ico, txt]: any, i) => (
+                        <li key={i} className="flex gap-2.5"><Ico size={15} className="mt-0.5 shrink-0 text-slate-400" /><span>{txt}</span></li>
+                      ))}
+                    </ul>
+                    <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">{t("La conexión es de esta organización: cada despacho conecta su propio Quipu.")}</p>
+                  </div>
                 </div>
               )}
 
