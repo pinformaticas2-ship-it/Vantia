@@ -1966,7 +1966,7 @@ function SidebarContent({ pathname, search, onClose, onSignOut, collapsed, onTog
                   // que contiene vantia-sidebar-slate.png, en cualquier organización).
                   <span className="h-6 w-6 rounded-md bg-slate-700/60 animate-pulse" />
                 ) : (
-                  <img src="/vantia-mark-96.png" alt={t("Dominica Legis")} className="h-6 w-6 object-contain" />
+                  <img src="/dominica-mark-96.png" alt={t("Dominica Legis")} className="h-6 w-6 object-contain" />
                 )}
               </span>
               {pendientesOtras > 0 && (
@@ -2002,7 +2002,7 @@ function SidebarContent({ pathname, search, onClose, onSignOut, collapsed, onTog
                 ) : !orgLoaded ? (
                   <span className="h-7 w-7 rounded-md bg-slate-700/60 animate-pulse" />
                 ) : (
-                  <img src="/vantia-mark-96.png" alt={t("Dominica Legis")} className="h-7 w-7 object-contain" />
+                  <img src="/dominica-mark-96.png" alt={t("Dominica Legis")} className="h-7 w-7 object-contain" />
                 )}
               </div>
               <div className="flex-1 min-w-0 text-left">

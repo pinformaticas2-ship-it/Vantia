@@ -7,8 +7,7 @@ import './index.css'
 import './lib/temasExtra.css'
 import './lib/temasOscuroColores.css'
 import { ClerkProvider } from '@clerk/clerk-react'
-import { clerkEs } from './lib/clerkEs'
-import { enGB } from '@clerk/localizations'
+import { clerkEs, clerkEn } from './lib/clerkEs'
 import { idioma, t, instalarTraduccionEnPantalla } from './lib/i18n';
 import { initClientIp, installBackendFetchShim, resolveApiUrl } from './lib/api'
 import { AppSegura, instalarCapturaGlobal } from './lib/errores'
@@ -42,7 +41,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <BrowserRouter> 
       <ClerkProvider
         publishableKey={PUBLISHABLE_KEY}
-        localization={idioma() === 'en' ? enGB : clerkEs}
+        localization={idioma() === 'en' ? clerkEn : clerkEs}
         appearance={{
           variables: {
             colorPrimary: '#1e2f45',

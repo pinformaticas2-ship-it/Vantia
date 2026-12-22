@@ -18,8 +18,8 @@ self.addEventListener("push", (event) => {
   const title = payload.title || "Dominica";
   const options = {
     body: payload.body || "",
-    icon: "/vantia-mark-192.png",
-    badge: "/vantia-mark-96.png",
+    icon: "/dominica-mark-192.png",
+    badge: "/dominica-mark-96.png",
     tag: payload.tag || undefined,
     renotify: Boolean(payload.tag),
     data: { url: payload.url || "/dashboard", dismissUrl: payload.dismissUrl || null },

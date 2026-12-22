@@ -1,4 +1,4 @@
-import { esES } from "@clerk/localizations";
+import { esES, enGB } from "@clerk/localizations";
 
 // La traducción española de Clerk deja sin traducir los avisos sobre la
 // fuerza de la contraseña (salían en inglés al registrarse). Aquí se completan.
@@ -42,7 +42,42 @@ const zxcvbn = {
   },
 };
 
+// El nombre de la aplicación en Clerk es el antiguo («VANTIA AI») y Clerk lo
+// mete en muchos textos («para continuar a {{applicationName}}»). Se pone
+// «Dominica» en todos, sin depender del panel de Clerk.
+function conNombre<T>(v: T): T {
+  if (typeof v === "string") return v.replace(/\{\{\s*applicationName\s*\}\}/g, "Dominica") as any;
+  if (Array.isArray(v)) return v.map(conNombre) as any;
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, conNombre(x)])) as any;
+  return v;
+}
+
+const baseEs: any = conNombre(esES);
 export const clerkEs = {
-  ...esES,
-  unstable__errors: { ...(esES as any).unstable__errors, zxcvbn },
+  ...baseEs,
+  formFieldLabel__emailAddress_username: "Correo o usuario",
+  formFieldInputPlaceholder__emailAddress_username: "nombre@despacho.es",
+  signIn: {
+    ...baseEs.signIn,
+    start: { ...baseEs.signIn?.start, title: "Bienvenido de nuevo", subtitle: "Entra con tu cuenta del despacho", actionText: "", actionLink: "" },
+  },
+  signUp: {
+    ...baseEs.signUp,
+    start: { ...baseEs.signUp?.start, title: "Crea tu cuenta", subtitle: "Para empezar a usar Dominica", actionText: "", actionLink: "" },
+  },
+  unstable__errors: { ...baseEs.unstable__errors, zxcvbn },
 } as typeof esES;
+
+const baseEn: any = conNombre(enGB);
+export const clerkEn = {
+  ...baseEn,
+  formFieldLabel__emailAddress_username: "Email or username",
+  signIn: {
+    ...baseEn.signIn,
+    start: { ...baseEn.signIn?.start, title: "Welcome back", subtitle: "Sign in with your firm account", actionText: "", actionLink: "" },
+  },
+  signUp: {
+    ...baseEn.signUp,
+    start: { ...baseEn.signUp?.start, title: "Create your account", subtitle: "To start using Dominica", actionText: "", actionLink: "" },
+  },
+} as typeof enGB;

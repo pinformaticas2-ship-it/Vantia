@@ -2,107 +2,21 @@
 import { SignedIn, SignedOut, SignIn, SignUp } from "@clerk/clerk-react";
 import { Link } from "react-router-dom";
 import { createPortal } from "react-dom";
-import { KeyRound } from "lucide-react";
-import VantiaBrand from "../components/VantiaBrand";
+import { KeyRound, CalendarClock, Mail, FileText, type LucideIcon } from "lucide-react";
+import VantiaBrand, { BrandMark, SERIF_MARCA } from "../components/VantiaBrand";
 import { aviso } from "../lib/avisos";
 import { t } from '../lib/i18n';
 
-const LEGAL_QUOTES = [
-  {
-    quote: "El tiempo y el consejo de un abogado son su stock comercial.",
-    author: "Abraham Lincoln",
-    years: "1809 - 1865",
-  },
-  {
-    quote: "Luchen por las cosas que les importan, pero haganlo de una forma que lleve a otros a unirse a ustedes.",
-    author: "Ruth Bader Ginsburg",
-    years: "1933 - 2020",
-  },
-  {
-    quote: "La ley es la razon suprema, implantada en la naturaleza, que ordena lo que debe hacerse y prohibe lo contrario.",
-    author: "Marco Tulio Ciceron",
-    years: "106 a.C. - 43 a.C.",
-  },
-  {
-    quote: "El derecho de un hombre a balancear su puno termina donde comienza la nariz del otro hombre.",
-    author: "Oliver Wendell Holmes Jr.",
-    years: "1841 - 1935",
-  },
-  {
-    quote: "La ley no se mantiene por si misma; cada institucion legal debe ser apoyada por la opinion publica y por la participacion activa de los ciudadanos.",
-    author: "Thurgood Marshall",
-    years: "1908 - 1993",
-  },
-  {
-    quote: "La justicia no tiene nada que ver con lo que sucede en una sala de audiencias; la justicia es lo que sale de ella.",
-    author: "Clarence Darrow",
-    years: "1857 - 1938",
-  },
-  {
-    quote: "Para que toda pena no sea un acto de violencia de uno o de muchos contra un ciudadano particular, debe ser esencialmente publica, pronta, necesaria, la minima de las posibles en las circunstancias dadas, proporcionada a los delitos y dictada por las leyes.",
-    author: "Cesare Beccaria",
-    years: "1738 - 1794",
-  },
-  {
-    quote: "La ley de las naciones es el respeto a la verdad y a la justicia.",
-    author: "Mahatma Gandhi",
-    years: "1869 - 1948",
-  },
-  {
-    quote: "Ningun poeta ha interpretado la naturaleza con tanta libertad como un abogado interpreta la verdad.",
-    author: "Jean Giraudoux",
-    years: "1882 - 1944",
-  },
-  {
-    quote: "No hay peor tiranía que la que se ejerce a la sombra de las leyes y con apariencia de justicia.",
-    author: "Montesquieu",
-    years: "1689 - 1755",
-  },
-  {
-    quote: "La injusticia en cualquier lugar es una amenaza a la justicia en todas partes.",
-    author: "Martin Luther King Jr.",
-    years: "1929 - 1968",
-  },
-  {
-    quote: "Para ser libres no basta con romper las propias cadenas; hay que vivir de forma que se respete y se haga crecer la libertad de los demás.",
-    author: "Nelson Mandela",
-    years: "1918 - 2013",
-  },
-  {
-    quote: "Es preferible que diez culpables escapen a que sufra un solo inocente.",
-    author: "William Blackstone",
-    years: "1723 - 1780",
-  },
-  {
-    quote: "Debemos ser un gobierno de leyes, y no de hombres.",
-    author: "John Adams",
-    years: "1735 - 1826",
-  },
-  {
-    quote: "La ley es la razón libre de toda pasión.",
-    author: "Aristóteles",
-    years: "384 a.C. - 322 a.C.",
-  },
-  {
-    quote: "La justicia es la voluntad constante y perpetua de dar a cada uno lo suyo.",
-    author: "Ulpiano",
-    years: "170 - 228",
-  },
-  {
-    quote: "Se dice que la luz del sol es el mejor de los desinfectantes.",
-    author: "Louis Brandeis",
-    years: "1856 - 1941",
-  },
-  {
-    quote: "La justicia retrasada es justicia denegada.",
-    author: "William Gladstone",
-    years: "1809 - 1898",
-  },
-  {
-    quote: "Si eres neutral en situaciones de injusticia, has elegido el lado del opresor.",
-    author: "Desmond Tutu",
-    years: "1931 - 2021",
-  },
+// Frases cortas y de autoría conocida (22/12/2026): antes había 19, casi todas
+// sin tildes y alguna que no pegaba en un despacho; además ocupaban media pantalla.
+const LEGAL_QUOTES: { quote: string; author: string }[] = [
+  { quote: "La justicia es la voluntad constante y perpetua de dar a cada uno lo suyo.", author: "Ulpiano" },
+  { quote: "La ley es la razón libre de toda pasión.", author: "Aristóteles" },
+  { quote: "No hay peor tiranía que la que se ejerce a la sombra de las leyes y con apariencia de justicia.", author: "Montesquieu" },
+  { quote: "La injusticia en cualquier lugar es una amenaza a la justicia en todas partes.", author: "Martin Luther King Jr." },
+  { quote: "Es preferible que diez culpables escapen a que sufra un solo inocente.", author: "William Blackstone" },
+  { quote: "Debemos ser un gobierno de leyes, y no de hombres.", author: "John Adams" },
+  { quote: "Se dice que la luz del sol es el mejor de los desinfectantes.", author: "Louis D. Brandeis" },
 ];
 
 export default function PublicLanding() {
@@ -110,58 +24,46 @@ export default function PublicLanding() {
     // En escritorio la página mide exactamente la pantalla: el panel izquierdo no
     // se estira ni se mueve cuando el formulario de la derecha crece (registro).
     <div className="min-h-screen lg:h-screen flex font-sans bg-[#f4efe6]">
-      <div className="hidden lg:flex lg:h-screen w-1/2 relative overflow-hidden flex-col justify-between p-16 text-white bg-[#1d2735]">
-        <div className="absolute inset-0 z-0">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(215,192,138,0.18),_transparent_34%),radial-gradient(circle_at_bottom_left,_rgba(59,89,122,0.34),_transparent_40%)]" />
-          <div className="absolute top-[-10%] right-[-10%] w-[500px] h-[500px] rounded-full border border-[#d7c08a]/15" />
-          <div className="absolute bottom-[-10%] left-[-10%] w-[500px] h-[500px] rounded-full border border-white/8" />
+      <div className="hidden lg:flex lg:h-screen w-1/2 relative overflow-hidden flex-col justify-between px-16 py-14 text-white bg-[linear-gradient(160deg,#1b2638_0%,#16202f_100%)]">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(215,192,138,0.12),_transparent_40%)]" />
+
+        <div className="relative z-10 max-w-xl">
+          <VantiaBrand size={40} theme="dark" />
+          <p className="mt-10 text-[42px] leading-[1.1] font-medium" style={{ fontFamily: SERIF_MARCA }}>
+            {t("El despacho entero,")}<br /><em className="text-[#d7c08a]">{t("en un solo sitio.")}</em>
+          </p>
+          <p className="mt-5 max-w-md text-[15px] leading-relaxed text-[#c9d2de]">
+            {t("Expedientes, plazos, correo, documentos y facturación, conectados entre sí y con un asistente que conoce tus asuntos.")}
+          </p>
         </div>
 
-        <div className="relative z-10 w-full max-w-xl">
-          <div className="mb-8 inline-flex rounded-full border border-white/20 bg-black/20 px-3 py-1 text-xs font-bold uppercase tracking-[0.24em] text-[#fff1c9]">{t("Plataforma legal")}</div>
-
-          <QuoteRotator />
-
-          <p className="mt-6 max-w-md text-lg leading-relaxed text-white">{t("Automatización de expedientes, investigación con IA y gestión integral en una sola plataforma segura.")}</p>
+        <div className="relative z-10 max-w-xl space-y-4">
+          <Funcion icon={CalendarClock} titulo={t("Ningún plazo se escapa")} texto={t("Los plazos se calculan con los festivos de cada partido judicial y avisan antes de vencer.")} />
+          <Funcion icon={Mail} titulo={t("Cada correo en su expediente")} texto={t("Las notificaciones y correos llegan al expediente que toca, sin copiar ni pegar.")} />
+          <Funcion icon={FileText} titulo={t("Escritos en minutos")} texto={t("Plantillas que se rellenan solas con los datos del cliente y del expediente.")} />
         </div>
 
-        <div className="relative z-10 w-full max-w-xl space-y-3">
-          <FeatureCard
-            emoji="🛡️"
-            title={t("Seguridad Zero-Trust")}
-            desc={t("Cada expediente viaja y se guarda bajo el mismo nivel de exigencia que un banco, verificado en cada paso.")}
-          />
-          <FeatureCard
-            emoji="⚡"
-            title={t("Extracción con IA")}
-            desc={t("Sube un ZIP de documentos y la IA extrae partes, juzgado, cuantías y fechas automáticamente.")}
-          />
-          <FeatureCard
-            emoji="📋"
-            title={t("Trazabilidad total")}
-            desc={t("Cada acción queda registrada con usuario, fecha y hora. Auditoría completa siempre disponible.")}
-          />
+        <div className="relative z-10 max-w-xl">
+          <FraseRotativa />
+          <div className="mt-8 flex items-center justify-between text-xs text-[#8d99a8]">
+            <span>© {new Date().getFullYear()} Dominica</span>
+            <span className="flex gap-4">
+              <Link to="/terminos" className="hover:text-white">{t("Términos")}</Link>
+              <Link to="/privacidad" className="hover:text-white">{t("Privacidad")}</Link>
+            </span>
+          </div>
         </div>
-
-        <div className="relative z-10 text-sm font-semibold text-white">{t("© 2026 Dominica Systems. Enterprise.")}</div>
       </div>
 
       {/* Columna anclada arriba (no centrada en vertical): al pasar de «Entrar»
           a «Crear cuenta», que es más alto, la marca y las pestañas no se mueven. */}
       <div className="relative w-full lg:w-1/2 lg:h-screen flex flex-col items-center overflow-x-hidden lg:overflow-y-auto bg-[linear-gradient(180deg,#fffdf8_0%,#f5efe4_100%)] px-5 pb-12 pt-14 sm:pt-[10vh]">
-        <div className="pointer-events-none absolute inset-0 hidden sm:block">
-          <div className="absolute left-[8%] top-[14%] h-24 w-24 rounded-[28px] border border-[#d7c08a]/20 bg-white/30" />
-          <div className="absolute right-[14%] top-[18%] h-14 w-14 rounded-full border border-[#1e2f45]/10 bg-[#d7c08a]/10" />
-          <div className="absolute left-[14%] bottom-[18%] h-20 w-20 rotate-12 rounded-[24px] border border-[#1e2f45]/10 bg-white/25" />
-          <div className="absolute right-[10%] bottom-[14%] h-28 w-28 rounded-full border border-[#d7c08a]/18 bg-white/20" />
-        </div>
 
         <div className="relative z-10 w-full max-w-[400px] space-y-7">
           {/* Marca, pestañas y formulario: misma columna, mismo ancho, centrados. */}
-          <div className="flex flex-col items-center gap-1.5">
-            <VantiaBrand size={64} subtitle={t("Suite legal profesional")} className="justify-center" />
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#1e2f45]/45">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500/80" aria-hidden />{" "}{t("Acceso seguro")}</p>
+          <div className="flex flex-col items-center gap-2.5">
+            <BrandMark size={56} />
+            <p className="text-[28px] leading-none text-[#1e2f45]" style={{ fontFamily: SERIF_MARCA }}>Dominica</p>
           </div>
 
           <SignedOut>
@@ -200,6 +102,8 @@ const APARIENCIA_ACCESO = {
     headerSubtitle: "text-[#6b7280]",
     formButtonPrimary: "bg-[#1e2f45] hover:bg-[#243951] text-white font-bold rounded-xl",
     footerActionLink: "text-[#b3924a] hover:text-[#8a6e35]",
+    // «¿No tienes cuenta? Regístrese»: ya están las pestañas de arriba
+    footerAction: "hidden",
     identityPreviewText: "text-[#1e2f45]",
   },
 };
@@ -394,107 +298,33 @@ function AlturaSuave({ clave, children }: { clave: string; children: React.React
   );
 }
 
-function FeatureCard({ emoji, title, desc }: { emoji: string; title: string; desc: string }) {
+function Funcion({ icon: Icon, titulo, texto }: { icon: LucideIcon; titulo: string; texto: string }) {
   return (
-    <div className="flex items-start gap-4 rounded-2xl border border-white/12 bg-black/20 px-4 py-4">
-      <span className="text-xl mt-0.5 shrink-0">{emoji}</span>
+    <div className="flex items-start gap-3.5">
+      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#d7c08a]/35">
+        <Icon size={16} className="text-[#d7c08a]" />
+      </span>
       <div>
-        <p className="text-sm font-bold text-white">{title}</p>
-        <p className="mt-0.5 text-xs leading-relaxed text-white/55">{desc}</p>
+        <p className="text-sm font-semibold text-white">{titulo}</p>
+        <p className="mt-0.5 text-[13px] leading-relaxed text-[#aeb9c7]">{texto}</p>
       </div>
     </div>
   );
 }
 
-// Cuánto tiempo se queda cada frase en pantalla: proporcional a su longitud
-// (antes eran 5s fijos para todas, y la más larga -- la de Beccaria, 280
-// caracteres -- era ilegible en ese tiempo) con un mínimo y un máximo para
-// que ni la más corta pase volando ni la más larga se eternice.
-function quoteDurationMs(quote: string): number {
-  return Math.min(9000, Math.max(4500, 3200 + quote.length * 24));
-}
-
-function QuoteRotator() {
-  const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
-
+// Una frase pequeña abajo, que cambia sola cada pocos segundos.
+function FraseRotativa() {
+  const [i, setI] = useState(() => Math.floor(Math.random() * LEGAL_QUOTES.length));
   useEffect(() => {
-    if (paused) return;
-    const ms = quoteDurationMs(LEGAL_QUOTES[index].quote);
-    const timer = window.setTimeout(() => {
-      setIndex((current) => (current + 1) % LEGAL_QUOTES.length);
-    }, ms);
-
-    return () => window.clearTimeout(timer);
-  }, [index, paused]);
-
-  const currentQuote = LEGAL_QUOTES[index];
-  const quoteLength = currentQuote.quote.length;
-  const quoteSizeClass =
-    quoteLength > 260
-      ? "text-lg sm:text-xl"
-      : quoteLength > 190
-        ? "text-xl sm:text-2xl"
-        : quoteLength > 130
-          ? "text-2xl sm:text-3xl"
-          : "text-3xl sm:text-4xl";
-
+    const tm = window.setTimeout(() => setI((n) => (n + 1) % LEGAL_QUOTES.length), 9000);
+    return () => window.clearTimeout(tm);
+  }, [i]);
+  const q = LEGAL_QUOTES[i];
   return (
-    <div className="w-full">
-      <style>{`
-        @keyframes quoteFadeSlide {
-          from { opacity: 0; transform: translateY(10px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-      `}</style>
-      <div
-        onMouseEnter={() => setPaused(true)}
-        onMouseLeave={() => setPaused(false)}
-        className="relative flex h-[320px] flex-col justify-between overflow-hidden rounded-[30px] border border-white/14 bg-black/20 p-8"
-      >
-        {/* Comilla decorativa de fondo -- puro carácter tipográfico, sin SVG */}
-        <span
-          aria-hidden
-          className="pointer-events-none absolute -top-10 left-4 select-none font-black text-[220px] leading-none text-[#d7c08a]/10"
-        >
-          "
-        </span>
-
-        <p
-          key={index}
-          className={`relative font-black leading-tight text-white ${quoteSizeClass}`}
-          style={{ animation: "quoteFadeSlide 700ms ease" }}
-        >
-          "{currentQuote.quote}"
-        </p>
-        <div
-          key={`${index}-author`}
-          className="relative mt-6"
-          style={{ animation: "quoteFadeSlide 700ms ease" }}
-        >
-          <p className="text-lg font-bold text-[#fff1c9]">{currentQuote.author}</p>
-          <p className="mt-1 text-sm font-medium uppercase tracking-[0.18em] text-slate-200">
-            {currentQuote.years}
-          </p>
-        </div>
-      </div>
-
-      {/* Puntos de progreso -- de un vistazo se ve cuántas frases hay y en
-          cuál vas, y se puede saltar directamente a una en concreto. */}
-      <div className="mt-4 flex items-center gap-1.5">
-        {LEGAL_QUOTES.map((q, i) => (
-          <button
-            key={i}
-            type="button"
-            onClick={() => setIndex(i)}
-            aria-label={t("Ver frase {v} de {length}", { v: i + 1, length: LEGAL_QUOTES.length })}
-            aria-current={i === index}
-            className={`h-1.5 rounded-full transition-all duration-300 ${
-              i === index ? "w-6 bg-[#d7c08a]" : "w-1.5 bg-white/20 hover:bg-white/35"
-            }`}
-          />
-        ))}
-      </div>
-    </div>
+    <figure key={i} className="border-l-2 border-[#b3924a] pl-4" style={{ animation: "fraseEntra 600ms ease" }}>
+      <style>{`@keyframes fraseEntra { from { opacity: 0; } to { opacity: 1; } }`}</style>
+      <blockquote className="text-sm leading-relaxed text-[#d5dce6]">«{t(q.quote)}»</blockquote>
+      <figcaption className="mt-1.5 text-xs tracking-wide text-[#d7c08a]">{q.author}</figcaption>
+    </figure>
   );
 }
