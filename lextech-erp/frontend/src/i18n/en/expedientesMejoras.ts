@@ -845,4 +845,12 @@ registrarEn({
   "Foto de perfil": "Profile photo",
   "Para que tu equipo te reconozca en tareas, chat y expedientes.": "So your team recognises you in tasks, chat and matters.",
   "Un código además de la contraseña: protege los datos de tus clientes.": "A code on top of your password: it protects your clients' data.",
+  // Frases de la pantalla de acceso, con tildes (22/12/2026)
+  "a.C.": "BC",
+  "Luchen por las cosas que les importan, pero háganlo de una forma que lleve a otros a unirse a ustedes.": "Fight for the things that you care about, but do it in a way that will lead others to join you.",
+  "La ley es la razón suprema, implantada en la naturaleza, que ordena lo que debe hacerse y prohíbe lo contrario.": "Law is the highest reason, implanted in nature, which commands what ought to be done and forbids the opposite.",
+  "El derecho de un hombre a balancear su puño termina donde comienza la nariz del otro hombre.": "The right to swing my fist ends where the other man's nose begins.",
+  "La ley no se mantiene por sí misma; cada institución legal debe ser apoyada por la opinión pública y por la participación activa de los ciudadanos.": "The law does not maintain itself; every legal institution must be supported by public opinion and by the active participation of citizens.",
+  "Para que toda pena no sea un acto de violencia de uno o de muchos contra un ciudadano particular, debe ser esencialmente pública, pronta, necesaria, la mínima de las posibles en las circunstancias dadas, proporcionada a los delitos y dictada por las leyes.": "In order that every punishment may not be an act of violence of one or many against a private citizen, it should be public, immediate and necessary, the least possible in the case given, proportioned to the crime, and determined by the laws.",
+  "Ningún poeta ha interpretado la naturaleza con tanta libertad como un abogado interpreta la verdad.": "No poet ever interpreted nature as freely as a lawyer interprets the truth.",
 });
