@@ -16,6 +16,8 @@ export interface ExpedienteDeFicha {
   cliente_nombre: string | null;
   juzgado: string | null;
   roles: string[];
+  abogado?: string;
+  procurador?: string;
 }
 
 const ESTADO: Record<string, string> = { abierto: "Abierto", cerrado: "Cerrado", suspendido: "Suspendido", archivado: "Archivado" };
@@ -62,8 +64,22 @@ export default function ExpedientesDeFicha({ fichaId, compacto, onCargados }: {
   const resto = lista.filter(e => e.estado !== "abierto");
   const visibles = verCerrados || !abiertos.length ? lista : abiertos;
 
+  // Parte contraria: quién la suele defender (lo más repetido primero)
+  const contar = (k: "abogado" | "procurador") => {
+    const m = new Map<string, number>();
+    for (const e of lista) { const v = (e[k] || "").trim(); if (v) m.set(v, (m.get(v) || 0) + 1); }
+    return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  };
+  const abogados = contar("abogado"), procuradores = contar("procurador");
+
   return (
     <div className="flex flex-col gap-1.5">
+      {(abogados.length > 0 || procuradores.length > 0) && (
+        <div className="text-[11px] text-slate-600 bg-white border border-slate-200 rounded-lg px-3 py-2 flex flex-col gap-0.5">
+          {abogados.length > 0 && <span><span className="text-slate-400">{t("Le suele defender")}:</span> {abogados.map(([n, c]) => `${n}${lista.length > 1 ? ` (${c})` : ""}`).join(", ")}</span>}
+          {procuradores.length > 0 && <span><span className="text-slate-400">{t("Su procurador")}:</span> {procuradores.map(([n, c]) => `${n}${lista.length > 1 ? ` (${c})` : ""}`).join(", ")}</span>}
+        </div>
+      )}
       <ul className={`flex flex-col divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden ${compacto ? "" : "bg-white"}`}>
         {visibles.map(e => {
           const ref = e.ref_expediente || e.ref_propia || `${e.num_exp}/${e.anio}`;
@@ -81,6 +97,11 @@ export default function ExpedientesDeFicha({ fichaId, compacto, onCargados }: {
                   <span className="block text-[11px] text-slate-400 truncate">
                     {e.roles.map(r => t(r)).join(" · ")}{e.juzgado ? ` · ${e.juzgado}` : ""}
                   </span>
+                  {(e.abogado || e.procurador) && (
+                    <span className="block text-[11px] text-slate-500 truncate">
+                      {[e.abogado ? `${t("Abogado")}: ${e.abogado}` : "", e.procurador ? `${t("Procurador")}: ${e.procurador}` : ""].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
                 </span>
               </button>
             </li>

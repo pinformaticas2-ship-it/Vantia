@@ -72,9 +72,28 @@ async function apariciones(org: string, tipo: TipoUso): Promise<Aparicion[]> {
 
 async function fichas(org: string, tipo: TipoUso) {
   const { rows } = await pool.query(
-    `SELECT id::text, first_name, last_name FROM directorio_profesionales
+    `SELECT id::text, first_name, last_name, nif_cif FROM directorio_profesionales
       WHERE organizacion_id = $1 AND tipo = $2 AND deleted_at IS NULL`, [org, tipo]);
-  return rows.map(r => ({ id: r.id as string, clave: normalizarNombre(`${r.first_name || ''} ${r.last_name || ''}`) }));
+  return rows.map(r => ({ id: r.id as string, clave: normalizarNombre(`${r.first_name || ''} ${r.last_name || ''}`), nif: limpiarNif(r.nif_cif) }));
+}
+
+const limpiarNif = (v: any) => String(v ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/** Clientes del despacho por NIF y por nombre: una parte contraria que también
+ *  es cliente puede ser un conflicto de intereses y conviene verlo enseguida. */
+async function clientesDelDespacho(org: string) {
+  const { rows } = await pool.query(
+    `SELECT id::text, first_name, last_name, commercial_name, nif_cif, internal_number FROM entities WHERE organizacion_id = $1`, [org]);
+  const porNif = new Map<string, any>(); const porNombre = new Map<string, any>();
+  for (const c of rows) {
+    const n = limpiarNif(c.nif_cif);
+    const ref = { id: c.id, nombre: `${c.first_name || ''} ${c.last_name || ''}`.trim() || c.commercial_name, numero: c.internal_number };
+    if (n.length >= 5 && !porNif.has(n)) porNif.set(n, ref);
+    for (const k of [normalizarNombre(`${c.first_name || ''} ${c.last_name || ''}`), normalizarNombre(c.commercial_name)]) {
+      if (k && k.length > 3 && !porNombre.has(k)) porNombre.set(k, ref);
+    }
+  }
+  return { porNif, porNombre };
 }
 
 // GET /api/directorio/uso?tipo=PROCURADOR
@@ -84,10 +103,11 @@ export const usoDirectorio = async (req: any, res: Response) => {
   if (!tipo) return res.status(400).json({ success: false, error: 'Tipo de ficha no válido.' });
   const org = req.organizacionId;
   try {
-    const [aps, fs, est] = await Promise.all([
+    const [aps, fs, est, clientes] = await Promise.all([
       apariciones(org, tipo),
       fichas(org, tipo),
       pool.query(`SELECT id::text, estado FROM expedientes WHERE organizacion_id = $1`, [org]),
+      tipo === 'CONTRARIO' ? clientesDelDespacho(org) : Promise.resolve(null),
     ]);
     const abierto = new Map<string, boolean>(est.rows.map(r => [r.id, r.estado === 'abierto']));
     const idPorClave = new Map<string, string[]>();
@@ -114,11 +134,21 @@ export const usoDirectorio = async (req: any, res: Response) => {
     for (const [id, exps] of expsPorFicha) {
       porFicha[id] = { total: exps.size, abiertos: [...exps].filter(e => abierto.get(e)).length };
     }
+    // Partes contrarias que también son clientes (por NIF o, si no, por nombre)
+    const tambienCliente: Record<string, { id: string; nombre: string; numero: number | null; por: 'nif' | 'nombre' }> = {};
+    if (clientes) {
+      for (const f of fs) {
+        const c = (f.nif.length >= 5 && clientes.porNif.get(f.nif)) || null;
+        if (c) tambienCliente[f.id] = { ...c, por: 'nif' };
+        else if (clientes.porNombre.get(f.clave)) tambienCliente[f.id] = { ...clientes.porNombre.get(f.clave), por: 'nombre' };
+      }
+    }
     res.json({
       success: true,
       porFicha,
-      sinFicha: [...sinFicha.values()]
-        .map(s => ({ nombre: s.nombre, expedientes: s.exps.size, roles: [...s.roles] }))
+      tambienCliente,
+      sinFicha: [...sinFicha.entries()]
+        .map(([k, s]) => ({ nombre: s.nombre, expedientes: s.exps.size, roles: [...s.roles], ...(clientes?.porNombre.get(k) ? { tambienCliente: clientes.porNombre.get(k) } : {}) }))
         .sort((a, b) => b.expedientes - a.expedientes || a.nombre.localeCompare(b.nombre, 'es')),
     });
   } catch (e: any) {
@@ -138,6 +168,14 @@ export const expedientesDeFicha = async (req: any, res: Response) => {
     if (!tipo) return res.json({ success: true, data: [] });
     const clave = normalizarNombre(`${f[0].first_name || ''} ${f[0].last_name || ''}`);
     const roles = new Map<string, Set<string>>();
+    // Parte contraria: quién la defendía en cada expediente
+    const defensa = new Map<string, { abogado?: string; procurador?: string }>();
+    if (tipo === 'CONTRARIO') {
+      const { rows: ec } = await pool.query(
+        `SELECT ec.expediente_id::text, ec.nombre, ec.abogado, ec.procurador FROM expediente_contrarios ec
+          JOIN expedientes e ON e.id = ec.expediente_id AND e.organizacion_id = $1 WHERE ec.organizacion_id = $1`, [org]);
+      for (const r of ec) if (normalizarNombre(r.nombre) === clave && (r.abogado || r.procurador)) defensa.set(r.expediente_id, { abogado: r.abogado || undefined, procurador: r.procurador || undefined });
+    }
     for (const a of await apariciones(org, tipo)) {
       if (clave && normalizarNombre(a.nombre) === clave) {
         if (!roles.has(a.expediente_id)) roles.set(a.expediente_id, new Set());
@@ -147,12 +185,15 @@ export const expedientesDeFicha = async (req: any, res: Response) => {
     if (!roles.size) return res.json({ success: true, data: [] });
     const { rows } = await pool.query(
       `SELECT e.id::text, e.anio, e.num_exp, e.ref_expediente, e.ref_propia, e.descripcion, e.estado,
-              e.cliente_nombre, e.juzgado, e.updated_at
+              e.cliente_nombre, e.juzgado, e.updated_at, e.abogado_contrario, e.procurador_contrario
          FROM expedientes e
         WHERE e.organizacion_id = $1 AND e.id::text = ANY($2::text[])
         ORDER BY (e.estado = 'abierto') DESC, e.anio DESC, e.num_exp DESC`,
       [org, [...roles.keys()]]);
-    res.json({ success: true, data: rows.map(r => ({ ...r, roles: [...(roles.get(r.id) || [])] })) });
+    res.json({ success: true, data: rows.map(({ abogado_contrario, procurador_contrario, ...r }) => {
+      const d = defensa.get(r.id) || (tipo === 'CONTRARIO' ? { abogado: abogado_contrario || undefined, procurador: procurador_contrario || undefined } : {});
+      return { ...r, roles: [...(roles.get(r.id) || [])], ...(d.abogado ? { abogado: d.abogado } : {}), ...(d.procurador ? { procurador: d.procurador } : {}) };
+    }) });
   } catch (e: any) {
     res.status(500).json({ success: false, error: pgErr(e) });
   }

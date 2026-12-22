@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@clerk/clerk-react";
 import {
   Scale, Gavel, Search, Plus, X, Edit3, Trash2, Loader2, ChevronUp, ChevronDown, ChevronLeft, ChevronRight,
@@ -50,13 +50,16 @@ interface Profesional {
   created_at: string;
 }
 
+interface ClienteRef { id: string; nombre: string; numero: number | null; por?: "nif" | "nombre" }
 interface Uso {
   porFicha: Record<string, { abiertos: number; total: number }>;
-  sinFicha: { nombre: string; expedientes: number; roles: string[] }[];
+  // Partes contrarias que también son clientes del despacho (posible conflicto de intereses)
+  tambienCliente: Record<string, ClienteRef>;
+  sinFicha: { nombre: string; expedientes: number; roles: string[]; tambienCliente?: ClienteRef }[];
 }
 
 type SortKey = "nombre" | "colegio" | "expedientes";
-type FiltroRapido = "todos" | "con_exp" | "sin_exp" | "incompletos" | "turno";
+type FiltroRapido = "todos" | "con_exp" | "sin_exp" | "incompletos" | "turno" | "sin_nif" | "cliente";
 const PAGE_SIZE = 60;
 
 // ── Columnas disponibles (igual concepto que "Elegir columnas" en Clientes) ──
@@ -309,8 +312,8 @@ function PaginationBar({ currentPage, totalPages, onPageChange, totalItems, page
 }
 
 // ── Panel lateral con la ficha de la fila elegida ────────────
-function PanelFicha({ p, singular, uso, onCerrar, onModificar, onCorreo }: {
-  p: Profesional; singular: string; uso?: { abiertos: number; total: number };
+function PanelFicha({ p, singular, uso, tambienCliente, onCerrar, onModificar, onCorreo }: {
+  p: Profesional; singular: string; uso?: { abiertos: number; total: number }; tambienCliente?: ClienteRef;
   onCerrar: () => void; onModificar: () => void; onCorreo: () => void;
 }) {
   const col = [p.colegio, p.num_colegiado ? `${t("Nº")} ${p.num_colegiado}` : ""].filter(Boolean).join(" · ");
@@ -339,6 +342,16 @@ function PanelFicha({ p, singular, uso, onCerrar, onModificar, onCorreo }: {
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 flex flex-col gap-5">
+        {tambienCliente && (
+          <div className="peligro text-xs text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2 flex items-start gap-2">
+            <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+            <span>
+              {tambienCliente.por === "nif" ? t("Tiene el mismo NIF que un cliente del despacho:") : t("Se llama igual que un cliente del despacho:")}{" "}
+              <Link to={`/dashboard/clientes/${tambienCliente.id}`} className="font-semibold underline">{tambienCliente.nombre}{tambienCliente.numero ? ` (#${tambienCliente.numero})` : ""}</Link>.{" "}
+              {t("Revisa si hay conflicto de intereses.")}
+            </span>
+          </div>
+        )}
         {(col || p.codigo_repre || p.especialidad || p.nif_cif) && (
           <section className="flex flex-col gap-2">
             {col && <Fila icon={Landmark}>{col}</Fila>}
@@ -452,7 +465,9 @@ function ModalSinFicha({ tipo, sinFicha, onCerrar, onCreada }: {
           {sinFicha.map(s => (
             <li key={s.nombre} className="px-5 py-2.5 flex items-center gap-3">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-slate-800 truncate">{s.nombre}</p>
+                <p className="text-sm font-semibold text-slate-800 truncate">{s.nombre}
+                  {s.tambienCliente && <span title={t("Se llama igual que un cliente del despacho: revisa si hay conflicto de intereses")} className="ml-1.5 px-1.5 py-0.5 rounded bg-red-50 text-red-700 text-[10px] font-bold">{t("También es cliente")}</span>}
+                </p>
                 <p className="text-[11px] text-slate-400 truncate">
                   {s.expedientes === 1 ? t("1 expediente") : t("{n} expedientes", { n: s.expedientes })} · {s.roles.map(r => t(r)).join(" · ")}
                 </p>
@@ -575,7 +590,7 @@ export default function DirectorioProfesionales({ tipo, title, singular, desc }:
       const token = await getToken({ skipCache: true });
       const res = await fetch(`/api/directorio/uso?tipo=${tipo}`, { headers: { Authorization: `Bearer ${token}` } });
       const d = await safeJson(res);
-      if (res.ok) setUso({ porFicha: d.porFicha || {}, sinFicha: d.sinFicha || [] });
+      if (res.ok) setUso({ porFicha: d.porFicha || {}, tambienCliente: d.tambienCliente || {}, sinFicha: d.sinFicha || [] });
     } catch { /* la lista funciona igual sin el recuento */ }
   }, [getToken, tipo]);
 
@@ -619,9 +634,11 @@ export default function DirectorioProfesionales({ tipo, title, singular, desc }:
       case "sin_exp": return usoDe(p).total === 0;
       case "incompletos": return sinContacto(p);
       case "turno": return !!p.turno_oficio;
+      case "sin_nif": return !String(p.nif_cif || "").trim();
+      case "cliente": return !!uso?.tambienCliente[p.id];
       default: return true;
     }
-  }, [usoDe]);
+  }, [usoDe, uso]);
   const nBaja = useMemo(() => items.filter(i => i.estado === "Baja").length, [items]);
   const colegios = useMemo(() => [...new Set(items.map(i => (i.colegio || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es")), [items]);
   const rapidos: { k: FiltroRapido; label: string; title: string }[] = useMemo(() => [
@@ -630,6 +647,10 @@ export default function DirectorioProfesionales({ tipo, title, singular, desc }:
     { k: "sin_exp", label: t("Sin expedientes"), title: t("No aparecen en ningún expediente") },
     { k: "incompletos", label: t("Sin correo ni teléfono"), title: t("Fichas a las que les faltan los datos de contacto") },
     ...(tipo === "ABOGADO" ? [{ k: "turno" as FiltroRapido, label: t("Turno de oficio"), title: "" }] : []),
+    ...(tipo === "CONTRARIO" ? [
+      { k: "sin_nif" as FiltroRapido, label: t("Sin NIF"), title: t("Hace falta para la demanda") },
+      { k: "cliente" as FiltroRapido, label: t("También son clientes"), title: t("Coinciden con un cliente del despacho por NIF o por nombre: revisa si hay conflicto de intereses") },
+    ] : []),
   ], [tipo]);
   const nRapido = (k: FiltroRapido) => items.filter(i => pasaRapido(i, k)).length;
 
@@ -840,7 +861,8 @@ export default function DirectorioProfesionales({ tipo, title, singular, desc }:
           <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("Vistas rápidas")}>
             {rapidos.map(r => {
               const n = r.k === "todos" ? null : nRapido(r.k);
-              if ((r.k === "con_exp" || r.k === "sin_exp") && !uso) return null;
+              if ((r.k === "con_exp" || r.k === "sin_exp" || r.k === "cliente") && !uso) return null;
+              if (r.k === "cliente" && n === 0) return null;
               return (
                 <button key={r.k} type="button" title={r.title} aria-pressed={filtroRapido === r.k}
                   onClick={() => { setFiltroRapido(r.k); setCurrentPage(1); }}
@@ -951,7 +973,9 @@ export default function DirectorioProfesionales({ tipo, title, singular, desc }:
                                 {initials(p)}
                               </div>
                               <div className="min-w-0">
-                                <p className={`font-semibold leading-tight truncate ${isSelected ? "text-red-700" : "text-slate-800"}`}>{nombreDe(p)}</p>
+                                <p className={`font-semibold leading-tight truncate ${isSelected ? "text-red-700" : "text-slate-800"}`}>{nombreDe(p)}
+                                  {uso?.tambienCliente[p.id] && <span title={t("También es cliente del despacho")} className="ml-1.5 align-middle px-1.5 py-0.5 rounded bg-red-50 text-red-700 text-[10px] font-bold">{t("Cliente")}</span>}
+                                </p>
                                 {p.despacho && tipo !== "CONTRARIO" && <p className="text-[11px] text-slate-400 truncate">{p.despacho}</p>}
                               </div>
                             </div>
@@ -981,7 +1005,7 @@ export default function DirectorioProfesionales({ tipo, title, singular, desc }:
         </div>
 
         {sel && (
-          <PanelFicha p={sel} singular={singular} uso={uso?.porFicha[sel.id]}
+          <PanelFicha p={sel} singular={singular} uso={uso?.porFicha[sel.id]} tambienCliente={uso?.tambienCliente[sel.id]}
             onCerrar={() => setSelected(null)} onModificar={() => irAFicha(sel.id)} onCorreo={() => abrirCorreo(sel)} />
         )}
       </div>
