@@ -7479,17 +7479,18 @@ export default function ExpedienteList() {
 
               <div className="w-px h-5 bg-slate-200 mx-1" />
 
-              {/* Baja, Modificar, Duplicar -- Baja/Duplicar trabajan en bloque con 2+ marcados */}
+              {/* Abrir, Modificar, Duplicar, Baja -- Duplicar/Baja trabajan en bloque con 2+ marcados */}
+              <ToolBtn icon={ExternalLink} label={t("Abrir")} disabled={!toolbarSelected} onClick={() => toolbarSelected && navigate(`/dashboard/expedientes/${toolbarSelected}`)} />
+              <ToolBtn icon={Edit3} label={t("Modificar")} disabled={!toolbarSelected || selectedExpLocked} onClick={() => toolbarSelected && !selectedExpLocked && navigate(`/dashboard/expedientes/${toolbarSelected}?edit=1`)} />
+              <ToolBtn icon={Copy} label={duplicateTargets.length > 1 ? t("Duplicar {length}", { length: duplicateTargets.length }) : t("Duplicar")} disabled={!duplicateTargets.length}
+                onClick={() => setDuplicateConfirm(true)} />
+              {/* Baja: al final del grupo, por ser la que borra (con 2+ marcados, en bloque) */}
               <ToolBtn icon={Trash2} label={selectedIds.size >= 2 ? t("Baja ({size})", { size: selectedIds.size }) : t("Baja@@expediente")} danger
                 disabled={!toolbarSelected && selectedIds.size < 2}
                 onClick={() => selectedIds.size >= 2 ? setBulkDeleteConfirm(true) : toolbarSelected && setDeleteId(toolbarSelected)} />
               {selectedExp?.estado === "archivado" && (
                 <ToolBtn icon={FolderOpen} label={t("Quitar de archivado")} disabled={unarchiveSingleLoading} onClick={() => toolbarSelected && handleUnarchiveSingle(toolbarSelected)} />
               )}
-              <ToolBtn icon={ExternalLink} label={t("Abrir")} disabled={!toolbarSelected} onClick={() => toolbarSelected && navigate(`/dashboard/expedientes/${toolbarSelected}`)} />
-              <ToolBtn icon={Edit3} label={t("Modificar")} disabled={!toolbarSelected || selectedExpLocked} onClick={() => toolbarSelected && !selectedExpLocked && navigate(`/dashboard/expedientes/${toolbarSelected}?edit=1`)} />
-              <ToolBtn icon={Copy} label={duplicateTargets.length > 1 ? t("Duplicar {length}", { length: duplicateTargets.length }) : t("Duplicar")} disabled={!duplicateTargets.length}
-                onClick={() => setDuplicateConfirm(true)} />
 
               <div className="w-px h-5 bg-slate-200 mx-1" />
 
@@ -7497,7 +7498,7 @@ export default function ExpedienteList() {
               {selectedIds.size >= 2 ? (
                 <ToolBtn icon={Mail} label={t("Correo ({size})", { size: selectedIds.size })} onClick={handleBulkComposeEmail} />
               ) : (
-                <DropdownToolBtn icon={Mail} label={t("Enviar Correo")} disabled={!toolbarSelected} items={[
+                <DropdownToolBtn icon={Mail} label={t("Correo")} disabled={!toolbarSelected} items={[
                   { label: "Nuevo", icon: Mail, onClick: () => { if (!selectedExp) return; const params = new URLSearchParams({ compose: '1', subject: `Expediente ${selectedExp.anio}/${selectedExp.num_exp} - ${selectedExp.descripcion || ''}`, ...(selectedExp.cliente_email ? { to: selectedExp.cliente_email } : {}), expediente_id: selectedExp.id }); navigate(`/dashboard/correo?${params.toString()}`); } },
                   { label: "Con Plantilla", icon: FileText, onClick: () => { if (!selectedExp) return; const params = new URLSearchParams({ compose: '1', subject: `Expediente ${selectedExp.anio}/${selectedExp.num_exp} - ${selectedExp.descripcion || ''}`, ...(selectedExp.cliente_email ? { to: selectedExp.cliente_email } : {}), expediente_id: selectedExp.id, open_templates: '1' }); navigate(`/dashboard/correo?${params.toString()}`); } },
                   { divider: true, label: '' },
@@ -7505,32 +7506,24 @@ export default function ExpedienteList() {
                     { label: "Nuevo", icon: Mail, onClick: () => { if (!selectedExp) return; const params = new URLSearchParams({ compose: '1', subject: `Expediente ${selectedExp.anio}/${selectedExp.num_exp} - ${selectedExp.descripcion || ''} (con adjuntos)`, ...(selectedExp.cliente_email ? { to: selectedExp.cliente_email } : {}), expediente_id: selectedExp.id, open_attachments: '1' }); navigate(`/dashboard/correo?${params.toString()}`); } },
                     { label: "Con Plantilla", icon: FileText, onClick: () => { if (!selectedExp) return; const params = new URLSearchParams({ compose: '1', subject: `Expediente ${selectedExp.anio}/${selectedExp.num_exp} - ${selectedExp.descripcion || ''}`, ...(selectedExp.cliente_email ? { to: selectedExp.cliente_email } : {}), expediente_id: selectedExp.id, open_templates: '1', open_attachments: '1' }); navigate(`/dashboard/correo?${params.toString()}`); } },
                   ]},
-                  { divider: true, label: '' },
-                  { label: "MN Sign", icon: Pencil, onClick: () => toolbarSelected && navigate(`/dashboard/expedientes/${toolbarSelected}#firma`) },
                 ]} />
               )}
               {selectedIds.size >= 2 ? (
                 <ToolBtn icon={MessageCircle} label={t("WhatsApp ({size})", { size: selectedIds.size })} onClick={() => setShowBulkWaForm(true)} />
               ) : (
-                <DropdownToolBtn icon={MessageCircle} label={t("Enviar WhatsApp")} disabled={!selectedExp?.cliente_id} items={[
-                  { label: "Nuevo", icon: MessageCircle, onClick: () => { if (!selectedExp?.cliente_id) return; navigate(`/dashboard/whatsapp?clientId=${selectedExp.cliente_id}&mode=new`); } },
-                  { label: "Con Plantilla", icon: FileSpreadsheet, onClick: () => { if (!selectedExp?.cliente_id) return; navigate(`/dashboard/whatsapp?clientId=${selectedExp.cliente_id}&mode=template`); } },
-                  { label: "Programar WhatsApp", icon: Bell, onClick: () => { if (!selectedExp?.cliente_id) return; navigate(`/dashboard/whatsapp?clientId=${selectedExp.cliente_id}&mode=schedule`); } },
-                  { label: "Sign", icon: Pencil, onClick: () => toolbarSelected && navigate(`/dashboard/expedientes/${toolbarSelected}#firma`) },
-                  { label: "Ver Conversación", icon: ExternalLink, onClick: () => { if (!selectedExp?.cliente_id) return; navigate(`/dashboard/whatsapp?clientId=${selectedExp.cliente_id}&mode=thread`); } },
-                ]} />
+                <ToolBtn icon={MessageCircle} label={t("WhatsApp")} disabled={!selectedExp?.cliente_id} onClick={() => selectedExp?.cliente_id && navigate(`/dashboard/whatsapp?clientId=${selectedExp.cliente_id}`)} />
               )}
 
               <div className="w-px h-5 bg-slate-200 mx-1" />
 
-              {/* Sign, Tareas, Asociar, Adjuntos -- Tareas/Asociar trabajan en bloque con 2+ marcados */}
-              <ToolBtn icon={PenLine} label={t("Sign")} disabled={!toolbarSelected} onClick={() => toolbarSelected && navigate(`/dashboard/expedientes/${toolbarSelected}#firma`)} />
+              {/* Firmar, Tareas, Asociar, Adjuntos -- Tareas/Asociar trabajan en bloque con 2+ marcados */}
+              <ToolBtn icon={PenLine} label={t("Firmar")} disabled={!toolbarSelected} onClick={() => toolbarSelected && navigate(`/dashboard/expedientes/${toolbarSelected}?tab=documentos&sub=generados`)} />
               {selectedIds.size >= 2 ? (
                 <ToolBtn icon={ClipboardList} label={t("Tareas ({size})", { size: selectedIds.size })} onClick={() => setShowBulkTareaForm(true)} />
               ) : (
                 <DropdownToolBtn icon={ClipboardList} label={t("Tareas")} disabled={!toolbarSelected || selectedExpLocked} items={[
                   { label: "Nueva actuación", icon: Activity, onClick: () => toolbarSelected && navigate(`/dashboard/expedientes/${toolbarSelected}?tab=actuacion&newActuacion=1`) },
-                  { label: "Crear obligaciones", icon: ClipboardList, onClick: () => toolbarSelected && navigate(`/dashboard/expedientes/${toolbarSelected}?tab=tareas&newTarea=1&type=plazo_procesal`) },
+                  { label: "Nueva tarea o plazo", icon: ClipboardList, onClick: () => toolbarSelected && navigate(`/dashboard/expedientes/${toolbarSelected}?tab=tareas&newTarea=1&type=plazo_procesal`) },
                 ]} />
               )}
               <ToolBtn icon={GitMerge} label={selectedIds.size >= 2 ? t("Asociar {size}", { size: selectedIds.size }) : t("Asociar")} disabled={!selectedExp && selectedIds.size < 2} onClick={() => selectedIds.size >= 2 ? handleBulkAsociar() : openRelacionarModal()} />
@@ -7556,28 +7549,16 @@ export default function ExpedienteList() {
                     setShowOpciones(v => !v);
                   }}
                   className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors border shadow-sm ${showOpciones ? "bg-red-50 border-red-300 text-red-700" : "text-slate-600 hover:bg-slate-100 border-slate-200 bg-white"}`}>
-                  <MoreHorizontal size={13} />{" "}{t("Opciones")}{" "}<ChevronDown size={10} />
+                  <MoreHorizontal size={13} />{" "}{t("Más")}{" "}<ChevronDown size={10} />
                 </button>
                 {showOpciones && typeof document !== "undefined" && createPortal(
                   <div data-opciones-menu style={{ position: "fixed", top: opcionesMenuPos.top, left: opcionesMenuPos.left, zIndex: 9999 }}
                     className="bg-white border border-slate-200 rounded-xl shadow-xl min-w-[230px] py-1 overflow-visible">
-                    <button onClick={() => proximamente(t("Seleccionar opciones favoritas"))} className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors">
-                      <Star size={13} className="text-slate-400 shrink-0" />{" "}{t("Seleccionar Opciones Favoritas")}</button>
                     <button type="button" onClick={() => { setShowColumnModal(true); setShowOpciones(false); }} className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50">
                       <span className="flex items-center gap-2.5"><LayoutList size={13} className="text-slate-400 shrink-0" />{" "}{t("Elegir columnas")}</span>
                     </button>
                     <div className="h-px bg-slate-100 my-1" />
-                    <div className="relative">
-                      <button type="button" onClick={() => setOpcionesSubmenu(s => s === "ir_a" ? null : "ir_a")} className="w-full flex items-center justify-between gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors">
-                        <span className="flex items-center gap-2.5"><ExternalLink size={13} className="text-slate-400 shrink-0" />{" "}{t("Ir a")}</span>
-                        <ChevronRight size={11} className="text-slate-300" />
-                      </button>
-                      <div className={`absolute right-full -mr-px top-[-1px] z-50 bg-white border border-slate-200 rounded-xl shadow-xl min-w-[180px] py-1 ${opcionesSubmenu === "ir_a" ? "block" : "hidden"}`}>
-                        <button onClick={() => { selectedExp?.cliente_id && navigate(`/dashboard/clientes/${selectedExp.cliente_id}`); }} className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"><Users size={13} className="text-slate-400 shrink-0" />{" "}{t("Ir a Cliente")}</button>
-                        <button onClick={() => { toolbarSelected && navigate(`/dashboard/expedientes/${toolbarSelected}`); }} className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"><FolderOpen size={13} className="text-slate-400 shrink-0" />{" "}{t("Ir a Expediente")}</button>
-                        <button onClick={() => proximamente(t("Ir a Juzgado"))} className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"><ClipboardList size={13} className="text-slate-400 shrink-0" />{" "}{t("Ir a Juzgado")}</button>
-                      </div>
-                    </div>
+                    <button disabled={!selectedExp?.cliente_id} onClick={() => { selectedExp?.cliente_id && navigate(`/dashboard/clientes/${selectedExp.cliente_id}`); setShowOpciones(false); }} className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"><Users size={13} className="text-slate-400 shrink-0" />{" "}{t("Ir al cliente")}</button>
                     <div className="relative">
                       <button type="button" onClick={() => setOpcionesSubmenu(s => s === "color" ? null : "color")} className="w-full flex items-center justify-between gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors">
                         <span className="flex items-center gap-2.5"><Palette size={13} className="text-slate-400 shrink-0" />{" "}{t("Asignar Color")}</span>
@@ -7608,24 +7589,9 @@ export default function ExpedienteList() {
                         ? <><Unlock size={13} className="text-slate-400 shrink-0" />{" "}{t("Reabrir expediente")}</>
                         : <><Lock size={13} className="text-slate-400 shrink-0" />{" "}{t("Cerrar expediente")}</>}
                     </button>
-                    <button onClick={() => proximamente(t("Alta Acción"))} className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"><Zap size={13} className="text-slate-400 shrink-0" />{" "}{t("Alta Acción")}</button>
                     <div className="h-px bg-slate-100 my-1" />
                     <button onClick={() => { setShowCounterModal(true); setShowOpciones(false); }} className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"><Hash size={13} className="text-slate-400 shrink-0" />{" "}{t("Configurar numeración")}</button>
-                    <div className="h-px bg-slate-100 my-1" />
-                    <button onClick={() => proximamente(t("Duplicar expediente"))} className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"><Copy size={13} className="text-slate-400 shrink-0" />{" "}{t("Duplicar")}</button>
-                    <button onClick={() => proximamente(t("Fusionar expedientes"))} className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"><GitMerge size={13} className="text-slate-400 shrink-0" />{" "}{t("Fusionar")}</button>
-                    <div className="h-px bg-slate-100 my-1" />
-                    <button onClick={() => selectedExp && window.open(`https://wa.me/?text=Expediente ${selectedExp.anio}/${selectedExp.num_exp}`, "_blank")} className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"><Smartphone size={13} className="text-slate-400 shrink-0" />{" "}{t("Enviar SMS")}</button>
-                    <div className="relative">
-                      <button type="button" onClick={() => setOpcionesSubmenu(s => s === "version" ? null : "version")} className="w-full flex items-center justify-between gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors">
-                        <span className="flex items-center gap-2.5"><History size={13} className="text-slate-400 shrink-0" />{" "}{t("Versión Antigua")}</span>
-                        <ChevronRight size={11} className="text-slate-300" />
-                      </button>
-                      <div className={`absolute right-full -mr-px top-[-1px] z-50 bg-white border border-slate-200 rounded-xl shadow-xl min-w-[180px] py-1 ${opcionesSubmenu === "version" ? "block" : "hidden"}`}>
-                        <button onClick={() => proximamente(t("Restaurar versión anterior"))} className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"><History size={13} className="text-slate-400 shrink-0" />{" "}{t("Ver historial versiones")}</button>
-                        <button onClick={() => proximamente(t("Comparar con versión"))} className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"><RefreshCw size={13} className="text-slate-400 shrink-0" />{" "}{t("Comparar versión")}</button>
-                      </div>
-                    </div>
+                    <button disabled={!toolbarSelected} onClick={() => { toolbarSelected && navigate(`/dashboard/expedientes/${toolbarSelected}?tab=historial`); setShowOpciones(false); }} className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"><History size={13} className="text-slate-400 shrink-0" />{" "}{t("Registro de cambios")}</button>
                   </div>,
                   document.body
                 )}

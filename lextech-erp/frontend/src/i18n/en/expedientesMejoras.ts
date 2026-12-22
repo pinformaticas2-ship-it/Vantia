@@ -716,4 +716,8 @@ registrarEn({
   "En directo": "Live",
   "Sorteo de Navidad · verlo en RTVE": "Christmas Lottery draw · watch on RTVE",
   "Ya ha salido el Gordo: ¿te ha tocado?": "The jackpot is out: did you win?",
+  // Barra de Expedientes (22/12/2026)
+  "Más": "More",
+  "Ir al cliente": "Go to client",
+  "Nueva tarea o plazo": "New task or deadline",
 });
