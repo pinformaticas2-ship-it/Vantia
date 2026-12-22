@@ -4,12 +4,13 @@ import ElfoRegalo from "./ElfoRegalo";
 import { useAuth, useUser } from "@clerk/clerk-react";
 import { apiFetch } from "../lib/api";
 import { t } from "../lib/i18n";
+import { useLocation } from "react-router-dom";
 
 // Decoración de Navidad del dashboard (2 dic → 6 ene, cada año, en hora de Madrid):
 //  · 2–23 dic   Navidad: nieve, guirnalda de luces, gorro de Papá Noel en el
 //               asistente y cuenta atrás para Nochebuena. Una vez al día entra un
 //               elfo corriendo con un regalo (components/ElfoRegalo.tsx), hasta el 30 dic.
-//  · 22 dic     Lotería de Navidad: además, un bombo girando y bolas rodando. Al hacer
+//  · 22 dic     Lotería de Navidad: además, bolas rodando y, junto al saludo, un bombo. Al hacer
 //               clic gira rápido y suelta tu número de la suerte (fijo para cada
 //               persona ese año), que se puede compartir en el chat para la porra.
 //               El cartel va en directo durante el sorteo (9:00–14:00) con enlace a RTVE.
@@ -469,7 +470,8 @@ function numeroDeLaSuerte(userId: string, y: number): string {
   return String((h >>> 0) % 100000).padStart(5, "0");
 }
 
-function Loteria() {
+// Bombo pequeño junto al cartel del saludo (solo en el inicio, sin tapar nada).
+function BomboLoteria() {
   const { user } = useUser();
   const { getToken } = useAuth();
   const y = hoyMadrid().y;
@@ -506,11 +508,10 @@ function Loteria() {
   };
 
   return (
-    <>
-      <div style={{ marginTop: 0 }} className="absolute left-[52%] top-7 z-20 select-none">
+      <div className="relative z-30 shrink-0 select-none">
         <button type="button" onClick={girar} title={t("Gira el bombo")} aria-label={t("Gira el bombo y descubre tu número de la suerte")}
           className="group relative block cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
-          <svg width="62" height="66" viewBox="0 0 62 66" className="transition-transform group-hover:scale-105">
+          <svg width="34" height="36" viewBox="0 0 62 66" className="transition-transform group-hover:scale-110">
             {/* Soporte */}
             <path d="M14 62 L31 34 L48 62" stroke="#a16207" strokeWidth="3" fill="none" strokeLinecap="round" />
             <path d="M8 63 L54 63" stroke="#a16207" strokeWidth="3" strokeLinecap="round" />
@@ -527,16 +528,16 @@ function Loteria() {
             <circle cx="31" cy="30" r="3" fill="#a16207" />
           </svg>
           {fase === "quieto" && (
-            <span className="pointer-events-none absolute left-1/2 top-full mt-1 -translate-x-1/2 whitespace-nowrap rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 opacity-0 ring-1 ring-amber-200 transition-opacity group-hover:opacity-100">
+            <span className="pointer-events-none absolute left-full top-1/2 ml-1.5 -translate-y-1/2 whitespace-nowrap rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 opacity-0 ring-1 ring-amber-200 transition-opacity group-hover:opacity-100">
               {t("¡Gíralo!")}
             </span>
           )}
         </button>
         {fase === "cayendo" && (
-          <div className="vn-bola-cae pointer-events-none absolute left-[19px] top-[40px]"><Bola n="" tam={24} /></div>
+          <div className="vn-bola-cae pointer-events-none absolute left-[9px] top-[18px]"><Bola n="" tam={16} /></div>
         )}
         {fase === "visto" && (
-          <div className="vn-decimo absolute left-1/2 top-[74px] w-64 -translate-x-1/2 rounded-xl border border-amber-300 bg-[#fffaf0] p-3 text-center shadow-lg">
+          <div className="vn-decimo absolute left-1/2 top-[44px] w-64 -translate-x-1/2 rounded-xl border border-amber-300 bg-[#fffaf0] p-3 text-center shadow-lg">
             <button type="button" onClick={() => setFase("quieto")} className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-700" aria-label={t("Cerrar")}>×</button>
             <p className="text-[11px] font-medium text-amber-700">{t("Tu número de la suerte")}</p>
             <p className="my-1 font-mono text-3xl font-bold tracking-[0.18em] text-amber-900">{numero}</p>
@@ -559,14 +560,22 @@ function Loteria() {
           </div>
         )}
       </div>
+  );
+}
+
+// Bolas de lotería que cruzan la cabecera (solo decoración y solo en el inicio,
+// para no pasar por encima de las barras de botones de otras pantallas).
+function Loteria() {
+  const { pathname } = useLocation();
+  if (pathname.replace(/\/+$/, "") !== "/dashboard") return null;
+  return (
       <div aria-hidden="true" style={{ marginTop: 0 }} className="vn-animado pointer-events-none absolute inset-x-0 top-0 z-10 h-32 select-none overflow-hidden">
-        <div className="vn-cruzar absolute left-full top-[74px] flex items-end gap-6" style={{ animationDuration: "24s", animationDelay: "-20s" }}>
-          <Bola n="22" tam={26} />
-          <Bola n="12" tam={22} />
-          <Bola n="7" tam={24} />
+        <div className="vn-cruzar absolute left-full top-[16px] flex items-end gap-6" style={{ animationDuration: "24s", animationDelay: "-20s" }}>
+          <Bola n="22" tam={18} />
+          <Bola n="12" tam={16} />
+          <Bola n="7" tam={17} />
         </div>
       </div>
-    </>
   );
 }
 
@@ -698,7 +707,7 @@ export function FiestaCartel() {
       );
     }
     case "loteria":
-      return <CartelLoteria base={base} />;
+      return <div className="flex items-center gap-2"><CartelLoteria base={base} /><BomboLoteria /></div>;
     case "inocentes":
       return (
         <div className={`${base} bg-sky-50 text-sky-700 ring-1 ring-sky-200`}>
