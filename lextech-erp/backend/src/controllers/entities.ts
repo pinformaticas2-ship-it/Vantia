@@ -107,9 +107,15 @@ export const getEntities = async (req: any, res: Response) => {
            WHERE al.entity_id = e.id AND al.entity_type = 'CLIENT'
              AND al.action_type NOT LIKE 'Nota%'
           )::int AS total_actuaciones,
+          -- Los suyos: de los que es titular y en los que interviene como cliente vinculado
           (SELECT COUNT(*) FROM expedientes exp
-           WHERE exp.cliente_id = e.id
-          )::int AS total_expedientes
+           WHERE exp.organizacion_id = e.organizacion_id
+             AND (exp.cliente_id = e.id OR EXISTS (SELECT 1 FROM expediente_clientes ecl WHERE ecl.expediente_id = exp.id AND ecl.cliente_id = e.id))
+          )::int AS total_expedientes,
+          (SELECT COUNT(*) FROM expedientes exp
+           WHERE exp.organizacion_id = e.organizacion_id AND exp.estado = 'abierto'
+             AND (exp.cliente_id = e.id OR EXISTS (SELECT 1 FROM expediente_clientes ecl WHERE ecl.expediente_id = exp.id AND ecl.cliente_id = e.id))
+          )::int AS expedientes_abiertos
         FROM entities e
         ${where}
         ORDER BY e.created_at DESC

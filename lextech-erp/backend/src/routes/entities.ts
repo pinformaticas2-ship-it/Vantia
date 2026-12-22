@@ -6,6 +6,7 @@ import {
 } from '../controllers/entities';
 import noteRoutes from './noteRoutes';
 import { getCuentaCliente, createApunteCliente, updateApunteCliente, deleteApunteCliente } from '../controllers/clienteCuentaController';
+import { expedientesSinCliente, enlazarExpedientes } from '../controllers/clientesSinEnlazarController';
 import { requireAuth } from '../middleware/auth';
 import { requireModulePermission } from '../middleware/requireModulePermission';
 import { uploadDNI } from './../middleware/upload';
@@ -18,12 +19,14 @@ router.get('/check-nif', requireAuth, checkNifCif);
 // Rutas literales ANTES de /:id, si no Express trata el segmento como un id
 router.get('/counter-config', requireAuth, getEntitiesCounterConfig);
 router.post('/counter-config', requireAuth, setEntitiesCounterConfig);
+router.get('/expedientes-sin-cliente', requireAuth, expedientesSinCliente);
 router.get('/imports', requireAuth, getEntityImportHistory);
 router.get('/imports/:id', requireAuth, getEntityImportBatchDetail);
 router.post('/imports', requireAuth, createEntityImportBatch);
 router.patch('/imports/:id', requireAuth, updateEntityImportBatch);
 router.post('/imports/:id/undo', requireAuth, undoEntityImportBatch);
 router.get('/:id', requireAuth, getEntityById);
+router.post('/:id/enlazar-expedientes', requireAuth, enlazarExpedientes);
 router.post('/', requireAuth, uploadDNI.single('dni_image'), createEntity);
 router.put('/:id', requireAuth, updateEntity);
 router.patch('/:id', requireAuth, patchEntity);

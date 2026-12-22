@@ -20,7 +20,7 @@ import {
   Star, Palette, Copy, GitMerge, CreditCard, MessageSquare,
   RotateCcw, Bell, ArrowRight, Settings, Trash2,
   ChevronRight, Bug, History, TrendingUp, Pencil, Smartphone, ScanLine,
-  FileCode2, FileText, Download, ArrowLeft, ChevronLeft, ChevronsLeft, ChevronsRight, CheckCircle2, Check, Hash,
+  FileCode2, FileText, Download, ArrowLeft, ChevronLeft, ChevronsLeft, ChevronsRight, CheckCircle2, Check, Hash, Link2,
 } from "lucide-react";
 import { safeJson } from "../lib/api";
 import { useAutoRefresh } from "../lib/useAutoRefresh";
@@ -34,6 +34,8 @@ import { useUndoDelete, sinBorrandose, comprobarBorrado } from "../lib/useUndoDe
 import { aviso, confirmar } from "../lib/avisos";
 import { t } from '../lib/i18n';
 import { estadoCliente } from '../lib/estadoCliente';
+import PanelCliente, { copiarDatosCliente, telefonoCliente } from '../components/clientes/PanelCliente';
+import ExpedientesSinCliente, { type GrupoSinCliente } from '../components/clientes/ExpedientesSinCliente';
 
 // ── Helpers ───────────────────────────────────────────────────
 const statusColor: Record<string, string> = {
@@ -106,6 +108,7 @@ type SortKey =
   | "client_status";
 type SortDir = "asc" | "desc";
 type ViewMode = "list" | "detail" | "multiselect";
+type VistaRapidaCli = "todos" | "con_exp" | "sin_exp" | "sin_contacto" | "sin_nif" | "bajas";
 
 interface QuickTaskFormData {
   titulo: string;
@@ -1556,10 +1559,15 @@ export default function ClientList() {
   const updateFilter = (id: number, patch: Partial<ActiveFilter>) =>
     setFilters(prev => prev.map(f => f.id === id ? { ...f, ...patch } : f));
 
-  const clearAllFilters = () =>
-    setFilters([{ id: nextId++, field: "any", value: "" }]);
+  // Vista rápida (Con expedientes abiertos, Sin NIF…): cuenta como filtro
+  const [vistaRapida, setVistaRapida] = useState<VistaRapidaCli>("todos");
 
-  const hasActiveFilters = filters.some(f => f.value.trim() !== "");
+  const clearAllFilters = () => {
+    setFilters([{ id: nextId++, field: "any", value: "" }]);
+    setVistaRapida("todos");
+  };
+
+  const hasActiveFilters = filters.some(f => f.value.trim() !== "") || vistaRapida !== "todos";
 
   // ── Carga de datos ──────────────────────────────────────────
   const fetchClients = useCallback(async (silent = false) => {
@@ -1583,11 +1591,52 @@ export default function ClientList() {
   useEffect(() => { fetchClients(); }, [fetchClients]);
   useAutoRefresh(() => fetchClients(true), { intervalMs: 30_000 });
 
+  // ── Vistas rápidas (22/12/2026): lo que más se busca, a un clic ──
+  const pasaVista = useCallback((c: any, v: VistaRapidaCli) => {
+    switch (v) {
+      case "con_exp": return (c.expedientes_abiertos ?? 0) > 0;
+      case "sin_exp": return (c.total_expedientes ?? 0) === 0;
+      case "sin_contacto": return !c.email && !c.phone_mobile && !c.phone_1;
+      case "sin_nif": return !String(c.nif_cif || "").trim();
+      case "bajas": return c.client_status === "Baja";
+      default: return true;
+    }
+  }, []);
+  const vistasRapidas: { k: VistaRapidaCli; label: string; title?: string }[] = [
+    { k: "todos", label: "Todos" },
+    { k: "con_exp", label: "Con expedientes abiertos" },
+    { k: "sin_exp", label: "Sin expedientes" },
+    { k: "sin_contacto", label: "Sin correo ni teléfono", title: "Clientes a los que les faltan los datos de contacto" },
+    { k: "sin_nif", label: "Sin NIF" },
+    { k: "bajas", label: "Bajas" },
+  ];
+  const cuentaVistas = useMemo(() => {
+    const n: Record<string, number> = {};
+    for (const v of vistasRapidas) n[v.k] = v.k === "todos" ? clients.length : clients.filter(c => pasaVista(c, v.k)).length;
+    return n;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clients, pasaVista]);
+
+  // Expedientes con el nombre del cliente escrito pero sin enlazar a su ficha
+  const [sinCliente, setSinCliente] = useState<GrupoSinCliente[]>([]);
+  const [verSinCliente, setVerSinCliente] = useState(false);
+  const cargarSinCliente = useCallback(async () => {
+    try {
+      const token = await getToken({ skipCache: true });
+      const res = await fetch("/api/entities/expedientes-sin-cliente", { headers: { Authorization: `Bearer ${token}` } });
+      const d = await safeJson(res);
+      if (res.ok) setSinCliente(d.data || []);
+    } catch { /* la lista funciona igual sin este aviso */ }
+  }, [getToken]);
+  useEffect(() => { void cargarSinCliente(); }, [cargarSinCliente]);
+  const nSinClienteEnlazables = sinCliente.filter(g => g.candidatos.length > 0).reduce((a, g) => a + g.expedientes.length, 0);
+  const nSinCliente = sinCliente.reduce((a, g) => a + g.expedientes.length, 0);
+
   // ── Filtrado + ordenación (memoizado) ──────────────────────
   const filtered = useMemo(() => {
     let rows = clients.filter(c =>
       // Todos los filtros activos deben cumplirse (AND)
-      filters.every(f => matchesFilter(c, f.field, f.value))
+      filters.every(f => matchesFilter(c, f.field, f.value)) && pasaVista(c, vistaRapida)
     );
 
     rows = [...rows].sort((a, b) => {
@@ -1600,7 +1649,7 @@ export default function ClientList() {
       return 0;
     });
     return rows;
-  }, [clients, filters, sortKey, sortDir]);
+  }, [clients, filters, sortKey, sortDir, vistaRapida, pasaVista]);
 
   const exportPreviewRows = useMemo(() => filtered.slice(0, 12), [filtered]);
 
@@ -2442,6 +2491,16 @@ export default function ClientList() {
             disabled={!selected}
             onClick={() => selected && navigate(`/dashboard/whatsapp?clientId=${selected}`)}
           />
+          <ToolBtn
+            icon={Phone} label={t("Llamar")}
+            disabled={!telefonoCliente(selectedClient)}
+            onClick={() => { const tel = telefonoCliente(selectedClient); if (tel) window.location.href = `tel:${String(tel).replace(/[^\d+]/g, "")}`; }}
+          />
+          <ToolBtn
+            icon={Copy} label={t("Copiar datos")}
+            disabled={!selected}
+            onClick={() => selected && void copiarDatosCliente(selected, getToken)}
+          />
 
           <div className="w-px h-5 bg-slate-200 mx-1" />
 
@@ -2649,8 +2708,35 @@ export default function ClientList() {
                 )}
               </div>
             ))}
+            {/* Vistas rápidas */}
+            <div className="flex flex-wrap items-center gap-1 pt-0.5" role="group" aria-label={t("Vistas rápidas")}>
+              {vistasRapidas.map(v => (
+                <button key={v.k} type="button" title={v.title ? t(v.title) : undefined} aria-pressed={vistaRapida === v.k}
+                  onClick={() => { setVistaRapida(v.k); setCurrentPage(1); }}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${vistaRapida === v.k ? "bg-red-50 border-red-200 text-red-700" : "bg-white border-slate-200 text-slate-500 hover:text-slate-700 hover:border-slate-300"}`}>
+                  {t(v.label)}{v.k !== "todos" ? ` · ${cuentaVistas[v.k] ?? 0}` : ""}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
+
+        {/* Expedientes con nombre de cliente pero sin enlazar a su ficha */}
+        {nSinCliente > 0 && (
+          <div className="px-6 py-2 border-b border-slate-200 bg-slate-50 text-xs text-slate-600 flex items-center gap-2 flex-shrink-0">
+            <Link2 size={13} className="text-slate-400" />
+            <span>
+              {nSinCliente === 1 ? t("1 expediente tiene el nombre del cliente pero no está enlazado a su ficha.") : t("{n} expedientes tienen el nombre del cliente pero no están enlazados a su ficha.", { n: nSinCliente })}
+              {nSinClienteEnlazables > 0 && <> {nSinClienteEnlazables === 1 ? t("Se puede enlazar de un clic.") : t("{n} se pueden enlazar de un clic.", { n: nSinClienteEnlazables })}</>}
+            </span>
+            <button type="button" onClick={() => setVerSinCliente(true)} className="font-semibold text-red-600 hover:underline">{t("Revisar")}</button>
+          </div>
+        )}
+        {verSinCliente && (
+          <ExpedientesSinCliente grupos={sinCliente}
+            onCerrar={() => { setVerSinCliente(false); void cargarSinCliente(); }}
+            onEnlazados={() => { fetchClients(true); }} />
+        )}
 
         {/* ── BARRA MULTISELECT ────────────────────────────────── */}
         {viewMode === "multiselect" && selectedIds.size > 0 && (
@@ -2698,7 +2784,8 @@ export default function ClientList() {
             VISTA LISTA — tabla densa compacta
         ══════════════════════════════════════════════════════ */}
         {viewMode === "list" && (
-          <div className="flex-1 min-h-0 flex flex-col">
+          <div className="flex-1 min-h-0 flex">
+          <div className="flex-1 min-w-0 flex flex-col">
           <div ref={listScrollRef} className="modules-scrollbar flex-1 min-h-0 overflow-auto">
             <table className="w-full text-left text-sm min-w-[900px]">
               <thead className="bg-slate-50 border-b border-slate-100 sticky top-0 z-10">
@@ -2799,8 +2886,8 @@ export default function ClientList() {
                       {visibleColumns.address_cp && <td className="px-3 py-3 hidden xl:table-cell text-slate-500 whitespace-nowrap">{client.address_cp || <span className="text-slate-300">—</span>}</td>}
                       {visibleColumns.address_province && <td className="px-3 py-3 hidden 2xl:table-cell text-slate-500">{client.address_province || <span className="text-slate-300">—</span>}</td>}
                       {visibleColumns.address_country && <td className="px-3 py-3 hidden 2xl:table-cell text-slate-500">{client.address_country || <span className="text-slate-300">—</span>}</td>}
-                      {visibleColumns.phone_mobile && <td className="px-3 py-3 text-slate-500 hidden lg:table-cell">{client.phone_mobile || <span className="text-slate-300">—</span>}</td>}
-                      {visibleColumns.phone_1 && <td className="px-3 py-3 text-slate-500 hidden xl:table-cell">{client.phone_1 || <span className="text-slate-300">—</span>}</td>}
+                      {visibleColumns.phone_mobile && <td className="px-3 py-3 text-slate-500 whitespace-nowrap hidden lg:table-cell">{client.phone_mobile || <span className="text-slate-300">—</span>}</td>}
+                      {visibleColumns.phone_1 && <td className="px-3 py-3 text-slate-500 whitespace-nowrap hidden xl:table-cell">{client.phone_1 || <span className="text-slate-300">—</span>}</td>}
                       {visibleColumns.phone_2 && <td className="px-3 py-3 text-slate-500 hidden 2xl:table-cell">{client.phone_2 || <span className="text-slate-300">—</span>}</td>}
                       {visibleColumns.phone_3 && <td className="px-3 py-3 text-slate-500 hidden 2xl:table-cell">{client.phone_3 || <span className="text-slate-300">—</span>}</td>}
                       {visibleColumns.phone_fax && <td className="px-3 py-3 text-slate-500 hidden 2xl:table-cell">{client.phone_fax || <span className="text-slate-300">—</span>}</td>}
@@ -2824,7 +2911,10 @@ export default function ClientList() {
                       </td>}
                       {visibleColumns.total_expedientes && <td className="px-3 py-3 hidden xl:table-cell text-center">
                         {(client.total_expedientes ?? 0) > 0
-                          ? <span className="inline-flex items-center justify-center min-w-[22px] h-5 px-1.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700">{client.total_expedientes}</span>
+                          ? <span className="text-xs whitespace-nowrap" title={t("{a} abiertos de {n}", { a: client.expedientes_abiertos ?? 0, n: client.total_expedientes })}>
+                              <span className={`font-bold ${(client.expedientes_abiertos ?? 0) > 0 ? "text-slate-800" : "text-slate-400"}`}>{client.expedientes_abiertos ?? 0}</span>
+                              <span className="text-slate-400"> / {client.total_expedientes}</span>
+                            </span>
                           : <span className="text-slate-300 text-xs">—</span>}
                       </td>}
                       <td className="px-3 py-3 text-right">
@@ -2840,6 +2930,10 @@ export default function ClientList() {
           </div>
           <PaginationBar currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage}
             totalItems={filtered.length} pageSize={CLIENTS_PAGE_SIZE} />
+          </div>
+          {selected && !isMobile && (
+            <PanelCliente id={selected} onCerrar={() => setSelected(null)} onCorreo={() => abrirCorreo()} />
+          )}
           </div>
         )}
 

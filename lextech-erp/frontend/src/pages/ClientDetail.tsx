@@ -27,6 +27,7 @@ import { Spinner } from "../components/Spinner";
 import { aviso, confirmar } from "../lib/avisos";
 import { useAvisoSalida } from "../lib/borradores";
 import { t, t as tr, tn } from '../lib/i18n';
+import { formatearIban, ibanValido } from '../lib/iban';
 import { estadoCliente } from '../lib/estadoCliente';
 import { traducirActividad } from "../lib/actividad";
 import { AvisoChoqueFicha, aTexto, juntarObjetos, type Choque } from "../components/AvisoChoqueFicha";
@@ -2513,7 +2514,12 @@ export default function ClientDetail() {
                       <h3 className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">{t("Datos bancarios y referencia")}</h3>
                     </div>
                     <div className="p-4 grid grid-cols-2 md:grid-cols-3 gap-4">
-                      <EF label={t("IBAN")}><input value={editForm.iban} onChange={e => setEF("iban", e.target.value)} placeholder={t("ES00 0000 0000 0000 0000 0000")} className={EI} /></EF>
+                      <EF label={t("IBAN")}>
+                        <input value={editForm.iban} onChange={e => setEF("iban", e.target.value)} placeholder={t("ES00 0000 0000 0000 0000 0000")} className={`${EI} font-mono`}
+                          onBlur={() => { if (ibanValido(editForm.iban)) setEF("iban", formatearIban(editForm.iban)); }} />
+                        {ibanValido(editForm.iban) === false && <p className="mt-1 text-[11px] text-amber-700">{t("El IBAN no parece correcto: revisa los dígitos.")}</p>}
+                        {ibanValido(editForm.iban) === true && <p className="mt-1 text-[11px] text-emerald-700">{t("IBAN correcto")}</p>}
+                      </EF>
                       <EF label={t("BIC / SWIFT")}><input value={editForm.bic} onChange={e => setEF("bic", e.target.value)} className={EI} /></EF>
                       <EF label={t("Referencia del cliente")}><input value={editForm.referencia_cliente} onChange={e => setEF("referencia_cliente", e.target.value)} className={EI} /></EF>
                       <EF label={t("Nº mandato SEPA")}><input value={editForm.mandato_numero} onChange={e => setEF("mandato_numero", e.target.value)} className={EI} /></EF>
