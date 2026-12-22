@@ -5372,7 +5372,8 @@ export default function ExpedienteDetail() {
 
             {tab === "perfil" && (
               <DatosExpediente exp={exp} locked={exp.estado === "cerrado" || exp.estado === "archivado"} editarTodo={editarTodo}
-                onEditando={setEditing} onPatch={patchExp} onIrPartes={() => ir("partes")} />
+                onEditando={setEditing} onPatch={patchExp} onIrPartes={() => ir("partes")}
+                cliente={linkedClient || exp.cliente_nombre ? { nombre: linkedClient ? linkedClientDisplayName : exp.cliente_nombre, telefono: linkedClient?.phone_mobile || linkedClient?.phone_1 || null, email: linkedClient?.email || null } : null} />
             )}
 
             {tab === "partes" && (

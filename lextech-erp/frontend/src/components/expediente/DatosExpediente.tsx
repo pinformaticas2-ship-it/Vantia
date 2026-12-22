@@ -64,8 +64,13 @@ const fecha = (v: any) => {
 export const nigValido = (v: string) => !v.trim() || v.replace(/[\s.\-/]/g, "").length === 19 && /^\d+$/.test(v.replace(/[\s.\-/]/g, ""));
 export const autosRaros = (v: string) => Boolean(v.trim()) && !/^\s*\d{1,7}\s*\/\s*\d{2,4}\s*$/.test(v);
 
-export default function DatosExpediente({ exp, locked, editarTodo, onEditando, onPatch, onIrPartes }: {
+/** Datos de contacto del cliente, los mismos que se ven en «Resumen». */
+export type ContactoCliente = { nombre?: string | null; telefono?: string | null; email?: string | null };
+
+export default function DatosExpediente({ exp, locked, editarTodo, onEditando, onPatch, onIrPartes, cliente }: {
   exp: any;
+  /** Si el expediente no tiene contacto propio, se enseña el del cliente. */
+  cliente?: ContactoCliente | null;
   locked?: boolean;
   /** Con el botón «Editar» de la cabecera: todos los bloques a la vez. */
   editarTodo?: number;
@@ -150,6 +155,20 @@ export default function DatosExpediente({ exp, locked, editarTodo, onEditando, o
     return v || "—";
   };
 
+  // «Persona contacto» y «Contacto» vacíos: los del cliente (como en «Resumen»).
+  const verContacto = (c: Campo) => {
+    if (!cliente || (c.k !== "persona_contacto" && c.k !== "contacto") || String(exp[c.k] || "").trim()) return null;
+    const delCliente = <span className="ml-1.5 text-[10px] font-medium text-slate-400">{t("del cliente")}</span>;
+    if (c.k === "persona_contacto") return cliente.nombre ? <p className="text-sm text-slate-800">{cliente.nombre}{delCliente}</p> : null;
+    if (!cliente.telefono && !cliente.email) return null;
+    return (
+      <div className="space-y-0.5 text-sm">
+        {cliente.telefono && <a href={`tel:${String(cliente.telefono).replace(/\s+/g, "")}`} className="block text-slate-800 hover:text-red-600">{cliente.telefono}{delCliente}</a>}
+        {cliente.email && <a href={`mailto:${cliente.email}`} className="block truncate text-slate-800 hover:text-red-600" title={cliente.email}>{cliente.email}</a>}
+      </div>
+    );
+  };
+
   const editarCampo = (c: Campo) => {
     const id = `exp-${c.k}`;
     if (c.solo) {
@@ -168,6 +187,7 @@ export default function DatosExpediente({ exp, locked, editarTodo, onEditando, o
       <>
         <input id={id} type={c.tipo === "fecha" ? "date" : c.tipo === "num" ? "number" : "text"} step={c.tipo === "num" ? "0.01" : undefined}
           value={form[c.k] ?? ""} onChange={(e) => set(c.k, e.target.value)} list={c.sugerir && sug[c.sugerir]?.length ? `sug-${c.k}` : undefined}
+          placeholder={c.k === "persona_contacto" ? (cliente?.nombre || undefined) : c.k === "contacto" ? ([cliente?.telefono, cliente?.email].filter(Boolean).join(" · ") || undefined) : undefined}
           inputMode={c.k === "nig" ? "numeric" : undefined}
           className={`${inp} ${c.mono ? "font-mono" : ""}`} aria-invalid={Boolean(errores(["proc", "ident"])[c.k])} />
         {c.sugerir && sug[c.sugerir]?.length ? <datalist id={`sug-${c.k}`}>{sug[c.sugerir].map((s) => <option key={s} value={s} />)}</datalist> : null}
@@ -195,7 +215,7 @@ export default function DatosExpediente({ exp, locked, editarTodo, onEditando, o
               {b.campos.map((c) => (
                 <div key={c.k} className={c.ancho ? "sm:col-span-2 lg:col-span-3" : ""}>
                   <label htmlFor={`exp-${c.k}`} className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t(c.l)}</label>
-                  {abierto ? editarCampo(c) : (
+                  {abierto ? editarCampo(c) : verContacto(c) ?? (
                     <p className={`text-sm text-slate-800 ${c.mono ? "font-mono" : ""} ${verValor(c) === "—" ? "text-slate-300" : ""}`}>{verValor(c)}</p>
                   )}
                   {abierto && errs[c.k] && <p className="mt-1 text-[11px] font-semibold text-red-600">{errs[c.k]}</p>}
