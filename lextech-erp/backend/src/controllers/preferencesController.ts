@@ -105,6 +105,8 @@ export interface PrefsExtras {
   texto: 'normal' | 'grande' | 'muy_grande';
   /** Quitar animaciones y transiciones (accesibilidad, 12/11/2026). */
   menosAnimaciones: boolean;
+  /** Decoración de fechas señaladas (Navidad, Halloween…); activada por defecto. */
+  fiestas: boolean;
   /** Idioma de la interfaz (los documentos generados siguen en español). */
   idioma: 'es' | 'en';
   /** Zona horaria para mostrar horas ('' = la del ordenador). */
@@ -124,7 +126,7 @@ export interface PrefsExtras {
 }
 
 export const EXTRAS_POR_DEFECTO: PrefsExtras = {
-  modo: 'claro', inicio: '/dashboard', primerDia: 'lunes', atajos: true, cargo: '', telefono: '', texto: 'normal', menosAnimaciones: false,
+  modo: 'claro', inicio: '/dashboard', primerDia: 'lunes', atajos: true, cargo: '', telefono: '', texto: 'normal', menosAnimaciones: false, fiestas: true,
   idioma: 'es', zonaHoraria: '', formatoHora: '24h', duracionEvento: 60, vistaAgenda: 'week', confirmarEnvio: false, resumenSemanal: false,
   letradoNombre: '', colegiado: '', colegio: '',
 };
@@ -146,6 +148,7 @@ export function normalizarExtras(raw: any, base: PrefsExtras = EXTRAS_POR_DEFECT
     telefono: typeof r.telefono === 'string' ? r.telefono.replace(/[^\d+()\s-]/g, '').trim().slice(0, 30) : base.telefono,
     texto: ['normal', 'grande', 'muy_grande'].includes(r.texto) ? r.texto : base.texto,
     menosAnimaciones: typeof r.menosAnimaciones === 'boolean' ? r.menosAnimaciones : base.menosAnimaciones,
+    fiestas: typeof r.fiestas === 'boolean' ? r.fiestas : base.fiestas,
     idioma: r.idioma === 'es' || r.idioma === 'en' ? r.idioma : base.idioma,
     zonaHoraria: typeof r.zonaHoraria === 'string' && (r.zonaHoraria === '' || zonaValida(r.zonaHoraria)) ? r.zonaHoraria : base.zonaHoraria,
     formatoHora: r.formatoHora === '12h' || r.formatoHora === '24h' ? r.formatoHora : base.formatoHora,

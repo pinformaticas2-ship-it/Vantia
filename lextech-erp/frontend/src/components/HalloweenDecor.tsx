@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useFiestasActivas } from "../lib/preferencias";
 
 // Decoración temporal de Halloween para el dashboard: telaraña en la esquina,
 // dos arañas colgando de ella y murciélagos que cruzan la cabecera de vez en
@@ -40,7 +41,9 @@ function contenedorQueRecorta(el: Element | null): Element | null {
   return null;
 }
 
-export function HalloweenDecor() {
+export function HalloweenDecor() { return useFiestasActivas() ? <HalloweenDecorInterno /> : null; }
+
+function HalloweenDecorInterno() {
   const capa = useRef<HTMLDivElement>(null);
   // Posición de la telaraña dentro del dashboard, su esquina en pantalla y el
   // recorte del panel

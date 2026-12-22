@@ -23,7 +23,7 @@ import PlantillasNubeConfig from '../components/PlantillasNubeConfig';
 import VariablesDocumentos from '../components/VariablesDocumentos';
 import Trazabilidad from './Trazabilidad';
 import ComoFunciona from '../components/ComoFunciona';
-import { PerfilPanel, PreferenciasTrabajoPanel, PrivacidadPanel, SelectorModo, SelectorTexto, SelectorMovimiento, MuestraApariencia, CabeceraAjuste, MisDatosPanel, AyudaPanel, IntegracionesPropias } from '../components/AjustesPaneles';
+import { PerfilPanel, PreferenciasTrabajoPanel, PrivacidadPanel, SelectorModo, SelectorTexto, SelectorMovimiento, SelectorFiestas, MuestraApariencia, CabeceraAjuste, MisDatosPanel, AyudaPanel, IntegracionesPropias } from '../components/AjustesPaneles';
 import { usePreferencias, esOscuro, useAparienciaClerk } from '../lib/preferencias';
 import { usePushNotifications } from '../lib/usePushNotifications';
 import { sonarAviso, AVISOS_CAMBIADOS } from '../lib/sonido';
@@ -2299,6 +2299,7 @@ export default function Configuracion() {
                   <SelectorModo />
                   <SelectorTexto />
                   <SelectorMovimiento />
+                  <SelectorFiestas />
                 </div>
                 <div className="min-w-0 lg:sticky lg:top-0 lg:self-start">
                   <MuestraApariencia />

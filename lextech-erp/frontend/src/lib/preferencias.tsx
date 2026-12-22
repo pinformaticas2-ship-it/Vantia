@@ -22,6 +22,8 @@ export interface Preferencias {
   texto: TamanoTexto;
   /** Quitar animaciones y transiciones (accesibilidad, 12/11/2026). */
   menosAnimaciones: boolean;
+  /** Decoración de fechas señaladas (Navidad, Lotería, Halloween…). Activada por defecto (22/12/2026). */
+  fiestas: boolean;
   /** Idioma de la interfaz (los documentos generados siguen en español). */
   idioma: Idioma;
   /** Zona horaria para mostrar horas ('' = la del ordenador). */
@@ -49,7 +51,7 @@ export const TAMANOS_TEXTO: { valor: TamanoTexto; label: string; px: number }[] 
 ];
 
 export const PREFERENCIAS_POR_DEFECTO: Preferencias = {
-  modo: 'claro', inicio: '/dashboard', primerDia: 'lunes', atajos: true, cargo: '', telefono: '', texto: 'normal', menosAnimaciones: false,
+  modo: 'claro', inicio: '/dashboard', primerDia: 'lunes', atajos: true, cargo: '', telefono: '', texto: 'normal', menosAnimaciones: false, fiestas: true,
   idioma: 'es', zonaHoraria: '', formatoHora: '24h', duracionEvento: 60, vistaAgenda: 'week', confirmarEnvio: false, resumenSemanal: false,
   letradoNombre: '', colegiado: '', colegio: '',
 };
@@ -79,6 +81,7 @@ function normalizar(raw: any): Preferencias {
     telefono: typeof p.telefono === 'string' ? p.telefono : '',
     texto: p.texto === 'grande' || p.texto === 'muy_grande' ? p.texto : 'normal',
     menosAnimaciones: p.menosAnimaciones === true,
+    fiestas: p.fiestas !== false,
     idioma: p.idioma === 'en' ? 'en' : 'es',
     zonaHoraria: typeof p.zonaHoraria === 'string' ? p.zonaHoraria : '',
     formatoHora: p.formatoHora === '12h' ? '12h' : '24h',
@@ -228,6 +231,11 @@ export function PreferenciasProvider({ children }: { children: React.ReactNode }
 
 export function usePreferencias() {
   return useContext(PreferenciasContext);
+}
+
+/** ¿Se ve la decoración de fechas señaladas (Navidad, Halloween…)? Sí, salvo que la persona la quite. */
+export function useFiestasActivas(): boolean {
+  return usePreferencias().prefs.fiestas !== false;
 }
 
 /** Colores para los componentes de Clerk (Seguridad, menú del usuario): no

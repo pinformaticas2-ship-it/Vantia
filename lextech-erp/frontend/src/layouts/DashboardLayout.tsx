@@ -30,7 +30,7 @@ import { useWhatsAppUnread, WA_LAST_SEEN_KEY } from "../contexts/WhatsAppUnreadC
 import { useDocumentProcessing } from "../contexts/DocumentProcessingContext";
 import { usePushNotifications, soltarPushDeEsteNavegador } from "../lib/usePushNotifications";
 import { useVistasStatus } from "../lib/useVistasStatus";
-import { useAparienciaClerk } from "../lib/preferencias";
+import { useAparienciaClerk, useFiestasActivas } from "../lib/preferencias";
 import { suscribirTiempoReal } from "../lib/realtime";
 import { PumpkinShape, isHalloweenActive, HalloweenDecor } from "../components/HalloweenDecor";
 import { GorroAsistente, NavidadDecor } from "../components/NavidadDecor";
@@ -388,7 +388,8 @@ function friendlyVantiaError(raw: string): string {
 
 function VantiaWidget({ pathname, getToken }: { pathname: string; getToken: (opts?: { skipCache?: boolean }) => Promise<string | null> }) {
   const [open, setOpen] = useState(false);
-  const halloween = isHalloweenActive();
+  const fiestasActivas = useFiestasActivas();
+  const halloween = fiestasActivas && isHalloweenActive();
   const [everOpened, setEverOpened] = useState(false);
   // "Brillito" que avisa de una respuesta lista mientras el chat está
   // cerrado -- openRef existe porque send()/retryLast()/regenerate() son

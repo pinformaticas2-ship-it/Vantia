@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth, useClerk, useUser } from '@clerk/clerk-react';
 import { Link } from 'react-router-dom';
-import { BookOpen, Camera, Copy, Download, ExternalLink, Keyboard, LifeBuoy, Loader2, LogOut, Moon, Monitor, Sparkles, Sun, Globe, Scale, SlidersHorizontal, Trash2, Type, UserRound, type LucideIcon } from 'lucide-react';
+import { BookOpen, Camera, Copy, Download, ExternalLink, Keyboard, LifeBuoy, Loader2, LogOut, Moon, Monitor, PartyPopper, Sparkles, Sun, Globe, Scale, SlidersHorizontal, Trash2, Type, UserRound, type LucideIcon } from 'lucide-react';
 import { apiFetch, resolveApiUrl } from '../lib/api';
 import { DURACIONES_EVENTO, PAGINAS_INICIO, TAMANOS_TEXTO, usePreferencias, Modo } from '../lib/preferencias';
 import { IDIOMAS, locale, t } from '../lib/i18n';
@@ -121,6 +121,33 @@ export function SelectorMovimiento() {
         </span>
         <button type="button" role="switch" aria-checked={activo} aria-label={t("Menos animaciones")}
           onClick={() => void guardar({ menosAnimaciones: !activo }).catch(() => {})}
+          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${activo ? 'bg-red-600' : 'bg-slate-300'}`}>
+          <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${activo ? 'translate-x-4' : 'translate-x-0.5'}`} />
+        </button>
+      </div>
+    </section>
+  );
+}
+
+// ── Apariencia: decoración de fechas señaladas (22/12/2026) ──────────────
+// Navidad, Lotería, Nochevieja, Reyes, Halloween… Activada por defecto; cada
+// persona la puede quitar y se guarda en su cuenta (vale en todos sus equipos).
+export function SelectorFiestas() {
+  const { prefs, guardar } = usePreferencias();
+  const activo = prefs.fiestas !== false;
+  return (
+    <section className="mb-10">
+      <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider mb-4 border-b border-slate-200 pb-2">{t("Fechas señaladas")}</h3>
+      <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3">
+        <span className="flex min-w-0 items-center gap-3">
+          <PartyPopper size={18} className="shrink-0 text-slate-400" />
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-slate-800">{t("Decoración de fechas señaladas")}</span>
+            <span className="block text-xs text-slate-500">{t("Navidad, Lotería, Nochevieja, Reyes, Halloween… Si la quitas, la app se ve normal todo el año.")}</span>
+          </span>
+        </span>
+        <button type="button" role="switch" aria-checked={activo} aria-label={t("Decoración de fechas señaladas")}
+          onClick={() => void guardar({ fiestas: !activo }).catch(() => {})}
           className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${activo ? 'bg-red-600' : 'bg-slate-300'}`}>
           <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${activo ? 'translate-x-4' : 'translate-x-0.5'}`} />
         </button>

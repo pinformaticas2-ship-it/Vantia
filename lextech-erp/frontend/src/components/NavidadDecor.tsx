@@ -5,6 +5,7 @@ import { useAuth, useUser } from "@clerk/clerk-react";
 import { apiFetch } from "../lib/api";
 import { t } from "../lib/i18n";
 import { useLocation } from "react-router-dom";
+import { useFiestasActivas } from "../lib/preferencias";
 
 // Decoración de Navidad del dashboard (2 dic → 6 ene, cada año, en hora de Madrid):
 //  · 2–23 dic   Navidad: nieve, guirnalda de luces, gorro de Papá Noel en el
@@ -170,7 +171,12 @@ const PALETAS: Record<"navidad" | "fiesta" | "reyes", string[]> = {
   reyes: ["#fbbf24", "#8b5cf6", "#f59e0b", "#0ea5e9"],
 };
 
-export function NavidadDecor() {
+// Cada persona puede quitar la decoración en Ajustes → Apariencia (activada por defecto).
+export function NavidadDecor() { return useFiestasActivas() ? <NavidadDecorInterno /> : null; }
+export function FiestaCartel() { return useFiestasActivas() ? <FiestaCartelInterno /> : null; }
+export function GorroAsistente(props: { className?: string }) { return useFiestasActivas() ? <GorroAsistenteInterno {...props} /> : null; }
+
+function NavidadDecorInterno() {
   const fiesta = useMemo(() => getFiesta(), []);
   if (!fiesta) return null;
 
@@ -682,7 +688,7 @@ function Campanadas({ seg, y, base }: { seg: number; y: number; base: string }) 
 
 // ── Cartel junto al saludo ───────────────────────────────────────────────────
 
-export function FiestaCartel() {
+function FiestaCartelInterno() {
   const hoy = useMemo(() => hoyMadrid(), []);
   const fiesta = getFiesta(hoy);
   const [, refrescar] = useState(0);
@@ -782,7 +788,7 @@ export function FiestaCartel() {
 }
 
 // ── Gorro para el botón del asistente IA ─────────────────────────────────────
-export function GorroAsistente({ className = "" }: { className?: string }) {
+function GorroAsistenteInterno({ className = "" }: { className?: string }) {
   const fiesta = useMemo(() => getFiesta(), []);
   if (!fiesta) return null;
 

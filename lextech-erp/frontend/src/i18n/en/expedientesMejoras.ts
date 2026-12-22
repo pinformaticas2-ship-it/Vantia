@@ -853,4 +853,8 @@ registrarEn({
   "La ley no se mantiene por sí misma; cada institución legal debe ser apoyada por la opinión pública y por la participación activa de los ciudadanos.": "The law does not maintain itself; every legal institution must be supported by public opinion and by the active participation of citizens.",
   "Para que toda pena no sea un acto de violencia de uno o de muchos contra un ciudadano particular, debe ser esencialmente pública, pronta, necesaria, la mínima de las posibles en las circunstancias dadas, proporcionada a los delitos y dictada por las leyes.": "In order that every punishment may not be an act of violence of one or many against a private citizen, it should be public, immediate and necessary, the least possible in the case given, proportioned to the crime, and determined by the laws.",
   "Ningún poeta ha interpretado la naturaleza con tanta libertad como un abogado interpreta la verdad.": "No poet ever interpreted nature as freely as a lawyer interprets the truth.",
+  // Ajuste de decoración de fechas señaladas (22/12/2026)
+  "Fechas señaladas": "Holidays",
+  "Decoración de fechas señaladas": "Holiday decorations",
+  "Navidad, Lotería, Nochevieja, Reyes, Halloween… Si la quitas, la app se ve normal todo el año.": "Christmas, New Year's Eve, Epiphany, Halloween… Turn it off and the app looks the same all year round.",
 });
