@@ -46,7 +46,9 @@ export function calcularEconomico(ap: FilaApunte[], a: any, f: any): Economico {
 }
 
 export interface IndicadoresExpediente {
-  proximo_plazo: string | null;   // YYYY-MM-DD: tarea pendiente o notificación con fecha límite
+  proximo_plazo: string | null;   // YYYY-MM-DD: tarea pendiente o notificación con fecha límite (la más antigua: si está vencida, se ve)
+  siguiente_plazo: string | null; // YYYY-MM-DD: el primero de hoy en adelante (aunque haya otros ya vencidos)
+  plazos_vencidos: number;        // cuántos plazos pendientes tienen la fecha pasada
   ultima_actividad: string | null; // YYYY-MM-DD
   dias_sin_movimiento: number | null;
   saldo: number;
@@ -78,7 +80,9 @@ export async function indicadoresDeExpedientes(organizacionId: string, ids?: str
         WHERE f.organizacion_id = $1 AND x.organizacion_id = $1 ${filtro} GROUP BY 1`, p).catch(() => ({ rows: [] as any[] })),
     // Próximo plazo: tarea sin completar (no actuación) o notificación pendiente con fecha límite.
     pool.query(
-      `SELECT id, to_char(MIN(f), 'YYYY-MM-DD') AS fecha FROM (
+      `SELECT id, to_char(MIN(f), 'YYYY-MM-DD') AS fecha,
+              to_char(MIN(f) FILTER (WHERE f >= (NOW() AT TIME ZONE 'Europe/Madrid')::date), 'YYYY-MM-DD') AS siguiente,
+              COUNT(*) FILTER (WHERE f < (NOW() AT TIME ZONE 'Europe/Madrid')::date)::int AS vencidos FROM (
          SELECT t.expediente_id AS id, t.plazo AS f FROM client_tasks t JOIN expedientes x ON x.id = t.expediente_id
           WHERE t.organizacion_id = $1 AND x.organizacion_id = $1 AND t.estado <> 'completada' AND COALESCE(t.tipo,'') <> 'actuacion' AND t.plazo IS NOT NULL ${filtro}
          UNION ALL
@@ -111,7 +115,7 @@ export async function indicadoresDeExpedientes(organizacionId: string, ids?: str
   const apPor = agrupar<FilaApunte>(ap.rows);
   const actPor = new Map(act.rows.map((r: any) => [String(r.expediente_id), r]));
   const facPor = new Map(fac.rows.map((r: any) => [String(r.expediente_id), r]));
-  const plazoPor = new Map(plazos.rows.map((r: any) => [String(r.id), r.fecha as string]));
+  const plazoPor = new Map(plazos.rows.map((r: any) => [String(r.id), r as { fecha: string; siguiente: string | null; vencidos: number }]));
   const actividadPor = new Map(actividad.rows.map((r: any) => [String(r.id), r.fecha as string]));
   const hoy = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(new Date());
   const dias = (desde: string) => Math.round((Date.parse(hoy + 'T12:00:00Z') - Date.parse(desde + 'T12:00:00Z')) / 86_400_000);
@@ -123,7 +127,9 @@ export async function indicadoresDeExpedientes(organizacionId: string, ids?: str
     const inicio: string | null = x.inicio || null;
     const ultima = actividadPor.get(id) || inicio;
     out.set(id, {
-      proximo_plazo: plazoPor.get(id) || null,
+      proximo_plazo: plazoPor.get(id)?.fecha || null,
+      siguiente_plazo: plazoPor.get(id)?.siguiente || null,
+      plazos_vencidos: plazoPor.get(id)?.vencidos || 0,
       ultima_actividad: ultima || null,
       dias_sin_movimiento: ultima ? Math.max(0, dias(ultima)) : null,
       saldo: eco.saldo,

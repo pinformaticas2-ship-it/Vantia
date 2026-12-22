@@ -570,8 +570,9 @@ function esMio(e: any, yo: string | null | undefined, yoNombre?: string | null):
 function cumpleVista(e: any, vista: VistaRapida, yo: string | null | undefined, yoNombre?: string | null): boolean {
   switch (vista) {
     case "mios": return esMio(e, yo, yoNombre);
-    case "plazo_semana": { if (!e.proximo_plazo) return false; const d = diasHasta(String(e.proximo_plazo)); return d >= 0 && d <= 7; }
-    case "vencidos": return !!e.proximo_plazo && diasHasta(String(e.proximo_plazo)) < 0;
+    // Un expediente puede estar en las dos: un plazo ya vencido y otro esta semana.
+    case "plazo_semana": { const f = e.siguiente_plazo ?? (e.proximo_plazo && diasHasta(String(e.proximo_plazo)) >= 0 ? e.proximo_plazo : null); if (!f) return false; const d = diasHasta(String(f)); return d >= 0 && d <= 7; }
+    case "vencidos": return Number(e.plazos_vencidos) > 0 || (!!e.proximo_plazo && diasHasta(String(e.proximo_plazo)) < 0);
     case "dormidos": return e.estado === "abierto" && Number(e.dias_sin_movimiento) >= 60;
     case "cobrar": return Number(e.sin_facturar) > 0.005 || Number(e.saldo) < -0.005;
     default: return true;
