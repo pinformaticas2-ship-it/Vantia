@@ -44,7 +44,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         localization={idioma() === 'en' ? clerkEn : clerkEs}
         appearance={{
           variables: {
-            colorPrimary: '#1e2f45',
+            colorPrimary: '#dc2626',
             colorPrimaryForeground: '#ffffff',
             colorForeground: '#111827',
             colorMutedForeground: '#475569',
@@ -53,7 +53,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             colorInputForeground: '#111827',
             colorNeutral: '#cbd5e1',
             colorBorder: '#cbd5e1',
-            colorRing: '#b3924a',
+            colorRing: '#ef4444',
             colorShadow: 'rgba(15, 23, 42, 0.16)',
             colorModalBackdrop: 'rgba(15, 23, 42, 0.72)',
             fontFamily: 'Inter, sans-serif',
@@ -98,25 +98,25 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               color: '#475569',
             },
             identityPreviewEditButton: {
-              color: '#1e2f45',
+              color: '#dc2626',
             },
             formButtonPrimary: {
-              backgroundColor: '#1e2f45',
+              backgroundColor: '#dc2626',
               color: '#ffffff',
-              boxShadow: '0 14px 32px rgba(30, 47, 69, 0.24)',
+              boxShadow: '0 1px 2px rgba(15, 23, 42, 0.08)',
               '&:hover, &:focus, &:active': {
-                backgroundColor: '#243951',
+                backgroundColor: '#b91c1c',
               },
             },
             footerActionText: {
               color: '#475569',
             },
             footerActionLink: {
-              color: '#1e2f45',
+              color: '#dc2626',
               fontWeight: '700',
             },
             formResendCodeLink: {
-              color: '#1e2f45',
+              color: '#dc2626',
               fontWeight: '700',
             },
             otpCodeFieldInput: {

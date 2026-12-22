@@ -3,7 +3,7 @@ import { SignedIn, SignedOut, SignIn, SignUp } from "@clerk/clerk-react";
 import { Link } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { KeyRound, CalendarClock, Mail, FileText, type LucideIcon } from "lucide-react";
-import VantiaBrand, { BrandMark, SERIF_MARCA } from "../components/VantiaBrand";
+import VantiaBrand, { BrandMark } from "../components/VantiaBrand";
 import { aviso } from "../lib/avisos";
 import { t } from '../lib/i18n';
 
@@ -23,16 +23,16 @@ export default function PublicLanding() {
   return (
     // En escritorio la página mide exactamente la pantalla: el panel izquierdo no
     // se estira ni se mueve cuando el formulario de la derecha crece (registro).
-    <div className="min-h-screen lg:h-screen flex font-sans bg-[#f4efe6]">
-      <div className="hidden lg:flex lg:h-screen w-1/2 relative overflow-hidden flex-col justify-between px-16 py-14 text-white bg-[linear-gradient(160deg,#1b2638_0%,#16202f_100%)]">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(215,192,138,0.12),_transparent_40%)]" />
+    <div className="min-h-screen lg:h-screen flex font-sans bg-[#f4f6f8]">
+      <div className="hidden lg:flex lg:h-screen w-1/2 relative overflow-hidden flex-col justify-between px-16 py-14 text-white bg-slate-900">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,_rgba(239,68,68,0.10),_transparent_45%)]" />
 
         <div className="relative z-10 max-w-xl">
           <VantiaBrand size={40} theme="dark" />
-          <p className="mt-10 text-[42px] leading-[1.1] font-medium" style={{ fontFamily: SERIF_MARCA }}>
-            {t("El despacho entero,")}<br /><em className="text-[#d7c08a]">{t("en un solo sitio.")}</em>
+          <p className="mt-10 text-[40px] leading-[1.1] font-extrabold tracking-tight">
+            {t("El despacho entero,")}<br /><span className="text-red-500">{t("en un solo sitio.")}</span>
           </p>
-          <p className="mt-5 max-w-md text-[15px] leading-relaxed text-[#c9d2de]">
+          <p className="mt-5 max-w-md text-[15px] leading-relaxed text-slate-300">
             {t("Expedientes, plazos, correo, documentos y facturación, conectados entre sí y con un asistente que conoce tus asuntos.")}
           </p>
         </div>
@@ -45,7 +45,7 @@ export default function PublicLanding() {
 
         <div className="relative z-10 max-w-xl">
           <FraseRotativa />
-          <div className="mt-8 flex items-center justify-between text-xs text-[#8d99a8]">
+          <div className="mt-8 flex items-center justify-between text-xs text-slate-500">
             <span>© {new Date().getFullYear()} Dominica</span>
             <span className="flex gap-4">
               <Link to="/terminos" className="hover:text-white">{t("Términos")}</Link>
@@ -57,13 +57,13 @@ export default function PublicLanding() {
 
       {/* Columna anclada arriba (no centrada en vertical): al pasar de «Entrar»
           a «Crear cuenta», que es más alto, la marca y las pestañas no se mueven. */}
-      <div className="relative w-full lg:w-1/2 lg:h-screen flex flex-col items-center overflow-x-hidden lg:overflow-y-auto bg-[linear-gradient(180deg,#fffdf8_0%,#f5efe4_100%)] px-5 pb-12 pt-14 sm:pt-[10vh]">
+      <div className="relative w-full lg:w-1/2 lg:h-screen flex flex-col items-center overflow-x-hidden lg:overflow-y-auto bg-[#f4f6f8] px-5 pb-12 pt-14 sm:pt-[10vh]">
 
         <div className="relative z-10 w-full max-w-[400px] space-y-7">
           {/* Marca, pestañas y formulario: misma columna, mismo ancho, centrados. */}
           <div className="flex flex-col items-center gap-2.5">
             <BrandMark size={56} />
-            <p className="text-[28px] leading-none text-[#1e2f45]" style={{ fontFamily: SERIF_MARCA }}>Dominica</p>
+            <p className="text-2xl font-extrabold tracking-tight leading-none text-slate-900">Dominica</p>
           </div>
 
           <SignedOut>
@@ -74,7 +74,7 @@ export default function PublicLanding() {
             <div className="text-center space-y-4">
               <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm font-bold text-blue-950 shadow-sm">{t("Sesion activa detectada.")}</div>
               <Link to="/dashboard">
-                <button className="w-full rounded-2xl bg-[#b3924a] px-4 py-4 font-bold text-[#1e2f45] shadow-[0_18px_45px_rgba(179,146,74,0.2)] transition-all hover:bg-[#c19f58]">{t("Entrar al dashboard")}</button>
+                <button className="w-full rounded-xl bg-red-600 px-4 py-3.5 font-bold text-white shadow-sm transition-colors hover:bg-red-700">{t("Entrar al dashboard")}</button>
               </Link>
             </div>
           </SignedIn>
@@ -87,7 +87,7 @@ export default function PublicLanding() {
 // Apariencia común del formulario de Clerk (entrar y crear cuenta).
 const APARIENCIA_ACCESO = {
   variables: {
-    colorPrimary: "#1e2f45",
+    colorPrimary: "#dc2626",
     colorBackground: "#ffffff",
     borderRadius: "16px",
     fontFamily: "inherit",
@@ -96,15 +96,15 @@ const APARIENCIA_ACCESO = {
     // La tarjeta ocupa todo el ancho de la columna (Clerk la fija a 25rem):
     // así queda alineada con las pestañas de encima.
     rootBox: "w-full",
-    cardBox: "w-full max-w-none rounded-2xl border border-[#1e2f45]/10 shadow-[0_1px_2px_rgba(30,47,69,0.06),0_24px_48px_-12px_rgba(30,47,69,0.18)]",
+    cardBox: "w-full max-w-none rounded-2xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_20px_40px_-16px_rgba(15,23,42,0.15)]",
     card: "w-full shadow-none border-0",
-    headerTitle: "text-[#1e2f45] font-black",
+    headerTitle: "text-slate-900 font-extrabold",
     headerSubtitle: "text-[#6b7280]",
-    formButtonPrimary: "bg-[#1e2f45] hover:bg-[#243951] text-white font-bold rounded-xl",
-    footerActionLink: "text-[#b3924a] hover:text-[#8a6e35]",
+    formButtonPrimary: "bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg shadow-sm",
+    footerActionLink: "text-red-600 hover:text-red-700",
     // «¿No tienes cuenta? Regístrese»: ya están las pestañas de arriba
     footerAction: "hidden",
-    identityPreviewText: "text-[#1e2f45]",
+    identityPreviewText: "text-slate-900",
   },
 };
 
@@ -138,13 +138,13 @@ function AccesoORegistro() {
         @keyframes accesoEntrada { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
       `}</style>
       {/* Pestañas con indicador que se desliza; mismo ancho que la tarjeta. */}
-      <div role="tablist" aria-label={t("Acceso")} className="relative grid grid-cols-2 rounded-2xl bg-[#1e2f45]/[0.06] p-1 ring-1 ring-inset ring-[#1e2f45]/[0.06]">
+      <div role="tablist" aria-label={t("Acceso")} className="relative grid grid-cols-2 rounded-xl bg-slate-200/70 p-1">
         <span aria-hidden
-          className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-xl bg-white shadow-[0_1px_2px_rgba(30,47,69,0.08),0_6px_16px_rgba(30,47,69,0.10)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-lg bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={{ transform: modo === "registro" ? "translateX(100%)" : "translateX(0)" }} />
         {([["entrar", "Iniciar sesión"], ["registro", "Crear cuenta"]] as const).map(([m, texto]) => (
           <button key={m} type="button" role="tab" aria-selected={modo === m} onClick={() => setModo(m)}
-            className={`relative z-10 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors duration-300 ${modo === m ? "text-[#1e2f45]" : "text-[#1e2f45]/55 hover:text-[#1e2f45]/80"}`}>
+            className={`relative z-10 rounded-lg px-4 py-2 text-sm font-semibold transition-colors duration-300 ${modo === m ? "text-slate-900" : "text-slate-500 hover:text-slate-700"}`}>
             {texto}
           </button>
         ))}
@@ -157,7 +157,7 @@ function AccesoORegistro() {
           ) : (
             <>
               <SignUp routing="hash" signInUrl="/#entrar" appearance={APARIENCIA_ACCESO} />
-              <p className="mt-4 px-2 text-center text-xs leading-relaxed text-[#1e2f45]/55">{t("Después de crear tu cuenta podrás dar de alta tu despacho o unirte al de tu equipo con el código que te den.")}</p>
+              <p className="mt-4 px-2 text-center text-xs leading-relaxed text-slate-500">{t("Después de crear tu cuenta podrás dar de alta tu despacho o unirte al de tu equipo con el código que te den.")}</p>
             </>
           )}
         </div>
@@ -238,7 +238,7 @@ function AyudasContrasena({ contenedor, modo }: { contenedor: HTMLElement | null
   if (!hueco) return null;
   return createPortal(
     <button type="button" onClick={generar} title={t("Crear una contraseña segura al azar, rellenarla y copiarla")}
-      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[13px] font-semibold text-[#b3924a] transition-colors hover:bg-[#b3924a]/10 hover:text-[#8a6e35]">
+      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[13px] font-semibold text-red-600 transition-colors hover:bg-red-50 hover:text-red-700">
       <KeyRound size={13} />{" "}{t("Generar segura")}</button>,
     hueco,
   );
@@ -301,12 +301,12 @@ function AlturaSuave({ clave, children }: { clave: string; children: React.React
 function Funcion({ icon: Icon, titulo, texto }: { icon: LucideIcon; titulo: string; texto: string }) {
   return (
     <div className="flex items-start gap-3.5">
-      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#d7c08a]/35">
-        <Icon size={16} className="text-[#d7c08a]" />
+      <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-slate-800/60">
+        <Icon size={16} className="text-red-400" />
       </span>
       <div>
         <p className="text-sm font-semibold text-white">{titulo}</p>
-        <p className="mt-0.5 text-[13px] leading-relaxed text-[#aeb9c7]">{texto}</p>
+        <p className="mt-0.5 text-[13px] leading-relaxed text-slate-400">{texto}</p>
       </div>
     </div>
   );
@@ -321,10 +321,10 @@ function FraseRotativa() {
   }, [i]);
   const q = LEGAL_QUOTES[i];
   return (
-    <figure key={i} className="border-l-2 border-[#b3924a] pl-4" style={{ animation: "fraseEntra 600ms ease" }}>
+    <figure key={i} className="border-l-2 border-red-500 pl-4" style={{ animation: "fraseEntra 600ms ease" }}>
       <style>{`@keyframes fraseEntra { from { opacity: 0; } to { opacity: 1; } }`}</style>
-      <blockquote className="text-sm leading-relaxed text-[#d5dce6]">«{t(q.quote)}»</blockquote>
-      <figcaption className="mt-1.5 text-xs tracking-wide text-[#d7c08a]">{q.author}</figcaption>
+      <blockquote className="text-sm leading-relaxed text-slate-300">«{t(q.quote)}»</blockquote>
+      <figcaption className="mt-1.5 text-xs tracking-wide text-slate-500">{q.author}</figcaption>
     </figure>
   );
 }
