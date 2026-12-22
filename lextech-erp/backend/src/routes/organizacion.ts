@@ -30,11 +30,13 @@ import {
   putEscalaHonorarios,
 } from '../controllers/organizacionesController';
 import { getPendientesOrgs } from '../controllers/pendientesOrgsController';
+import { progresoConfiguracion } from '../controllers/progresoConfigController';
 
 const router = Router();
 
 // Cuánto hay pendiente en cada organización del usuario (selector de organización).
 router.get('/pendientes', requireAuth, getPendientesOrgs);
+router.get('/progreso-configuracion', requireAuth, progresoConfiguracion);
 
 router.get('/', requireAuth, getMyOrganizacion);
 router.put('/', requireAuth, updateMyOrganizacion);

@@ -1,4 +1,5 @@
 import { startGoogleDriveConnect } from '../lib/googleDriveConnect';
+import ProgresoConfiguracion from "../components/ProgresoConfiguracion";
 import { startDropboxConnect } from '../lib/dropboxConnect';
 import { DriveLogo, DropboxLogo } from '../components/StorageStatusIcons';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -2243,6 +2244,7 @@ export default function Configuracion() {
         <div className="px-4 pt-5 pb-2 md:px-6 md:pt-5 md:pb-1">
           <h2 className="text-2xl font-extrabold text-slate-800 md:text-lg">{t("Ajustes")}</h2>
         </div>
+        <ProgresoConfiguracion refrescar={activeSection} />
         <div className="min-h-0 flex-1 overflow-y-auto modules-scrollbar p-3 md:p-3">
           <nav className="flex flex-col gap-1 md:gap-0">
             {[
