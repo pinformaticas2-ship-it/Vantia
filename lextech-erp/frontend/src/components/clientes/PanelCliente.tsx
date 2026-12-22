@@ -115,7 +115,7 @@ export default function PanelCliente({ id, onCerrar, onCorreo }: { id: string; o
 
             <section className="flex flex-col gap-2">
               <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{t("Contacto")}</h4>
-              {c.email && <Fila icon={Mail}><button type="button" onClick={onCorreo} className="text-left hover:text-red-600 hover:underline break-all" title={t("Escribirle desde el correo de Vantia")}>{c.email}</button></Fila>}
+              {c.email && <Fila icon={Mail}><button type="button" onClick={onCorreo} className="text-left hover:text-red-600 hover:underline break-all" title={t("Escribirle desde el correo de Dominica")}>{c.email}</button></Fila>}
               {([["phone_mobile", "Móvil"], ["phone_1", "Teléfono"], ["phone_2", "Teléfono 2"], ["phone_3", "Teléfono 3"]] as const).filter(([k]) => c[k]).map(([k, et]) => (
                 <Fila key={k} icon={Phone}><a href={telHref(c[k])} className="hover:text-red-600 hover:underline">{c[k]}</a> <span className="text-slate-400">· {t(et)}</span></Fila>
               ))}

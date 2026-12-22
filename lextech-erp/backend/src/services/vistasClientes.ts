@@ -1,6 +1,6 @@
 // ── Cliente del expediente que se crea al aceptar una vista (26/11/2026) ─────
 // Antes el expediente nuevo se creaba siempre sin cliente. Ahora, al aceptar,
-// se puede elegir un cliente que ya exista en el despacho, y Vantia propone los
+// se puede elegir un cliente que ya exista en el despacho, y Dominica propone los
 // que aparecen en el correo (por NIF o por nombre). Nunca se crea un cliente
 // nuevo a partir del correo: saldrían clientes sin datos y duplicados.
 import pool from '../config/database';

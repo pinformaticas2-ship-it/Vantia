@@ -5,7 +5,7 @@ import { apiFetch } from '../lib/api';
 import { t } from '../lib/i18n';
 
 // "Diagnosticar buzón": sondeo completo de una cuenta IMAP (estructura de
-// carpetas del servidor + estado de cada una frente a lo guardado en Vantia),
+// carpetas del servidor + estado de cada una frente a lo guardado en Dominica),
 // con reparación de las carpetas atrasadas. Backend: probeImapAccount en
 // emailController.ts. El último informe se guarda en la cuenta.
 
@@ -130,7 +130,7 @@ export default function MailboxProbeModal({ accountId, accountEmail, onClose, on
                   <tr>
                     <th className="py-1.5 pr-2 font-semibold">{t("Carpeta")}</th>
                     <th className="py-1.5 pr-2 font-semibold text-right">{t("Servidor")}</th>
-                    <th className="py-1.5 pr-2 font-semibold text-right">{t("Vantia")}</th>
+                    <th className="py-1.5 pr-2 font-semibold text-right">{t("Dominica")}</th>
                     <th className="py-1.5 pr-2 font-semibold">{t("Último mensaje")}</th>
                     <th className="py-1.5 font-semibold">{t("Estado")}</th>
                   </tr>
@@ -158,7 +158,7 @@ export default function MailboxProbeModal({ accountId, accountEmail, onClose, on
                   })}
                 </tbody>
               </table>
-              <p className="mt-3 text-[11px] text-slate-400">{t("\"No suscrita\": la carpeta existe en el servidor pero tu programa de correo la oculta; Vantia hace lo mismo. \"Agrupa\": solo contiene otras carpetas. \"Cargando historial\": lo nuevo ya está; los mensajes antiguos se van descargando por tandas cada pocos minutos hasta igualar al servidor.")}</p>
+              <p className="mt-3 text-[11px] text-slate-400">{t("\"No suscrita\": la carpeta existe en el servidor pero tu programa de correo la oculta; Dominica hace lo mismo. \"Agrupa\": solo contiene otras carpetas. \"Cargando historial\": lo nuevo ya está; los mensajes antiguos se van descargando por tandas cada pocos minutos hasta igualar al servidor.")}</p>
             </>
           )}
         </div>

@@ -133,10 +133,10 @@ registrarEn({
   "Nota del momento": "Note at the time",
 
   // ── Asistente IA ──
-  "Error en la API de Vantia": "Error in the Vantia API",
+  "Error en la API de Dominica": "Error in the Dominica API",
   "Error al generar la respuesta.": "Error generating the answer.",
   "No se pudo completar la acción.": "Couldn't complete the action.",
-  "¡Hola! Soy Vantia — {quien}. ¿En qué puedo ayudarte?": "Hi! I'm Vantia — {quien}. How can I help?",
+  "¡Hola! Soy Dominica — {quien}. ¿En qué puedo ayudarte?": "Hi! I'm Dominica — {quien}. How can I help?",
   "No pude cargar el historial.": "I couldn't load the history.",
   "Detener": "Stop",
   "Enviar": "Send",

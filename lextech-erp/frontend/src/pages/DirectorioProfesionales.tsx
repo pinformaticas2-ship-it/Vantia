@@ -365,7 +365,7 @@ function PanelFicha({ p, singular, uso, tambienCliente, onCerrar, onModificar, o
           <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{t("Contacto")}</h4>
           {p.email && (
             <Fila icon={Mail}>
-              <button type="button" onClick={onCorreo} className="text-left text-slate-700 hover:text-red-600 hover:underline break-all" title={t("Escribirle desde el correo de Vantia")}>{p.email}</button>
+              <button type="button" onClick={onCorreo} className="text-left text-slate-700 hover:text-red-600 hover:underline break-all" title={t("Escribirle desde el correo de Dominica")}>{p.email}</button>
             </Fila>
           )}
           {telefonos.map(([k, et]) => (

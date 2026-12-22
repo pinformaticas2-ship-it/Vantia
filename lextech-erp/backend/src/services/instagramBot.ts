@@ -213,7 +213,7 @@ const ESCRIBIENDO_MS = 40_000;
 
 /**
  * ¿La conversación la lleva una persona? Sí si alguien del despacho ha
- * contestado (desde Vantia o desde Instagram) dentro del plazo configurado y
+ * contestado (desde Dominica o desde Instagram) dentro del plazo configurado y
  * después de la última vez que se reactivó el asistente en el chat.
  */
 export async function laLlevaUnaPersona(org: string, igsid: string, horas: number, reactivadoAt: Date | null, ahora: Date): Promise<boolean> {

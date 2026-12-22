@@ -1,4 +1,4 @@
-// Editor de PDF de Vantia (09/12/2026): EditorPdf y su uso en documentos, tareas y adjuntos.
+// Editor de PDF de Dominica (09/12/2026): EditorPdf y su uso en documentos, tareas y adjuntos.
 import { registrarEn } from '../../lib/i18n';
 
 registrarEn({

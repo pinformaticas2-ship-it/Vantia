@@ -1,6 +1,6 @@
 // Ejecutar con: TEST_DATABASE_URL=postgres://... npm test   (desde lextech-erp/backend)
 //
-// Editor de PDF de Vantia (09/12/2026): anotaciones, formulario y páginas.
+// Editor de PDF de Dominica (09/12/2026): anotaciones, formulario y páginas.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PDFDocument, StandardFonts } from 'pdf-lib';

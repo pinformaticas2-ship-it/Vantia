@@ -47,8 +47,8 @@ registrarEn({
   'Cambiado el {fecha}': 'Changed on {fecha}',
   'Ver el índice completo ({n} apartados)': 'Show full contents ({n} sections)',
   'Buscar sentencias': 'Search case law',
-  'Las sentencias se consultan en el buscador oficial del Poder Judicial, que no deja que otros programas busquen por ti. Escribe aquí lo que buscas y Vantia te lo deja listo para pegar allí.':
-    'Rulings are looked up in the Judiciary’s official search engine, which doesn’t let other programs search for you. Type what you’re looking for here and Vantia gets it ready to paste there.',
+  'Las sentencias se consultan en el buscador oficial del Poder Judicial, que no deja que otros programas busquen por ti. Escribe aquí lo que buscas y Dominica te lo deja listo para pegar allí.':
+    'Rulings are looked up in the Judiciary’s official search engine, which doesn’t let other programs search for you. Type what you’re looking for here and Dominica gets it ready to paste there.',
   '¿Qué buscas?': 'What are you looking for?',
   'p. ej. despido improcedente horas extra': 'e.g. despido improcedente horas extra',
   'Copiar y abrir el buscador': 'Copy and open the search engine',
@@ -73,8 +73,8 @@ registrarEn({
   'LexNET es la plataforma del Ministerio de Justicia por la que los juzgados te notifican y por la que presentas escritos. Se entra con el certificado digital del abogado.':
     'LexNET is the Ministry of Justice platform courts use to notify you and you use to file documents. You sign in with the lawyer’s digital certificate.',
   'La conexión con LexNET está preparada para tu despacho.': 'The LexNET connection is ready for your firm.',
-  'Por ahora Vantia no recibe tus notificaciones de LexNET: se consultan en el portal oficial. Desde aquí entras directo y te recordamos qué hacer después.':
-    'For now Vantia doesn’t receive your LexNET notifications: you check them on the official portal. From here you go straight in, and we remind you what to do next.',
+  'Por ahora Dominica no recibe tus notificaciones de LexNET: se consultan en el portal oficial. Desde aquí entras directo y te recordamos qué hacer después.':
+    'For now Dominica doesn’t receive your LexNET notifications: you check them on the official portal. From here you go straight in, and we remind you what to do next.',
   'Entrar en LexNET': 'Go to LexNET',
   'Ten a mano tu certificado': 'Have your certificate ready',
   'El certificado digital o la tarjeta ACA del abogado, instalados en este ordenador.': 'The lawyer’s digital certificate or ACA card, installed on this computer.',
@@ -107,11 +107,11 @@ registrarEn({
 // Manual (capítulo 9)
 registrarEn({
   '9.1 Leyes y normas (BOE)': '9.1 Laws and regulations (BOE)',
-  'Escriba el nombre de una ley, su número (por ejemplo «Ley 39/2015») o unas palabras clave; las leyes más consultadas se abren con un clic. Cada norma muestra su índice con los títulos y artículos: pulse un artículo para leerlo sin salir de Vantia, o escriba su número para ir directo. Los artículos que han cambiado desde que se publicó la ley aparecen marcados con la fecha del cambio. Desde la norma o desde un artículo puede copiar la cita o guardarla como nota en un expediente.':
-    'Type the name of a law, its number (for example «Ley 39/2015») or some keywords; the most consulted laws open with one click. Each law shows its contents with titles and articles: click an article to read it without leaving Vantia, or type its number to go straight to it. Articles that have changed since the law was published are marked with the date of the change. From the law or an article you can copy the citation or save it as a note on a case.',
+  'Escriba el nombre de una ley, su número (por ejemplo «Ley 39/2015») o unas palabras clave; las leyes más consultadas se abren con un clic. Cada norma muestra su índice con los títulos y artículos: pulse un artículo para leerlo sin salir de Dominica, o escriba su número para ir directo. Los artículos que han cambiado desde que se publicó la ley aparecen marcados con la fecha del cambio. Desde la norma o desde un artículo puede copiar la cita o guardarla como nota en un expediente.':
+    'Type the name of a law, its number (for example «Ley 39/2015») or some keywords; the most consulted laws open with one click. Each law shows its contents with titles and articles: click an article to read it without leaving Dominica, or type its number to go straight to it. Articles that have changed since the law was published are marked with the date of the change. From the law or an article you can copy the citation or save it as a note on a case.',
   '9.2 Sentencias (CENDOJ)': '9.2 Case law (CENDOJ)',
-  'El buscador oficial del Poder Judicial no permite búsquedas automáticas, así que Vantia le prepara la búsqueda: escriba lo que busca, pulse «Copiar y abrir el buscador» y pegue el texto en «Texto libre». Cuando encuentre la sentencia que le sirve, anote su referencia (ROJ o ECLI), el tribunal y un resumen en «Guardar una sentencia en un expediente».':
-    'The Judiciary’s official search engine does not allow automated searches, so Vantia prepares the search for you: type what you are looking for, click «Copy and open the search engine» and paste the text into «Texto libre». When you find the ruling you need, note its reference (ROJ or ECLI), the court and a summary in «Save a ruling to a case».',
+  'El buscador oficial del Poder Judicial no permite búsquedas automáticas, así que Dominica le prepara la búsqueda: escriba lo que busca, pulse «Copiar y abrir el buscador» y pegue el texto en «Texto libre». Cuando encuentre la sentencia que le sirve, anote su referencia (ROJ o ECLI), el tribunal y un resumen en «Guardar una sentencia en un expediente».':
+    'The Judiciary’s official search engine does not allow automated searches, so Dominica prepares the search for you: type what you are looking for, click «Copy and open the search engine» and paste the text into «Texto libre». When you find the ruling you need, note its reference (ROJ or ECLI), the court and a summary in «Save a ruling to a case».',
   '9.3 Notificaciones judiciales (LexNET)': '9.3 Court notifications (LexNET)',
   'Acceso directo a LexNET, la plataforma del Ministerio de Justicia para recibir notificaciones y presentar escritos, que se usa con el certificado digital del abogado. La pantalla recuerda los pasos: revisar las notificaciones nuevas (el plazo cuenta desde el día siguiente a abrirlas, o se da por notificada a los 3 días hábiles) y pasarlas al expediente con su plazo en la agenda.':
     'Direct access to LexNET, the Ministry of Justice platform for receiving notifications and filing documents, used with the lawyer’s digital certificate. The screen reminds you of the steps: check new notifications (the time limit runs from the day after you open them, or they count as notified after 3 working days) and move them to the case with their deadline in the calendar.',

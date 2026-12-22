@@ -351,7 +351,7 @@ export default function AdjuntosModal({
 
   // ── Open in Word/Excel ─────────────────────────────────────
   // «Abrir»: con el programa del equipo (Word, Excel, PDF…) por el conector de
-  // Vantia; lo guardado se sube solo. Antes «open-local» lo abría en el servidor.
+  // Dominica; lo guardado se sube solo. Antes «open-local» lo abría en el servidor.
   const openInWord = useCallback(async (f: any) => {
     try {
       const token = await getToken({ skipCache: true });
@@ -362,7 +362,7 @@ export default function AdjuntosModal({
         await abrirEnOffice({ esquema: office.esquema, url: office.url, nombre: f.original_name || "documento", descargar: () => downloadWithAuth(f.id, f.original_name) });
         return;
       }
-      // PDF: en el editor de Vantia. El resto: conector solo si este equipo lo tiene; si no, se descarga.
+      // PDF: en el editor de Dominica. El resto: conector solo si este equipo lo tiene; si no, se descarga.
       if (esPdf(f)) { setEditorPdf(f); return; }
       if (!conectorConfirmado()) { await downloadWithAuth(f.id, f.original_name); return; }
       const res = await fetch(`/api/files/${entityId}/${f.id}/temp-token`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
@@ -376,7 +376,7 @@ export default function AdjuntosModal({
     }
   }, [entityId, getToken, downloadWithAuth]);
 
-  // ── Editor de PDF de Vantia ────────────────────────────────
+  // ── Editor de PDF de Dominica ────────────────────────────────
   const [editorPdf, setEditorPdf] = useState<any | null>(null);
 
   // ── Open PDF in browser ────────────────────────────────────
@@ -1333,7 +1333,7 @@ export default function AdjuntosModal({
           onDecidir={(omitir) => { const quedan = repetidos.archivos.filter((f) => !omitir.has(f)); setRepetidos(null); seguirSubida(quedan); }} />
       )}
 
-      {/* ── Plantillas: la misma ventana en todo Vantia ── */}
+      {/* ── Plantillas: la misma ventana en todo Dominica ── */}
       {showTemplates && (
         <SelectorPlantillas
           expedienteId={entityType === "expediente" ? entityId : undefined}

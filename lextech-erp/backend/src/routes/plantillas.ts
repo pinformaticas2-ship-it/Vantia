@@ -50,8 +50,8 @@ router.get('/config', requireAuth, async (req: any, res: Response) => {
         origen: usaNube(cfg) ? cfg.proveedor : usaIntegradas(cfg) ? 'integradas' : 'ninguna',
         carpetaUrl: cfg.proveedor === 'drive' && cfg.carpetaId ? `https://drive.google.com/drive/folders/${cfg.carpetaId}` : null,
         carpetaNombre: cfg.carpetaNombre || null,
-        // En una carpeta elegida del Drive (no creada por Vantia) no se puede subir desde aquí.
-        // Subir/editar: en Dropbox y en la carpeta creada por Vantia siempre; en una
+        // En una carpeta elegida del Drive (no creada por Dominica) no se puede subir desde aquí.
+        // Subir/editar: en Dropbox y en la carpeta creada por Dominica siempre; en una
         // carpeta elegida del Drive, con el permiso completo de Drive.
         sePuedeSubir: await puedeEscribir(req.organizacionId, cfg),
         driveEscritura: conectados.drive ? await driveTieneEscritura(req.organizacionId) : false,
@@ -113,7 +113,7 @@ router.post('/desconectar', requireAuth, soloGestor, async (req: any, res: Respo
 // Subir plantillas (.doc / .docx) a la carpeta, opcionalmente a una subcarpeta.
 router.post('/subir', requireAuth, soloGestor, subida.array('files', 50), async (req: any, res: Response) => {
   const files = (req.files || []) as Express.Multer.File[];
-  if (!(await puedeEscribir(req.organizacionId))) return res.status(403).json({ success: false, error: 'Vantia no tiene permiso para escribir en esa carpeta de Google Drive.', code: 'SIN_ESCRITURA' });
+  if (!(await puedeEscribir(req.organizacionId))) return res.status(403).json({ success: false, error: 'Dominica no tiene permiso para escribir en esa carpeta de Google Drive.', code: 'SIN_ESCRITURA' });
   const carpeta = rutaCarpetaSegura(req.body?.carpeta || '');
   // Al subir una carpeta, cada archivo trae su ruta relativa ("Encargos/Civil").
   const rutas: string[] = ([] as string[]).concat(req.body?.rutas ?? []);
@@ -134,7 +134,7 @@ router.post('/subir', requireAuth, soloGestor, subida.array('files', 50), async 
 
 // ── Añadir plantillas (03/12/2026): desde Documentos («Usar plantilla») o
 // desde Ajustes, cualquiera con acceso a expedientes. Con carpeta en la nube
-// van a esa carpeta; si no, se guardan en Vantia solo para este despacho.
+// van a esa carpeta; si no, se guardan en Dominica solo para este despacho.
 router.post('/anadir', requireAuth, requireModulePermission('expedientes'), subida.array('files', 50), async (req: any, res: Response) => {
   const files = (req.files || []) as Express.Multer.File[];
   if (!files.length) return res.status(400).json({ success: false, error: 'Elige al menos un documento de Word.' });
@@ -197,7 +197,7 @@ router.post('/importar-integradas', requireAuth, soloGestor, async (req: any, re
 });
 
 // ── Datos para documentos de un expediente ─────────────────────────────────
-// Los datos propios del asunto que Vantia no guarda en otro sitio (fichas
+// Los datos propios del asunto que Dominica no guarda en otro sitio (fichas
 // WIZINK, cláusulas, recursos, campos libres...): se rellenan una vez en el
 // expediente y los usan todas sus plantillas (tabla plantillas_valores).
 async function expedienteDeLaOrg(req: any): Promise<string | null> {
@@ -392,7 +392,7 @@ router.post('/variables', requireAuth, soloGestor, async (req: any, res: Respons
     const nombre = nombreVariablePropia(b.nombre || b.etiqueta || '');
     const clave = claveCanonica(nombre);
     if (!clave || clave.length > 120) return res.status(400).json({ success: false, error: 'Escribe un nombre para la variable.' });
-    // No puede pisar una variable que ya rellena Vantia o que viene de MN.
+    // No puede pisar una variable que ya rellena Dominica o que viene de MN.
     if (vantiaLaConoce(nombre) || grupoDe(clave).grupo !== 'Otros'
       || CATALOGO_MACROS_BASICAS.some((c) => c.clave === clave) || CATALOGO_CAMPOS_MN.some((c) => c.clave === clave)) {
       return res.status(409).json({ success: false, error: 'Ese nombre ya lo usa una variable de las plantillas. Elige otro.' });
@@ -441,7 +441,7 @@ router.delete('/variables/:clave', requireAuth, soloGestor, async (req: any, res
 
 /** Probar una fórmula con los datos de un expediente (o sin expediente: solo
  *  Mi Despacho). Devuelve el resultado, o el error y dónde está, y qué
- *  variables usa (y si Vantia las conoce). No guarda nada. */
+ *  variables usa (y si Dominica las conoce). No guarda nada. */
 router.post('/variables/probar', requireAuth, soloGestor, async (req: any, res: Response) => {
   try {
     const b = req.body || {};
@@ -572,7 +572,7 @@ router.post('/carpeta', requireAuth, soloGestor, async (req: any, res: Response)
   try {
     const ruta = rutaCarpetaSegura(req.body?.ruta || '');
     if (!ruta) return res.status(400).json({ success: false, error: 'Escribe el nombre de la carpeta.' });
-    if (!(await puedeEscribir(req.organizacionId))) return res.status(403).json({ success: false, error: 'Vantia no tiene permiso para escribir en esa carpeta de Google Drive.', code: 'SIN_ESCRITURA' });
+    if (!(await puedeEscribir(req.organizacionId))) return res.status(403).json({ success: false, error: 'Dominica no tiene permiso para escribir en esa carpeta de Google Drive.', code: 'SIN_ESCRITURA' });
     await crearCarpetaPlantillas(req.organizacionId, ruta);
     logActivityForReq(req, `Plantillas: carpeta «${ruta}» creada`, 'ORGANIZACION', req.organizacionId).catch(() => {});
     res.json({ success: true });
@@ -652,10 +652,10 @@ router.post('/editor/texto', requireAuth, soloGestor, async (req: any, res: Resp
   const ref = String(b.path || '');
   const propia = esRefPropia(ref);
   if (!ref.startsWith('nube:') && !propia) {
-    return res.status(400).json({ success: false, error: 'Las plantillas integradas de Vantia son comunes a todos los despachos. Copiadlas a vuestra carpeta para poder editarlas.' });
+    return res.status(400).json({ success: false, error: 'Las plantillas integradas de Dominica son comunes a todos los despachos. Copiadlas a vuestra carpeta para poder editarlas.' });
   }
   try {
-    if (!propia && !(await puedeEscribir(req.organizacionId))) return res.status(403).json({ success: false, error: 'Vantia no tiene permiso para escribir en esa carpeta de Google Drive.', code: 'SIN_ESCRITURA' });
+    if (!propia && !(await puedeEscribir(req.organizacionId))) return res.status(403).json({ success: false, error: 'Dominica no tiene permiso para escribir en esa carpeta de Google Drive.', code: 'SIN_ESCRITURA' });
     const esperado = String(b.esperado || '');
     let nuevo: string;
     if (b.accion === 'marcar') {

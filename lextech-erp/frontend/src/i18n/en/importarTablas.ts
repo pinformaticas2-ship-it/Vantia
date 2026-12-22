@@ -38,8 +38,8 @@ registrarEn({
 registrarEn({
   'este documento': 'this document',
   '¿Eliminar el documento?': 'Delete the document?',
-  'Se eliminará «{nombre}» de Vantia (y de Drive o Dropbox si está allí). No se puede deshacer.':
-    '“{nombre}” will be deleted from Vantia (and from Drive or Dropbox if it is there). This cannot be undone.',
+  'Se eliminará «{nombre}» de Dominica (y de Drive o Dropbox si está allí). No se puede deshacer.':
+    '“{nombre}” will be deleted from Dominica (and from Drive or Dropbox if it is there). This cannot be undone.',
   'Subiendo archivos… {n} de {total} listos': 'Uploading files… {n} of {total} done',
   '{ok} subidos, {mal} con error': '{ok} uploaded, {mal} with errors',
   '1 archivo subido': '1 file uploaded', '{n} archivos subidos': '{n} files uploaded',

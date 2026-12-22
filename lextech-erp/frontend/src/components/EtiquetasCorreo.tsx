@@ -5,9 +5,9 @@ import { apiFetch, getActiveOrganizacionId } from '../lib/api';
 import { t } from '../lib/i18n';
 import { aviso, confirmar } from '../lib/avisos';
 
-// ── Etiquetas de Vantia para el correo (27/11/2026) ─────────────────────────
+// ── Etiquetas de Dominica para el correo (27/11/2026) ─────────────────────────
 // Iguales para Gmail e IMAP: nombre y color, varias por correo, guardadas en
-// Vantia (no en el servidor de correo, así que no salen en Outlook ni en el
+// Dominica (no en el servidor de correo, así que no salen en Outlook ni en el
 // móvil). Cada persona tiene las suyas en cada organización.
 // Backend: controllers/correoEtiquetasController.ts. La carpeta de una
 // etiqueta en la lista de correos es «ETQ:<id>».
@@ -224,7 +224,7 @@ export function BotonEtiquetas({ emailId, className }: { emailId: string; classN
     document.addEventListener('mousedown', fuera);
     return () => document.removeEventListener('mousedown', fuera);
   }, [abierto]);
-  if (!/^[0-9a-f-]{36}$/i.test(emailId)) return null; // solo correos guardados en Vantia
+  if (!/^[0-9a-f-]{36}$/i.test(emailId)) return null; // solo correos guardados en Dominica
   return (
     <div ref={ref} className="relative">
       <button type="button" onClick={() => setAbierto((a) => !a)} title={t("Etiquetar")} className={className}>

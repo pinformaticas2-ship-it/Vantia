@@ -147,6 +147,6 @@ export async function avisoEnvioDominio(email: string): Promise<string | null> {
   if (!dominios) return null;
   if (dominios.get(dominio) === true) return null;
   return dominios.has(dominio)
-    ? `El dominio ${dominio} está añadido en Brevo pero sin autenticar (SPF/DKIM): lo que envíes desde Vantia puede acabar en spam.`
-    : `El dominio ${dominio} no está verificado en Brevo, el servicio con el que Vantia envía: lo que mandes puede acabar en spam o ser rechazado.`;
+    ? `El dominio ${dominio} está añadido en Brevo pero sin autenticar (SPF/DKIM): lo que envíes desde Dominica puede acabar en spam.`
+    : `El dominio ${dominio} no está verificado en Brevo, el servicio con el que Dominica envía: lo que mandes puede acabar en spam o ser rechazado.`;
 }

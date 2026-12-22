@@ -807,7 +807,7 @@ export default function Documental() {
         <div className="space-y-5">
           <div className="rounded-[24px] border border-slate-200 bg-white p-5 sm:p-6 shadow-sm">
             <h2 className="text-base font-bold text-slate-900">{t("Buscar sentencias")}</h2>
-            <p className="mt-1 text-sm leading-6 text-slate-500">{t("Las sentencias se consultan en el buscador oficial del Poder Judicial, que no deja que otros programas busquen por ti. Escribe aquí lo que buscas y Vantia te lo deja listo para pegar allí.")}</p>
+            <p className="mt-1 text-sm leading-6 text-slate-500">{t("Las sentencias se consultan en el buscador oficial del Poder Judicial, que no deja que otros programas busquen por ti. Escribe aquí lo que buscas y Dominica te lo deja listo para pegar allí.")}</p>
 
             <label htmlFor="terminos-sentencia" className="mt-5 mb-2 block text-sm font-semibold text-slate-800">{t("¿Qué buscas?")}</label>
             <div className="flex flex-wrap gap-2.5">
@@ -891,7 +891,7 @@ export default function Documental() {
             <p className="text-sm leading-6">
               {lexnetProvider?.configured
                 ? t("La conexión con LexNET está preparada para tu despacho.")
-                : t("Por ahora Vantia no recibe tus notificaciones de LexNET: se consultan en el portal oficial. Desde aquí entras directo y te recordamos qué hacer después.")}
+                : t("Por ahora Dominica no recibe tus notificaciones de LexNET: se consultan en el portal oficial. Desde aquí entras directo y te recordamos qué hacer después.")}
             </p>
           </div>
 

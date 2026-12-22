@@ -65,7 +65,7 @@ registrarEn({
   "Reintentar fallidas": "Retry failed", "Seleccionar empresa": "Select company", "Crear nuevo ...": "Create new ...",
   "Tienes un borrador sin guardar · Recuperar / Descartar": "You have an unsaved draft · Recover / Discard",
   "Comentario no encontrado": "Comment not found", "Conversación no encontrada": "Conversation not found",
-  "Vantia no está configurada...": "Vantia is not set up...",
+  "Dominica no está configurada...": "Dominica is not set up...",
   "En la demostración no se puede desconectar la cuenta.": "The account can't be disconnected in the demo.",
   "Google Calendar conectado correctamente.": "Google Calendar connected.",
   "Google Calendar desconectado.": "Google Calendar disconnected.",

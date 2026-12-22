@@ -1,4 +1,4 @@
-// Automatizaciones con IA de Vantia, webhook entrante, notas (13/11/2026).
+// Automatizaciones con IA de Dominica, webhook entrante, notas (13/11/2026).
 import { registrarEn } from '../../lib/i18n';
 
 registrarEn({
@@ -16,7 +16,7 @@ registrarEn({
 
   // Paleta y pasos
   "Inteligencia artificial": "Artificial intelligence",
-  "IA de Vantia": "Vantia AI", "Redacta, resume, clasifica o decide": "Drafts, summarises, classifies or decides",
+  "IA de Dominica": "Dominica AI", "Redacta, resume, clasifica o decide": "Drafts, summarises, classifies or decides",
   "Añadir nota": "Add note", "En el expediente o el cliente": "On the case or the client",
   "Completar tarea": "Complete task", "Marcar la tarea como hecha": "Mark the task as done",
   "Escribe qué debe hacer": "Write what it should do", "En el expediente": "On the case", "Escribe la nota": "Write the note",
@@ -28,7 +28,7 @@ registrarEn({
   "Guarda la automatización para obtener su dirección.": "Save the automation to get its address.",
   "Envía un POST con JSON o formulario (por ejemplo nombre, email, telefono, mensaje). Cada campo queda como {entrada.campo}. Trátala como una contraseña: quien la tenga puede lanzar la automatización.":
     "Send a POST with JSON or a form (for example nombre, email, telefono, mensaje). Each field becomes {entrada.campo}. Treat it like a password: anyone who has it can run the automation.",
-  "La IA de Vantia no está configurada en el servidor: este paso fallará hasta que lo esté.": "Vantia AI isn't set up on the server: this step will fail until it is.",
+  "La IA de Dominica no está configurada en el servidor: este paso fallará hasta que lo esté.": "Dominica AI isn't set up on the server: this step will fail until it is.",
   "¿Qué tiene que hacer la IA?": "What should the AI do?",
   "Por ejemplo: «Resume este correo en una frase», «¿Es urgente?», «Redacta una respuesta amable». Recibe todos los datos del disparador.":
     "For example: «Summarise this email in one sentence», «Is it urgent?», «Draft a friendly reply». It receives all the trigger data.",
@@ -55,14 +55,14 @@ registrarEn({
   "Por ejemplo: «Cuando entre un cliente nuevo, espera 2 días, y si tiene correo mándale uno preguntando qué tal; si no, crea una tarea para llamarle»":
     "For example: «When a new client comes in, wait 2 days, and if they have an email send them one asking how it's going; if not, create a task to call them»",
   "Crear con IA": "Create with AI", "Creando…": "Creating…",
-  "La IA de Vantia no está configurada en el servidor.": "Vantia AI isn't set up on the server.",
+  "La IA de Dominica no está configurada en el servidor.": "Dominica AI isn't set up on the server.",
   "Se abre en el lienzo para que la revises antes de guardarla; nada se activa solo.": "It opens on the canvas for you to review before saving; nothing turns on by itself.",
   "O empieza desde una plantilla": "Or start from a template",
 
   // Plantillas
   "Clasificar correos con IA": "Classify emails with AI", "La IA lee cada correo que llega y, si es urgente, avisa a todo el despacho.": "The AI reads every incoming email and, if it's urgent, notifies the whole firm.",
   "Bienvenida personalizada con IA": "Personalised welcome with AI", "La IA redacta un correo de bienvenida a la medida de cada cliente nuevo.": "The AI drafts a tailored welcome email for each new client.",
-  "Formulario web → CRM": "Website form → CRM", "Tu web envía el formulario a Vantia y entra como aviso con un resumen hecho por la IA.": "Your website sends the form to Vantia and it arrives as a notification with an AI summary.",
+  "Formulario web → CRM": "Website form → CRM", "Tu web envía el formulario a Dominica y entra como aviso con un resumen hecho por la IA.": "Your website sends the form to Dominica and it arrives as a notification with an AI summary.",
 
   // Servidor
   "Llega una petición de otra herramienta": "A request arrives from another tool",

@@ -9,10 +9,10 @@ import {
   clearDriveError,
 } from './googleDrive';
 
-// Sondeo periódico: refleja en Vantia los cambios hechos DIRECTAMENTE en
+// Sondeo periódico: refleja en Dominica los cambios hechos DIRECTAMENTE en
 // Google Drive (renombrar o borrar/mover a la papelera un archivo), que de
-// otra forma Vantia nunca vería -- todo lo demás en este módulo Drive es
-// Vantia -> Drive (subir, renombrar, borrar desde la app).
+// otra forma Dominica nunca vería -- todo lo demás en este módulo Drive es
+// Dominica -> Drive (subir, renombrar, borrar desde la app).
 async function syncDriveChangesForOrganizacion(organizacionId: string): Promise<void> {
   const { rows } = await pool.query(
     `SELECT google_drive_changes_page_token FROM organizaciones WHERE id = $1`,

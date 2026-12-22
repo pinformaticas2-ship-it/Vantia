@@ -8,7 +8,7 @@ export function fechaDeHoy(d = new Date()): string {
   return d.toLocaleDateString('es-ES', { timeZone: ZONA, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-/** Línea para el prompt de cualquier IA de Vantia. */
+/** Línea para el prompt de cualquier IA de Dominica. */
 export function lineaFechaIA(d = new Date()): string {
   const iso = d.toLocaleDateString('sv-SE', { timeZone: ZONA }); // AAAA-MM-DD
   const hora = d.toLocaleTimeString('es-ES', { timeZone: ZONA, hour: '2-digit', minute: '2-digit' });

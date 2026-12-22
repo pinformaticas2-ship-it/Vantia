@@ -1,4 +1,4 @@
-// Generador de hojas de estilo de tema para Vantia.
+// Generador de hojas de estilo de tema para Dominica.
 //
 // El mecanismo de temas de la app (ver index.css, bloque [data-theme="azul"]) funciona
 // sobreescribiendo con !important las clases Tailwind literales (bg-red-600, text-red-700...)

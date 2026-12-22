@@ -1,4 +1,4 @@
-// Nombres que Vantia crea por defecto en cada despacho (20/11/2026): columnas
+// Nombres que Dominica crea por defecto en cada despacho (20/11/2026): columnas
 // del Kanban de tareas, etapas y acciones del CRM, preguntas del formulario de
 // captación y skills iniciales. Se guardan en la base de datos en español; con
 // la app en inglés se ven traducidos MIENTRAS el despacho no los cambie (si los

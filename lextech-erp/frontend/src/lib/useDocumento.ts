@@ -5,7 +5,7 @@ import { useEditorTexto } from "../components/EditorTexto";
 import { t } from './i18n';
 import { aviso } from './avisos';
 
-// Un documento de Vantia abierto en el editor: carga, guardado automático y
+// Un documento de Dominica abierto en el editor: carga, guardado automático y
 // descarga en Word. Lo usan la página Documentos y el panel lateral de Chat IA.
 
 export const SIN_TITULO = "Documento sin título";

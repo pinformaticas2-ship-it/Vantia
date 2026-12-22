@@ -1524,7 +1524,7 @@
 }
 
 /* Ajustes → Apariencia → "Menos animaciones" (12/11/2026): lo mismo, elegido
-   en Vantia. Los indicadores de carga siguen girando: dicen que algo pasa. */
+   en Dominica. Los indicadores de carga siguen girando: dicen que algo pasa. */
 html[data-movimiento="reducido"] *:not(.animate-spin):not(.spinner-bar),
 html[data-movimiento="reducido"] *::before,
 html[data-movimiento="reducido"] *::after {

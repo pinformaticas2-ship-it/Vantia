@@ -268,7 +268,7 @@ export function FormularioPaso({ tipo, config, set, catalogo, variables, vincula
       const modelos = catalogo?.modelosIA || [{ id: 'gemini-2.5-flash', etiqueta: 'Gemini 2.5 Flash', disponible: true }];
       return (
         <>
-          {catalogo && catalogo.iaDisponible === false && <p className="rounded-lg bg-amber-50 px-3 py-2 text-[11px] text-amber-800">{t('La IA de Vantia no está configurada en el servidor: este paso fallará hasta que lo esté.')}</p>}
+          {catalogo && catalogo.iaDisponible === false && <p className="rounded-lg bg-amber-50 px-3 py-2 text-[11px] text-amber-800">{t('La IA de Dominica no está configurada en el servidor: este paso fallará hasta que lo esté.')}</p>}
           <Campo etiqueta={t('¿Qué tiene que hacer la IA?')} ayuda={t('Por ejemplo: «Resume este correo en una frase», «¿Es urgente?», «Redacta una respuesta amable». Recibe todos los datos del disparador.')}>
             <textarea rows={5} className={campoCls} value={c.instrucciones || ''} onChange={(e) => set('instrucciones', e.target.value)} />
           </Campo>

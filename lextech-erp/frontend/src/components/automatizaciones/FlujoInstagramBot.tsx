@@ -146,7 +146,7 @@ export default function FlujoInstagramBot({ datos, puedeEditar, onCerrar, onGuar
       resumen: !b.pausaTrasHumanoHoras ? t('Contesta aunque hayáis contestado')
         : b.pausaTrasHumanoHoras >= 720 ? t('En cuanto contestáis, la conversación es vuestra')
           : t('Se calla {plazo} después de que contestéis', { plazo: plazoTxt(b.pausaTrasHumanoHoras) }),
-      explicacion: t('En cuanto alguien del despacho contesta (desde Vantia o desde Instagram), la conversación pasa a ser suya y el asistente no se mete. Tampoco se adelanta si alguien está escribiendo, y antes de enviar vuelve a comprobarlo. Para devolvérsela al asistente, pulsa «Lo lleváis vosotros» en el chat. También se puede pausar en cada conversación.'),
+      explicacion: t('En cuanto alguien del despacho contesta (desde Dominica o desde Instagram), la conversación pasa a ser suya y el asistente no se mete. Tampoco se adelanta si alguien está escribiendo, y antes de enviar vuelve a comprobarlo. Para devolvérsela al asistente, pulsa «Lo lleváis vosotros» en el chat. También se puede pausar en cada conversación.'),
       ajustes: (
         <div className="grid grid-cols-2 gap-3">
           <Campo etiqueta={t('Callarse tras vuestra respuesta')}>

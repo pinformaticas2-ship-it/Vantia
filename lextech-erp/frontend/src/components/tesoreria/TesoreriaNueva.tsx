@@ -7,7 +7,7 @@ import { t, locale } from "../../lib/i18n";
 
 // ── Tesorería reestructurada (21/12/2026) ────────────────────────────────────
 // Cuatro cifras claras y lo pendiente de facturar. Las facturas vienen de Quipu
-// (despachos conectados) o del propio Vantia; el estado de cobro es el real.
+// (despachos conectados) o del propio Dominica; el estado de cobro es el real.
 
 const eur = (n: any) => (Number(n) || 0).toLocaleString(locale(), { style: "currency", currency: "EUR" });
 const hoy = () => new Date().toISOString().slice(0, 10);

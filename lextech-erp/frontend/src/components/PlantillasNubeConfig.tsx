@@ -129,7 +129,7 @@ export default function PlantillasNubeConfig() {
             {enNube
               ? <>{t("Se usan las plantillas de la carpeta")}{" "}<b className="text-slate-700">{cfg.carpetaNombre || t("Plantillas")}</b>{" "}{t("de vuestro")}{" "}{nubeNombre}{cfg.total != null && <> · <b className="text-slate-700">{cfg.total}</b>{" "}{t("plantilla")}{cfg.total === 1 ? '' : 's'}</>}.</>
               : cfg.origen === 'integradas'
-                ? t("Se usan las plantillas integradas de Vantia y las propias del despacho. Si conectáis una carpeta de vuestra nube, se usarán las de esa carpeta en lugar de las integradas.")
+                ? t("Se usan las plantillas integradas de Dominica y las propias del despacho. Si conectáis una carpeta de vuestra nube, se usarán las de esa carpeta en lugar de las integradas.")
                 : t("Se usan las plantillas que añada el despacho. También podéis conectar una carpeta de vuestra nube y usar las de esa carpeta.")}
           </p>
         </div>
@@ -160,7 +160,7 @@ export default function PlantillasNubeConfig() {
           ) : (
             <p className="text-xs text-slate-600">{t("Primero conecta Google Drive o Dropbox en")}{" "}<Link to="/dashboard/config?section=integraciones" className="font-semibold text-red-600 hover:underline">{t("Integraciones")}</Link>.</p>
           )}
-          <p className="mt-2 text-xs text-slate-500">{t("Elige la carpeta de vuestro Drive donde tenéis las plantillas (Google pedirá permiso para que Vantia pueda leer vuestro Drive), o crea una nueva. Desde ese momento este despacho solo verá sus plantillas.")}</p>
+          <p className="mt-2 text-xs text-slate-500">{t("Elige la carpeta de vuestro Drive donde tenéis las plantillas (Google pedirá permiso para que Dominica pueda leer vuestro Drive), o crea una nueva. Desde ese momento este despacho solo verá sus plantillas.")}</p>
         </div>
       )}
 
@@ -214,14 +214,14 @@ export default function PlantillasNubeConfig() {
           <p className="text-xs text-slate-500">
             {cfg.origen === 'drive'
               ? (cfg.driveLectura
-                ? t("Añadid, cambiad o borrad las plantillas directamente en esa carpeta de Drive (también con subcarpetas): Vantia las lee de ahí. Sirven los Word (.doc, .docx) y los documentos de Google Docs.")
-                : t("Vantia solo puede ver en vuestro Drive lo que ella misma ha subido. Para usar las plantillas que ya tenéis en Drive, pulsa «Cambiar carpeta» y dale permiso de lectura."))
+                ? t("Añadid, cambiad o borrad las plantillas directamente en esa carpeta de Drive (también con subcarpetas): Dominica las lee de ahí. Sirven los Word (.doc, .docx) y los documentos de Google Docs.")
+                : t("Dominica solo puede ver en vuestro Drive lo que ella misma ha subido. Para usar las plantillas que ya tenéis en Drive, pulsa «Cambiar carpeta» y dale permiso de lectura."))
               : <>{t("Lo que pongáis en")}{" "}<b>{cfg.carpetaTexto}</b>{" "}{t("(también desde el Dropbox del ordenador) aparece aquí, con sus subcarpetas.")}</>}
           </p>
 
           {cfg.canManage && (
             <button type="button" disabled={!!ocupado} onClick={async () => {
-              if (!(await confirmar({ titulo: t("Dejar de usar la carpeta de la nube"), mensaje: cfg.hayIntegradas ? t("Se volverán a usar las plantillas integradas de Vantia. La carpeta y sus archivos no se borran.") : t("Se usarán solo las plantillas propias del despacho. La carpeta y sus archivos no se borran."), confirmar: t("Dejar de usarla") }))) return;
+              if (!(await confirmar({ titulo: t("Dejar de usar la carpeta de la nube"), mensaje: cfg.hayIntegradas ? t("Se volverán a usar las plantillas integradas de Dominica. La carpeta y sus archivos no se borran.") : t("Se usarán solo las plantillas propias del despacho. La carpeta y sus archivos no se borran."), confirmar: t("Dejar de usarla") }))) return;
               void accion('desconectar', '/api/plantillas/desconectar', {}, cfg.hayIntegradas ? t('Se vuelven a usar las plantillas integradas') : t('Carpeta desconectada'));
             }} className="text-xs font-semibold text-slate-500 hover:text-slate-800">{t("Dejar de usar esta carpeta")}</button>
           )}

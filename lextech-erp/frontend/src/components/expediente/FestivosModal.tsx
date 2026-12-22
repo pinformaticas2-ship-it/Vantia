@@ -47,7 +47,7 @@ export default function FestivosModal({ onClose }: { onClose: () => void }) {
           <h2 id="festivos-titulo" className="text-base font-bold text-slate-900 flex items-center gap-2"><CalendarDays size={16} className="text-red-600" />{t("Días inhábiles para los plazos")}</h2>
           <button type="button" onClick={onClose} aria-label={t("Cerrar")} className="h-8 w-8 rounded-lg text-slate-400 hover:text-slate-700 flex items-center justify-center"><X size={16} /></button>
         </div>
-        <p className="text-xs text-slate-500">{t("Vantia ya no cuenta sábados, domingos ni festivos nacionales. Añade aquí los festivos de tu comunidad y de tu localidad para que los plazos salgan bien.")}</p>
+        <p className="text-xs text-slate-500">{t("Dominica ya no cuenta sábados, domingos ni festivos nacionales. Añade aquí los festivos de tu comunidad y de tu localidad para que los plazos salgan bien.")}</p>
         {!cfg ? <Loader2 size={18} className="animate-spin text-slate-300" /> : (
           <>
             <label className="flex items-start gap-2 text-sm text-slate-700">

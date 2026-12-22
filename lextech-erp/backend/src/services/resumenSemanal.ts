@@ -30,18 +30,18 @@ function urlApp(): string {
 
 const TX = {
   es: {
-    asunto: (org: string) => `Vantia · Tu semana en ${org}`,
+    asunto: (org: string) => `Dominica · Tu semana en ${org}`,
     hola: 'Esto es lo que tienes esta semana:',
     vencidas: 'Tareas vencidas', semana: 'Plazos y tareas de esta semana', citas: 'Citas y vistas de esta semana',
     parados: `Tus expedientes sin movimiento en ${DIAS_PARADO} días o más`, dias: (n: number) => `${n} días`,
-    abrir: 'Abrir Vantia', motivo: 'Lo recibes porque activaste el resumen semanal en Ajustes → Preferencias.', cambiar: 'Cambiar',
+    abrir: 'Abrir Dominica', motivo: 'Lo recibes porque activaste el resumen semanal en Ajustes → Preferencias.', cambiar: 'Cambiar',
   },
   en: {
-    asunto: (org: string) => `Vantia · Your week at ${org}`,
+    asunto: (org: string) => `Dominica · Your week at ${org}`,
     hola: 'Here is what you have this week:',
     vencidas: 'Overdue tasks', semana: "This week's deadlines and tasks", citas: "This week's appointments and hearings",
     parados: `Your cases with no activity for ${DIAS_PARADO} days or more`, dias: (n: number) => `${n} days`,
-    abrir: 'Open Vantia', motivo: 'You receive this because you turned on the weekly summary in Settings → Preferences.', cambiar: 'Change',
+    abrir: 'Open Dominica', motivo: 'You receive this because you turned on the weekly summary in Settings → Preferences.', cambiar: 'Change',
   },
 };
 
@@ -123,7 +123,7 @@ ${bloque(tx.parados, datos.parados.map((p) => `<b>${esc(p.ref)}</b> · ${esc(p.d
 ${base ? `<p style="margin:22px 0"><a href="${esc(base)}/dashboard" style="background:#b91c1c;color:#fff;padding:9px 16px;border-radius:8px;text-decoration:none;font-weight:bold">${esc(tx.abrir)}</a></p>` : ''}
 <p style="font-size:11px;color:#94a3b8;margin:16px 0 0">${esc(tx.motivo)}${base ? ` <a href="${esc(base)}/dashboard/config?section=preferencias" style="color:#94a3b8">${esc(tx.cambiar)}</a>.` : ''}</p>
 </div>`;
-      await dispatchEmail(cuenta.smtp, { from: cuenta.email, fromName: 'Vantia', to: [destino], subject: tx.asunto(x.org_nombre || 'Vantia'), html });
+      await dispatchEmail(cuenta.smtp, { from: cuenta.email, fromName: 'Dominica', to: [destino], subject: tx.asunto(x.org_nombre || 'Dominica'), html });
     } catch (e: any) {
       // No salió: se quita la marca para reintentarlo en la siguiente pasada (hasta las 14:00).
       await pool.query(`DELETE FROM resumen_semanal_envios WHERE organizacion_id = $1 AND user_id = $2 AND semana = $3::date`, [x.organizacion_id, x.user_id, hoy]).catch(() => {});

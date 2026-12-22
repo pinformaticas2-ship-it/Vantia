@@ -30,7 +30,7 @@ registrarEn({
   "Las plantillas que la usen la dejarán sin rellenar. Lo ya escrito en los expedientes no se borra.": "Templates that use it will leave it blank. What was already entered in cases is not deleted.",
   "Borrar variable": "Delete variable",
   // De dónde sale
-  "Desactivada: Vantia no la rellena": "Off: Vantia doesn't fill it in",
+  "Desactivada: Dominica no la rellena": "Off: Dominica doesn't fill it in",
   "Valor fijo:": "Fixed value:",
   "(vacío)": "(empty)",
   "Se rellena en cada expediente (pestaña Datos para documentos)": "Filled in on each case (Document data tab)",
@@ -44,12 +44,12 @@ registrarEn({
   "Nombre que se ve": "Display name",
   "Valor fijo para todos los documentos": "Fixed value for all documents",
   "Se rellena en cada expediente": "Filled in on each case",
-  "Automático (de Vantia)": "Automatic (from Vantia)",
+  "Automático (de Dominica)": "Automatic (from Dominica)",
   "Normal (se escribe en cada expediente)": "Normal (entered on each case)",
   "El texto que saldrá en todos los documentos": "The text that will appear in every document",
-  "Este valor manda sobre lo que tenga Vantia en sus fichas, en todos los expedientes.": "This value overrides what Vantia has in its records, in every case.",
+  "Este valor manda sobre lo que tenga Dominica en sus fichas, en todos los expedientes.": "This value overrides what Dominica has in its records, in every case.",
   // Nueva
-  "Para datos que Vantia no guarda: un horario, una cláusula que repetís, el nombre del juez…": "For data Vantia doesn't store: opening hours, a clause you reuse, the judge's name…",
+  "Para datos que Dominica no guarda: un horario, una cláusula que repetís, el nombre del juez…": "For data Dominica doesn't store: opening hours, a clause you reuse, the judge's name…",
   "p. ej. Horario de atención": "e.g. Opening hours",
   "Cómo se escribe en Word": "How to write it in Word",
   "En la plantilla:": "In the template:",
@@ -57,7 +57,7 @@ registrarEn({
   "Crear variable": "Create variable",
   "Variable creada: escribe «{nombre}» en la plantilla": "Variable created: write «{nombre}» in the template",
   // Al rellenar un documento
-  "De Vantia": "From Vantia",
+  "De Dominica": "From Dominica",
   "Falta": "Missing",
   "Valor fijo": "Fixed value",
   // Grupos

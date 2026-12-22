@@ -1,7 +1,7 @@
 import pool from '../config/database';
 import { lineaFechaIA } from './fechaIA';
 
-// IA de Vantia fuera del chat (13/11/2026): para el paso «IA de Vantia» de las
+// IA de Dominica fuera del chat (13/11/2026): para el paso «IA de Dominica» de las
 // automatizaciones y para «Créalo con IA». Mismo proveedor y modelos que el
 // chat (Gemini), mismas herramientas de solo lectura para consultar los datos
 // del despacho, y el uso se suma al contador diario como el del chat.
@@ -40,7 +40,7 @@ export async function preguntarIA(opts: {
   conDatos?: { organizacionId: string; userId: string } | null;
 }): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (!apiKey) throw new Error('La IA de Vantia no está configurada en el servidor.');
+  if (!apiKey) throw new Error('La IA de Dominica no está configurada en el servidor.');
   const elegido = MODELOS_IA.find((m) => m.id === opts.modelo);
   if (elegido && !elegido.disponible) throw new Error(`El modelo ${elegido.etiqueta} todavía no está disponible.`);
   const modelo = elegido?.id || MODELO_POR_DEFECTO;

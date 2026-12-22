@@ -74,7 +74,7 @@ registrarEn({
   "Procesando": "Processing",
   "Expandir menú": "Expand menu",
   "Colapsar menú": "Collapse menu",
-  "Vantia Legis": "Vantia Legis",
+  "Dominica Legis": "Dominica Legis",
   "Usuario": "User",
   "Cerrar sesión": "Sign out",
 
@@ -132,7 +132,7 @@ registrarEn({
   "para moverte ·": "to move ·",
   "para entrar": "to open",
 
-  // ── Asistente Vantia y WhatsApp flotantes ──
+  // ── Asistente Dominica y WhatsApp flotantes ──
   "Hecho": "Done",
   "Cancelado.": "Cancelled.",
   "No se pudo completar.": "Could not be completed.",
@@ -145,13 +145,13 @@ registrarEn({
   "Copiar": "Copy",
   "Escribe tu consulta...": "Type your question...",
   "La IA puede cometer errores. Verifica la información.": "AI can make mistakes. Check the information.",
-  "Vantia — Asistente IA": "Vantia — AI assistant",
+  "Dominica — Asistente IA": "Dominica — AI assistant",
   "WhatsApp": "WhatsApp",
-  "Despacho Vantia": "Vantia firm",
+  "Despacho Dominica": "Dominica firm",
   "Normalmente responde en minutos": "Usually replies within minutes",
   "👋 ¡Hola! ¿En qué podemos ayudarte?": "👋 Hi! How can we help?",
   "Continúa la conversación en WhatsApp": "Continue the conversation on WhatsApp",
-  "Vantia": "Vantia",
+  "Dominica": "Dominica",
   "vant": "vant",
   "IA": "IA",
 
@@ -161,7 +161,7 @@ registrarEn({
   "Aceptar": "OK",
   "Cancelar": "Cancel",
   "Cerrar": "Close",
-  "Vantia ha tenido un problema": "Vantia ran into a problem",
+  "Dominica ha tenido un problema": "Dominica ran into a problem",
   "Algo ha fallado en esta sección": "Something went wrong in this section",
   "No has perdido nada de lo que ya estaba guardado. Ya nos ha llegado el aviso del error; prueba a reintentar y, si se repite, escríbenos desde el Centro de soporte.": "Nothing you had already saved has been lost. We have already been notified of the error; try again and, if it happens again, write to us from the Support centre.",
   "Reintentar": "Try again",

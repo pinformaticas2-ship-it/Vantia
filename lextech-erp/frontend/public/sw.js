@@ -1,4 +1,4 @@
-// Service worker de Vantia -- únicamente para notificaciones push del
+// Service worker de Dominica -- únicamente para notificaciones push del
 // navegador. No cachea nada (no es un service worker de "app offline"): su
 // único trabajo es despertar cuando llega un push y mostrar el aviso, y abrir
 // (o enfocar) la app al hacer clic en él.
@@ -15,7 +15,7 @@ self.addEventListener("push", (event) => {
   let payload = {};
   try { payload = event.data ? event.data.json() : {}; } catch { /* noop */ }
 
-  const title = payload.title || "Vantia";
+  const title = payload.title || "Dominica";
   const options = {
     body: payload.body || "",
     icon: "/vantia-mark-192.png",
@@ -29,7 +29,7 @@ self.addEventListener("push", (event) => {
   };
 
   event.waitUntil((async () => {
-    // Si ya estás mirando esa misma sección de Vantia (ventana en primer
+    // Si ya estás mirando esa misma sección de Dominica (ventana en primer
     // plano), no hace falta el aviso del sistema: lo estás viendo en la app
     // (13/10/2026: antes llegaba igual, p.ej. con el chat abierto).
     try {

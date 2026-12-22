@@ -228,7 +228,7 @@ test('buscador: en todas las listas, por autos normalizados, y filtros de fecha'
 
 // 09/10/2026: la confirmación de un cambio de fecha volvía al buzón vigilado y
 // se procesaba otra vez (y se mandaba otra confirmación).
-test('las respuestas automáticas de Vantia que vuelven al buzón se ignoran', { skip }, async () => {
+test('las respuestas automáticas de Dominica que vuelven al buzón se ignoran', { skip }, async () => {
   const { esRespuestaAutomatica, buildRespuestaHtml } = await import('../src/services/vistasAutomation');
   const acc = (await pool.query(
     `INSERT INTO email_accounts (user_id, label, email, imap_host, smtp_host, username, password_enc, organizacion_id)

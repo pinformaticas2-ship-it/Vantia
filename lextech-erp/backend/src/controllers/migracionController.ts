@@ -13,7 +13,7 @@ import { rutaNuevoAdjunto, tramitarAdjuntosImportados, performDeleteFile } from 
 //
 // Recibe un paquete .zip con manifest.json + los archivos, ya preparado por
 // el exportador (que lee la copia de la base de datos de MN). Aquí no se sabe
-// nada de las tablas de MN: el manifiesto viene ya en «forma Vantia» y cada
+// nada de las tablas de MN: el manifiesto viene ya en «forma Dominica» y cada
 // registro trae su origen (tabla, clave y la fila original completa), que se
 // guarda en migracion_items para poder rastrear de dónde salió cada cosa.
 //
@@ -28,7 +28,7 @@ import { rutaNuevoAdjunto, tramitarAdjuntosImportados, performDeleteFile } from 
 //  - No se disparan automatizaciones, plantillas de tareas ni documentos base:
 //    son datos antiguos (no se avisa a nadie de un «expediente nuevo»).
 //  - Números: los expedientes y clientes reciben el siguiente número del
-//    despacho (orden de entrada en Vantia); el número antiguo queda en la
+//    despacho (orden de entrada en Dominica); el número antiguo queda en la
 //    referencia y en el origen.
 //  - Deshacer: borra exactamente lo que creó el lote (si después se ha
 //    añadido algo a esos clientes/expedientes, avisa y pide confirmación).
@@ -116,7 +116,7 @@ function abrirPaquete(buffer: Buffer) {
   if (!entrada) throw new Conflicto('Al paquete le falta manifest.json.');
   let m: any;
   try { m = JSON.parse(entrada.getData().toString('utf8')); } catch { throw new Conflicto('manifest.json no se puede leer.'); }
-  if (m?.formato !== 'vantia-migracion' || m?.version !== 1) throw new Conflicto('El paquete no es de un formato de migración que Vantia conozca.');
+  if (m?.formato !== 'vantia-migracion' || m?.version !== 1) throw new Conflicto('El paquete no es de un formato de migración que Dominica conozca.');
   for (const k of ['clientes', 'profesionales', 'expedientes', 'archivos', 'actuaciones', 'apuntes', 'facturas', 'correos']) {
     if (m[k] == null) m[k] = [];
     if (!Array.isArray(m[k])) throw new Conflicto(`manifest.json: «${k}» debe ser una lista.`);
@@ -187,8 +187,8 @@ async function importar(req: any, buffer: Buffer, simular: boolean, usarExistent
       if (!nif) avisos.push(`El cliente «${nombre}» no tiene NIF: complétalo en su ficha.`);
       if (ya.rows.length) {
         if (!usarExistentes) throw new Conflicto(nif
-          ? `Ya existe en Vantia el cliente «${ya.rows[0].nombre}» (nº ${ya.rows[0].internal_number ?? '—'}) con el NIF ${d.nif_cif}. No se ha importado nada.`
-          : `Ya existe en Vantia el cliente «${ya.rows[0].nombre}» (nº ${ya.rows[0].internal_number ?? '—'}), sin NIF y con el mismo nombre. No se ha importado nada.`);
+          ? `Ya existe en Dominica el cliente «${ya.rows[0].nombre}» (nº ${ya.rows[0].internal_number ?? '—'}) con el NIF ${d.nif_cif}. No se ha importado nada.`
+          : `Ya existe en Dominica el cliente «${ya.rows[0].nombre}» (nº ${ya.rows[0].internal_number ?? '—'}), sin NIF y con el mismo nombre. No se ha importado nada.`);
         cliId.set(c.ref, ya.rows[0].id); cliNombre.set(c.ref, ya.rows[0].nombre);
         resumen.clientes_existentes++;
         avisos.push(`El cliente «${ya.rows[0].nombre}» ya existía: se ha enlazado sin cambiar su ficha.`);
@@ -468,7 +468,7 @@ async function importar(req: any, buffer: Buffer, simular: boolean, usarExistent
 
   // Ya confirmado: copia local y subida a la nube de los adjuntos, como una subida normal.
   for (const [dueno, filas] of archivosPorDueno) {
-    try { await tramitarAdjuntosImportados(dueno, filas); } catch (e: any) { avisos.push(`Adjuntos de ${dueno}: no se pudieron subir a la nube (${e?.message || e}); quedan guardados en Vantia.`); }
+    try { await tramitarAdjuntosImportados(dueno, filas); } catch (e: any) { avisos.push(`Adjuntos de ${dueno}: no se pudieron subir a la nube (${e?.message || e}); quedan guardados en Dominica.`); }
   }
   const origenTxt = `${txt(m.origen?.programa, 60) || 'otro programa'}${m.origen?.base ? ` (${m.origen.base})` : ''}`;
   for (const c of creados.clientes) logActivityForReq(req, `Cliente migrado desde ${origenTxt}`, 'CLIENT', c.id, c.nombre);

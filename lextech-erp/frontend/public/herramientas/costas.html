@@ -505,9 +505,9 @@ footer{margin-top:30px;color:var(--muted);font-size:.8rem;max-width:90ch}
 
 
 <script>
-/* Vantia: lo que en claude.ai daba el entorno del artifact.
+/* Dominica: lo que en claude.ai daba el entorno del artifact.
    - downloads.save: descarga normal del navegador.
-   - sample.json: IA (Gemini) a través del backend de Vantia, con la sesión de
+   - sample.json: IA (Gemini) a través del backend de Dominica, con la sesión de
      la página que contiene esta calculadora (window.parent.__vantiaIA). */
 (function () {
   function aBase64(blob) {
@@ -522,7 +522,7 @@ footer{margin-top:30px;color:var(--muted);font-size:.8rem;max-width:90ch}
       var a = document.createElement('a'); a.href = url; a.download = (o && o.filename) || 'documento';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
-      // Si la calculadora está vinculada a un expediente, Vantia ofrece guardarlo allí.
+      // Si la calculadora está vinculada a un expediente, Dominica ofrece guardarlo allí.
       try { if (window.parent && window.parent !== window && window.parent.__vantiaDocGenerado) window.parent.__vantiaDocGenerado(blob, (o && o.filename) || 'documento'); } catch (e) {}
       return { ok: true };
     },
@@ -553,7 +553,7 @@ footer{margin-top:30px;color:var(--muted);font-size:.8rem;max-width:90ch}
   };
 })();
 
-/* Vantia: datos del letrado que firma (Ajustes → Mi perfil → Datos de letrado),
+/* Dominica: datos del letrado que firma (Ajustes → Mi perfil → Datos de letrado),
    que da la página que contiene la calculadora (window.parent.__vantiaLetrado). */
 function LET() {
   var d = {};
@@ -573,11 +573,11 @@ function vantiaPintarLetrado() {
   el.appendChild(document.createTextNode(l.nombre.toUpperCase()));
   if (l.corta) { el.appendChild(document.createElement('br')); el.appendChild(document.createTextNode(l.corta)); }
 }
-/* La página de Vantia lo llama cuando el usuario cambia sus datos. */
+/* La página de Dominica lo llama cuando el usuario cambia sus datos. */
 window.__vantiaLetradoCambio = function () { vantiaPintarLetrado(); try { var I = window.__vantiaInterno; if (I) I.render(); } catch (e) {} };
 document.addEventListener('DOMContentLoaded', vantiaPintarLetrado);
 
-/* Vantia: abrir la calculadora desde un expediente o la ficha de un cliente.
+/* Dominica: abrir la calculadora desde un expediente o la ficha de un cliente.
    La página que la contiene pasa los datos que ya tiene el ERP; aquí se
    empieza una tasación en blanco y se rellenan esos campos (los que no
    vienen quedan vacíos, no con los valores de ejemplo). */

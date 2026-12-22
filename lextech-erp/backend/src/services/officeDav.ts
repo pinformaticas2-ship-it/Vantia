@@ -202,7 +202,7 @@ router.use('/:token', async (req: Request, res: Response) => {
         if (esCarpeta) {
           const base = href.endsWith('/') ? href : `${href}/`;
           cuerpo = `<D:response><D:href>${xml(base)}</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype>
-<D:displayname>Vantia</D:displayname><D:getlastmodified>${a.mtime.toUTCString()}</D:getlastmodified></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`;
+<D:displayname>Dominica</D:displayname><D:getlastmodified>${a.mtime.toUTCString()}</D:getlastmodified></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`;
           if (String(req.headers.depth || '1') !== '0') cuerpo += propArchivo(`${base}${encodeURIComponent(a.nombre)}`, a, lock);
         } else cuerpo = propArchivo(href, a, lock);
         res.status(207).type('application/xml; charset=utf-8');

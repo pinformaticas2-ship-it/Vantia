@@ -1,7 +1,7 @@
 // ── Catálogo de rutas de tramitación (16/12/2026) ───────────────────────────
 // Cada procedimiento tiene sus propias etapas: un juicio ordinario no pasa por
 // las mismas fases que una provisión de medidas de apoyo o un despido. Estas
-// son las rutas que trae Vantia de serie; cada despacho las recibe la primera
+// son las rutas que trae Dominica de serie; cada despacho las recibe la primera
 // vez que abre las rutas y puede cambiarlas, duplicarlas o crear las suyas.
 //
 // Cada texto lleva su traducción al inglés: el nombre de la etapa y el título

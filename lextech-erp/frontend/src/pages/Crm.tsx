@@ -106,7 +106,7 @@ const enlaceWhatsApp = (tel: string | null) => {
 };
 /**
  * El historial lo escribe el servidor en español («Nuevo lead → Reunión
- * agendada. Motivo: …»): con la app en inglés se traduce lo que es de Vantia
+ * agendada. Motivo: …»): con la app en inglés se traduce lo que es de Dominica
  * (etapas, estados, frases) y se deja tal cual lo que escribió el despacho.
  */
 function traducirHistorial(texto: string): string {
@@ -781,7 +781,7 @@ function FichaOportunidad({ id, config, editable, miembros, onClose, onCambio, o
                   <li key={a.id} className="flex gap-3">
                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100"><T.Icon size={13} className="text-slate-500" /></span>
                     <div className="min-w-0">
-                      <p className="whitespace-pre-wrap text-sm text-slate-700">{a.tipo === "etapa" || a.user_name === "Vantia" ? traducirHistorial(a.texto) : a.texto}</p>
+                      <p className="whitespace-pre-wrap text-sm text-slate-700">{a.tipo === "etapa" || (a.user_name === "Dominica" || a.user_name === "Vantia") ? traducirHistorial(a.texto) : a.texto}</p>
                       <p className="text-[11px] text-slate-400">{t(T.label)} · {a.user_name || "—"} · {fechaCorta(a.created_at)}</p>
                     </div>
                   </li>

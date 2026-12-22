@@ -23,7 +23,7 @@ export async function avisarCorreosNuevos(acc: { id: string; user_id: string; em
     // Solo lo que acaba de llegar: un mensaje antiguo que aparece por una
     // reparación o una recarga de la carpeta no es "correo nuevo".
     c.sent_at && Date.now() - new Date(c.sent_at).getTime() < MAX_ANTIGUEDAD_MS
-    // Lo que uno se manda a sí mismo (o las respuestas automáticas de Vantia
+    // Lo que uno se manda a sí mismo (o las respuestas automáticas de Dominica
     // desde el propio buzón) no avisa.
     && String(c.from_email || '').toLowerCase() !== propio,
   );

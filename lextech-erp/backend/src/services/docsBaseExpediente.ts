@@ -13,7 +13,7 @@ import { contextoPlantilla, valoresGuardados, esCampoLogo, logoDespacho, configP
 //  - Expedientes nuevos: se generan al crearlos.
 //  - Los que ya existían: la primera vez que alguien los abre.
 // La toma de requisitos y la hoja de encargo dependen del tipo de asunto.
-// Los datos que Vantia no tiene se quedan marcados «así» para completarlos
+// Los datos que Dominica no tiene se quedan marcados «así» para completarlos
 // (y se cuentan como pendientes); se puede revisar y volver a generar.
 
 export type TipoDocBase = 'lopd' | 'toma_requisitos' | 'hoja_encargo';
@@ -129,7 +129,7 @@ export async function generarDocBase(opts: {
   for (const n of nombres) {
     const clave = claveCanonica(n);
     if (esCampoLogo(n)) { if (logo) imagenes[clave] = logo; else pendientes++; continue; }
-    // Valor fijo / desactivada / Mi Despacho / escrito a mano / Vantia (ver resolverValor).
+    // Valor fijo / desactivada / Mi Despacho / escrito a mano / Dominica (ver resolverValor).
     const v = resolverValor(n, ctx, guardados, config, enviados.get(clave)).valor;
     if (v !== undefined && v !== '') valores[clave] = v;
     else pendientes++; // se queda «marcado» en el documento

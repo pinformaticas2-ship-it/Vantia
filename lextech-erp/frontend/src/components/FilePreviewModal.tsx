@@ -14,7 +14,7 @@ import { t } from '../lib/i18n';
 // se convierten enteramente en el navegador (mammoth / SheetJS, ver más
 // abajo) sin mandar el archivo a ningún visor externo -- descartado a
 // propósito: filtraría documentos potencialmente confidenciales de un
-// cliente fuera de Vantia. El resto de tipos muestra un aviso claro con el
+// cliente fuera de Dominica. El resto de tipos muestra un aviso claro con el
 // botón de descarga, en vez de disparar la descarga a ciegas nada más hacer
 // clic.
 // ══════════════════════════════════════════════════════════════════════════════
@@ -355,7 +355,7 @@ function TextFilePreview({ src }: { src: string }) {
 
 // Vista de Word (.docx): se convierte a HTML enteramente en el navegador con
 // mammoth (import dinámico para no engordar el bundle inicial con algo que
-// solo hace falta al abrir un docx) -- el archivo nunca sale de Vantia hacia
+// solo hace falta al abrir un docx) -- el archivo nunca sale de Dominica hacia
 // un visor externo, a diferencia de Google Docs Viewer/Office Online.
 function WordFilePreview({ src }: { src: string }) {
   const [state, setState] = useState<{ status: "loading" } | { status: "ok"; html: string } | { status: "error" }>({ status: "loading" });

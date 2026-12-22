@@ -74,7 +74,7 @@ interface LinkedExpedienteRef {
   descripcion?: string | null;
 }
 
-// Propuesta de gestión (archivo, expediente, nota...) que Vantia deja
+// Propuesta de gestión (archivo, expediente, nota...) que Dominica deja
 // pendiente de confirmación -- nunca se ejecuta sola. El backend ya manda
 // "titulo"/"detalle" en español listos para pintar, así una herramienta
 // "preparar_..." nueva no necesita ningún cambio aquí. Ver preparar_* en
@@ -93,7 +93,7 @@ interface Message {
   role: 'user' | 'model';
   text: string;
   ts: Date;
-  toolEvents?: ToolEvent[];       // solo mensajes de Vantia en curso/recién generados
+  toolEvents?: ToolEvent[];       // solo mensajes de Dominica en curso/recién generados
   actionProposals?: ActionProposal[]; // ídem, acciones pendientes de confirmar
   attachmentName?: string;        // solo mensajes de usuario con archivo adjunto
   linkedExpediente?: LinkedExpedienteRef; // solo mensajes de usuario con expediente vinculado
@@ -212,7 +212,7 @@ function renderMd(text: string): React.ReactNode {
 
 // Traduce mensajes de error técnicos (los que llegan tal cual del fetch/red,
 // como "Failed to fetch") a algo que un usuario sin conocimientos técnicos
-// entienda. Los que ya vienen del backend (p.ej. "Vantia no está
+// entienda. Los que ya vienen del backend (p.ej. "Dominica no está
 // configurada...") se dejan tal cual porque ya son claros.
 function friendlyVantiaError(raw?: string): string {
   const msg = (raw || '').toLowerCase();
@@ -264,7 +264,7 @@ function TypingDots() {
   );
 }
 
-// ─── Aviso en vivo de que Vantia está usando una herramienta (consultando
+// ─── Aviso en vivo de que Dominica está usando una herramienta (consultando
 // datos reales del despacho) — pasa de "en curso" a "hecho" según llegan los
 // eventos tool_start/tool_end del streaming ─────────────────────────────────
 function ToolPill({ label, name, done }: { label: string; name: string; done: boolean }) {
@@ -340,7 +340,7 @@ export default function ChatIA() {
   const [attachError,  setAttachError]  = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Vincular un expediente a la conversación (le da a Vantia su contexto real)
+  // Vincular un expediente a la conversación (le da a Dominica su contexto real)
   const [linkedExpediente, setLinkedExpediente] = useState<LinkedExpedienteRef | null>(null);
   const [showLinkPicker,   setShowLinkPicker]   = useState(false);
   const [linkQuery,        setLinkQuery]        = useState('');
@@ -389,7 +389,7 @@ export default function ChatIA() {
   // ── Streaming real ──────────────────────────────────────────────────────────
   // Consume el SSE de /api/vantia/chat/stream y va actualizando en vivo el
   // mensaje en `targetIdx`: texto según llega token a token, y una pill por
-  // cada herramienta que Vantia use mientras consulta datos reales.
+  // cada herramienta que Dominica use mientras consulta datos reales.
   const streamChat = async (
     text: string,
     historyToSend: { role: string; text: string }[],
@@ -694,7 +694,7 @@ export default function ChatIA() {
   }, [showTopMenu]);
 
   const exportConversation = () => {
-    const text = messages.map(m => `${m.role === 'user' ? 'Tú' : 'Vantia'}: ${m.text}`).join('\n\n');
+    const text = messages.map(m => `${m.role === 'user' ? 'Tú' : 'Dominica'}: ${m.text}`).join('\n\n');
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
     const url  = URL.createObjectURL(blob);
     const a    = document.createElement('a');
@@ -734,7 +734,7 @@ export default function ChatIA() {
     // Los documentos creados viajan con el historial para que la tarjeta siga ahí al volver a la conversación.
     const historyToSend = cleanMessages.map(m => ({ role: m.role, text: m.text, ...(m.documentos?.length ? { documentos: m.documentos } : {}) }));
 
-    // Lo que se manda a Vantia puede incluir el contenido del archivo adjunto;
+    // Lo que se manda a Dominica puede incluir el contenido del archivo adjunto;
     // el usuario en pantalla solo ve su texto + una chip con el nombre del fichero.
     const messageForApi = attachedFile
       ? `Archivo adjunto "${attachedFile.name}":\n\`\`\`\n${attachedFile.content}\n\`\`\`\n\n${text || 'Analiza este archivo.'}`
@@ -859,7 +859,7 @@ export default function ChatIA() {
                 <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-green-500 border-2 border-white" />
               </div>
               <div>
-                <p className="text-sm font-bold text-slate-800 leading-tight tracking-tight">{t("Vantia")}</p>
+                <p className="text-sm font-bold text-slate-800 leading-tight tracking-tight">{t("Dominica")}</p>
                 <p className="text-[10px] text-slate-400 leading-tight">{t("Legal Pro · Gemini 2.5")}</p>
               </div>
             </div>
@@ -959,7 +959,7 @@ export default function ChatIA() {
                 <Sparkles className="h-4 w-4 text-white" />
               </div>
               <div className="min-w-0">
-                <h1 className="truncate text-sm font-bold text-slate-800 leading-tight">{t("Vantia Legal Pro")}</h1>
+                <h1 className="truncate text-sm font-bold text-slate-800 leading-tight">{t("Dominica Legal Pro")}</h1>
                 <div className="relative mt-0.5" ref={modelPickerRef}>
                   <button
                     onClick={() => setShowModelPicker(v => !v)}
@@ -989,7 +989,7 @@ export default function ChatIA() {
               {activeModuleId && messages.length > 0 && (
                 <button
                   onClick={() => navigator.clipboard.writeText(
-                    messages.map(m => `${m.role==='user'?'Tú':'Vantia'}: ${m.text}`).join('\n\n')
+                    messages.map(m => `${m.role==='user'?'Tú':'Dominica'}: ${m.text}`).join('\n\n')
                   )}
                   className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-800 border border-slate-200 hover:border-slate-300 px-3 py-1.5 rounded-lg transition-all hover:bg-slate-50 active:scale-95"
                 >
@@ -1279,7 +1279,7 @@ export default function ChatIA() {
                     onKeyDown={handleKey}
                     placeholder={activeModuleId
                       ? t("Escribe un mensaje… (↵ enviar · ⇧↵ nueva línea)")
-                      : t("Inicia una conversación con Vantia…")}
+                      : t("Inicia una conversación con Dominica…")}
                     className="flex-1 resize-none bg-transparent outline-none focus:shadow-none text-sm text-slate-700 placeholder:text-slate-300 leading-relaxed py-0.5"
                     style={{ maxHeight: 152, overflowY: 'auto' }}
                     disabled={sending}
@@ -1347,7 +1347,7 @@ export default function ChatIA() {
                 </div>
 
                 <div className="px-4 pb-2.5">
-                  <p className="text-[10px] text-slate-300 text-center">{t("Vantia puede cometer errores · Verifica información crítica antes de actuar")}</p>
+                  <p className="text-[10px] text-slate-300 text-center">{t("Dominica puede cometer errores · Verifica información crítica antes de actuar")}</p>
                 </div>
               </div>
             </div>

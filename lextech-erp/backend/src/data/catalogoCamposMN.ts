@@ -1,4 +1,4 @@
-// Catálogo de campos propios de MN Program que Vantia no saca de sus datos
+// Catálogo de campos propios de MN Program que Dominica no saca de sus datos
 // (fichas WIZINK, cláusulas, recursos, multas, campos libres...). Generado
 // del árbol de macros de MN del despacho (15/10/2026). Ver routes/plantillas.ts
 // ("Datos para documentos" del expediente).

@@ -7,7 +7,7 @@ import { t } from '../lib/i18n';
 import { InputSegunFormato, type FormatoVariable } from './FormatoCampo';
 
 // ── Datos para documentos (15/10/2026) ──────────────────────────────────────
-// Los datos propios del asunto que Vantia no guarda en otra ficha (WIZINK,
+// Los datos propios del asunto que Dominica no guarda en otra ficha (WIZINK,
 // cláusulas abusivas, recursos, multas, campos libres...). Se rellenan aquí
 // una vez y TODAS las plantillas del expediente los usan (las de la nube,
 // el autorrelleno y los documentos base). Backend: /api/plantillas/datos/:id.

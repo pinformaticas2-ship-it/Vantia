@@ -78,7 +78,7 @@ export default function ExploradorPlantillas({ puedeSubir, onPedirPermiso, onCam
 
   const nube = origen === 'drive' || origen === 'dropbox';
   const escribir = nube && puedeSubir;
-  // Dentro de «Propias del despacho» (o sin nube) se sube a Vantia, solo para este despacho.
+  // Dentro de «Propias del despacho» (o sin nube) se sube a Dominica, solo para este despacho.
   const enPropias = carpeta === carpetaPropias || carpeta.startsWith(`${carpetaPropias}/`);
   const aPropias = !nube || enPropias;
   const nombreCarpeta = (n: string) => (n === carpetaPropias ? t("Propias del despacho") : n);

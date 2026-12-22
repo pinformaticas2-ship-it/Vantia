@@ -17,7 +17,7 @@ registrarEn({
   "Si": "If",
   "lo que se comprueba antes de seguir": "what's checked before going on",
   "Entonces": "Then",
-  "lo que hace Vantia": "what Vantia does",
+  "lo que hace Dominica": "what Dominica does",
   "quita un paso opcional; con + vuelve al flujo": "removes an optional step; + puts it back",
   "Este paso está en el flujo": "This step is in the flow",
   "Este paso está quitado": "This step is removed",
@@ -30,8 +30,8 @@ registrarEn({
   "Ver flujo": "View flow",
   "El despacho no tiene ninguna cuenta de correo conectada: no se puede enviar nada. Conéctala en Correo.":
     "The firm has no email account connected: nothing can be sent. Connect one in Email.",
-  "Tareas que Vantia hace sola en esta organización. Abre el flujo de cada una para ver qué hace, paso a paso, y ajustarlo.":
-    "Tasks Vantia does on its own in this organisation. Open each one's flow to see what it does, step by step, and adjust it.",
+  "Tareas que Dominica hace sola en esta organización. Abre el flujo de cada una para ver qué hace, paso a paso, y ajustarlo.":
+    "Tasks Dominica does on its own in this organisation. Open each one's flow to see what it does, step by step, and adjust it.",
   "Correo del juzgado → expediente y agenda": "Court email → case and calendar",
   "Detecta los señalamientos que llegan al correo, te pide confirmación y, al aceptar, responde, crea el expediente, lo pone en la agenda y guarda los adjuntos.":
     "Detects hearing notices arriving by email, asks you to confirm and, when you accept, replies, creates the case, adds it to the calendar and saves the attachments.",
@@ -62,8 +62,8 @@ registrarEn({
   "Editar los correos de respuesta": "Edit the reply emails",
   "Llega un correo al buzón vigilado": "An email arrives at the watched mailbox",
   "Sin buzón elegido": "No mailbox chosen",
-  "Vantia revisa ese buzón cada minuto (y al momento si el servidor de correo avisa). Solo lo que llega desde que se activó.":
-    "Vantia checks that mailbox every minute (and instantly if the mail server notifies it). Only what arrives after it was turned on.",
+  "Dominica revisa ese buzón cada minuto (y al momento si el servidor de correo avisa). Solo lo que llega desde que se activó.":
+    "Dominica checks that mailbox every minute (and instantly if the mail server notifies it). Only what arrives after it was turned on.",
   "Buzón": "Mailbox",
   "Solo de estos remitentes (opcional)": "Only from these senders (optional)",
   "Uno por línea: direcciones o dominios. Vacío: de cualquiera.": "One per line: addresses or domains. Empty: from anyone.",
@@ -110,8 +110,8 @@ registrarEn({
   "Responder que no podéis asistir": "Reply that you can't attend",
   "No se crea nada más. Si lo quitas, al rechazar no se responde (salvo que prepares el correo a mano).":
     "Nothing else is created. If you remove it, rejecting sends no reply (unless you write the email by hand).",
-  "Cuando llega un señalamiento al correo, Vantia lo lee, te pide confirmación y, según lo que decidas, hace el resto. Puedes quitar los pasos que no quieras.":
-    "When a hearing notice arrives by email, Vantia reads it, asks you to confirm and, depending on what you decide, does the rest. You can remove the steps you don't want.",
+  "Cuando llega un señalamiento al correo, Dominica lo lee, te pide confirmación y, según lo que decidas, hace el resto. Puedes quitar los pasos que no quieras.":
+    "When a hearing notice arrives by email, Dominica reads it, asks you to confirm and, depending on what you decide, does the rest. You can remove the steps you don't want.",
 
   // Flujo: documentos
   "Deja al menos un documento en el flujo.": "Keep at least one document in the flow.",

@@ -29,7 +29,7 @@ function remoteGet(url: string, accept: string): Promise<string> {
       url,
       {
         headers: {
-          'User-Agent': 'Vantia-Documental/1.0',
+          'User-Agent': 'Dominica-Documental/1.0',
           Accept: accept,
         },
       },

@@ -848,7 +848,7 @@ export const officeBridgePage = async (req: any, res: Response) => {
 // DELETE /api/files/:clientId/:fileId  — borrar archivo
 // ─────────────────────────────────────────────────────────────
 // Borra un adjunto (fila + disco local + Drive si aplica). Extraída del
-// handler HTTP para poder reutilizarla también desde Vantia (chat IA), que
+// handler HTTP para poder reutilizarla también desde Dominica (chat IA), que
 // solo la llama tras confirmación explícita del usuario -- ver
 // vantiaController.ts / vantia_pending_actions.
 export async function performDeleteFile(clientId: string, fileId: string): Promise<{ success: boolean; error?: string; originalName?: string }> {
@@ -864,7 +864,7 @@ export async function performDeleteFile(clientId: string, fileId: string): Promi
     const localTypeDir = path.join(LOCAL_CLIENT_FILES_ROOT, clientId, typeFolderName(attachment_type));
     const localFilePath = path.join(localTypeDir, original_name);
     if (fs.existsSync(localFilePath)) { try { fs.unlinkSync(localFilePath); } catch (_) {} }
-    // (04/12/2026) La copia de Drive/Dropbox se borra sin esperar: en Vantia ya
+    // (04/12/2026) La copia de Drive/Dropbox se borra sin esperar: en Dominica ya
     // no está (antes también se ignoraba si fallaba).
     if ((storage_provider === 'drive' && drive_file_id) || (storage_provider === 'dropbox' && dropbox_file_id)) {
       void (async () => {
@@ -881,7 +881,7 @@ export async function performDeleteFile(clientId: string, fileId: string): Promi
 }
 
 // Renombra un adjunto (conserva la extensión). Igual que performDeleteFile,
-// pensada para usarse también desde Vantia.
+// pensada para usarse también desde Dominica.
 export async function performRenameFile(clientId: string, fileId: string, newName: string, userId: string | null = null): Promise<{ success: boolean; error?: string; oldName?: string; newName?: string }> {
   try {
     const existing = await pool.query(
@@ -930,7 +930,7 @@ export async function performRenameFile(clientId: string, fileId: string, newNam
 
 // Mueve un adjunto de un expediente a otro (cambia su dueño, y su carpeta en
 // Drive si el archivo vive ahí). Los dos expedientes deben ser de la misma
-// organización -- lo comprueba el llamante (Vantia) antes de invocarla.
+// organización -- lo comprueba el llamante (Dominica) antes de invocarla.
 export async function performMoveFile(clientId: string, fileId: string, targetExpedienteId: string): Promise<{ success: boolean; error?: string; originalName?: string }> {
   try {
     const existing = await pool.query(
@@ -1058,7 +1058,7 @@ export const updateFileMetadata = async (req: any, res: Response) => {
 
     // (04/12/2026) El nombre en Drive/Dropbox se cambia después de contestar:
     // la pantalla ya no espera a la nube. Si falla, queda anotado como antes
-    // (aviso de la integración); el archivo y su nombre en Vantia no cambian.
+    // (aviso de la integración); el archivo y su nombre en Dominica no cambian.
     if (nameChanged && storageProvider === 'drive' && driveFileId) {
       void (async () => {
         const ctx = await getExpedienteDriveContext(clientId);

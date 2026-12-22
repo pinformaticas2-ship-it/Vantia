@@ -8,7 +8,7 @@ import { ImagenesNoAccesibles, imagenesNoAccesibles, resolverImagenesPegadas, us
 import { t, t as tr } from '../lib/i18n';
 
 // Configuración → Automatizaciones → "Configurar correo": cómo se ve el correo
-// que Vantia envía al aceptar o rechazar una vista (textos, firma, tipo de
+// que Dominica envía al aceptar o rechazar una vista (textos, firma, tipo de
 // letra...). La vista previa la genera el backend con el mismo render que el
 // envío real (POST /api/vistas/config/preview).
 

@@ -76,7 +76,7 @@ class Barrera extends React.Component<Props, Estado> {
   }
   private copiar = () => {
     const e = this.state.error;
-    const texto = `Error en Vantia\nPágina: ${location.pathname}${location.search}\nFecha: ${new Date().toLocaleString('es-ES')}\nVersión: ${typeof __APP_COMMIT__ !== 'undefined' ? __APP_COMMIT__ : '?'}\n\n${e?.message || ''}`;
+    const texto = `Error en Dominica\nPágina: ${location.pathname}${location.search}\nFecha: ${new Date().toLocaleString('es-ES')}\nVersión: ${typeof __APP_COMMIT__ !== 'undefined' ? __APP_COMMIT__ : '?'}\n\n${e?.message || ''}`;
     navigator.clipboard?.writeText(texto).then(() => {
       this.setState({ copiado: true });
       setTimeout(() => this.setState({ copiado: false }), 2000);
@@ -92,7 +92,7 @@ class Barrera extends React.Component<Props, Estado> {
             <AlertTriangle size={26} />
           </span>
           <h1 className="text-lg font-semibold text-slate-900">
-            {completa ? t("Vantia ha tenido un problema") : t("Algo ha fallado en esta sección")}
+            {completa ? t("Dominica ha tenido un problema") : t("Algo ha fallado en esta sección")}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">{t("No has perdido nada de lo que ya estaba guardado. Ya nos ha llegado el aviso del error; prueba a reintentar y, si se repite, escríbenos desde el Centro de soporte.")}</p>
           <div className="mt-6 flex flex-col sm:flex-row gap-2 justify-center">

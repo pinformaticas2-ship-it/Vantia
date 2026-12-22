@@ -1474,7 +1474,7 @@ export async function getSystemUsers(req: Request, res: Response) {
     if (!organizacionId) return ok(res, allUsers);
     // getCachedSystemUsers() trae TODOS los usuarios de Clerk sin distinguir
     // organización (Clerk aquí es solo el proveedor de login, no sabe nada
-    // de organizaciones de Vantia) -- se filtra aquí a quienes son miembros
+    // de organizaciones de Dominica) -- se filtra aquí a quienes son miembros
     // de la organización activa, para no poder empezar un DM ni ver como
     // contacto a alguien de otro despacho.
     const { rows: miembros } = await pool.query(

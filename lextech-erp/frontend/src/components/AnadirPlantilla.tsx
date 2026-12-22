@@ -8,7 +8,7 @@ import { t } from '../lib/i18n';
 // ── Añadir plantillas que no están (03/12/2026) ─────────────────────────────
 // Un Word propio del despacho, desde Documentos («Usar plantilla») o desde
 // Ajustes → Plantillas (ExploradorPlantillas). Backend: POST /api/plantillas/anadir
-// (con carpeta en la nube va allí; si no, se guarda en Vantia solo para este despacho).
+// (con carpeta en la nube va allí; si no, se guarda en Dominica solo para este despacho).
 
 export async function subirPlantillas(getToken: any, archivos: File[], carpeta = ''): Promise<{ subidas: any[]; rechazadas: { nombre: string; error: string }[]; destino: string }> {
   const token = await getToken({ skipCache: true });

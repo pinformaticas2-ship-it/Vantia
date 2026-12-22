@@ -9,7 +9,7 @@ import RellenarPlantilla from './RellenarPlantilla';
 import VistaPreviaPlantilla from './VistaPreviaPlantilla';
 
 // ── Elegir una plantilla (03/12/2026) ───────────────────────────────────────
-// Una sola ventana para usar plantillas en todo Vantia: pestaña Documentos del
+// Una sola ventana para usar plantillas en todo Dominica: pestaña Documentos del
 // expediente o del cliente, adjuntos desde las listas y actuaciones.
 //   · a la izquierda, las carpetas (primero «Propias del despacho», luego las
 //     integradas o las de la carpeta de la nube) con buscador y «Añadir plantilla»;

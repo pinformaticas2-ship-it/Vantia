@@ -27,8 +27,8 @@ registrarEn({
 
   // Editor
   "Selecciona un trozo del texto para convertirlo en variable. A la derecha eliges con qué se rellena cada una en esta plantilla.": "Select a piece of text to turn it into a variable. On the right you choose what fills each one in this template.",
-  "Es una plantilla integrada de Vantia (común a todos los despachos): puedes decir con qué se rellena cada variable, pero para cambiar dónde van, copia las plantillas a vuestra carpeta.": "This is a built-in Vantia template (shared by all firms): you can choose what fills each variable, but to change where they go, copy the templates to your folder.",
-  "Vantia no tiene permiso para cambiar archivos en esta carpeta de Google Drive.": "Vantia does not have permission to change files in this Google Drive folder.",
+  "Es una plantilla integrada de Dominica (común a todos los despachos): puedes decir con qué se rellena cada variable, pero para cambiar dónde van, copia las plantillas a vuestra carpeta.": "This is a built-in Dominica template (shared by all firms): you can choose what fills each variable, but to change where they go, copy the templates to your folder.",
+  "Dominica no tiene permiso para cambiar archivos en esta carpeta de Google Drive.": "Dominica does not have permission to change files in this Google Drive folder.",
   "Dar permiso": "Grant permission",
   "Abriendo la plantilla…": "Opening the template…",
   "Selecciona con el ratón el texto que debe rellenarse solo (un nombre, una fecha…) o pulsa una variable para quitarla.": "Select with the mouse the text that should be filled in automatically (a name, a date…) or click a variable to remove it.",
@@ -48,7 +48,7 @@ registrarEn({
   "Ver dónde está en el texto": "Show where it is in the text",
   "Se pone el logo de Mi Despacho.": "The logo from My Firm is inserted.",
   "Se rellena con": "Filled with",
-  "Con otro dato de Vantia": "With other Vantia data",
+  "Con otro dato de Dominica": "With other Dominica data",
   "Con un texto fijo": "With a fixed text",
   "No rellenar (se escribe al generar)": "Don't fill (typed when generating)",
   "Activa aunque en general no": "On even though it is off in general",
@@ -60,7 +60,7 @@ registrarEn({
   "valor fijo «{valor}»": "fixed value «{valor}»",
   "se rellena en cada expediente": "filled in on each case",
   "el logo de Mi Despacho": "the logo from My Firm",
-  "dato de Vantia": "Vantia data",
+  "dato de Dominica": "Dominica data",
   "se escribe al generar": "typed when generating",
   "Con otro dato (se cambia en Ajustes → Plantillas)": "With other data (changed in Settings → Templates)",
 
@@ -70,7 +70,7 @@ registrarEn({
   "Fecha de hoy (larga)": "Today's date (long)",
 
   // Errores del servidor
-  "Vantia no tiene permiso para escribir en esa carpeta de Google Drive.": "Vantia does not have permission to write to that Google Drive folder.",
+  "Dominica no tiene permiso para escribir en esa carpeta de Google Drive.": "Dominica does not have permission to write to that Google Drive folder.",
   "No se pudo leer la carpeta": "The folder could not be read",
   "No se pudo conectar la carpeta.": "The folder could not be connected.",
   "No se pudo elegir la carpeta.": "The folder could not be chosen.",
@@ -85,7 +85,7 @@ registrarEn({
   "Parte del documento no válida.": "Invalid part of the document.",
   "Parte del documento no encontrada.": "Part of the document not found.",
   "Escribe el nombre de la carpeta.": "Type the folder name.",
-  "Las plantillas integradas de Vantia son comunes a todos los despachos. Copiadlas a vuestra carpeta para poder editarlas.": "Vantia's built-in templates are shared by all firms. Copy them to your folder to be able to edit them.",
+  "Las plantillas integradas de Dominica son comunes a todos los despachos. Copiadlas a vuestra carpeta para poder editarlas.": "Dominica's built-in templates are shared by all firms. Copy them to your folder to be able to edit them.",
   "Nombre de variable no válido.": "Invalid variable name.",
   "El texto elegido ya contiene una variable.": "The selected text already contains a variable.",
   "Eso no es una variable.": "That is not a variable.",

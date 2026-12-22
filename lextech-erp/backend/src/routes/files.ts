@@ -102,7 +102,7 @@ router.get('/:clientId/:fileId/download',           ...filesGate, downloadFile);
 router.post('/:clientId/:fileId/temp-token',        ...filesGate, createTempToken);
 // Abrir en Word/Excel/PowerPoint de escritorio sin instalar nada (WebDAV, services/officeDav).
 router.post('/:clientId/:fileId/office',            ...filesGate, emitirDavCliente);
-// Editor de PDF dentro de Vantia (services/pdfEditor).
+// Editor de PDF dentro de Dominica (services/pdfEditor).
 router.post('/:clientId/:fileId/pdf-editar',        ...filesGate, editarPdfCliente);
 router.delete('/:clientId/:fileId',                 ...filesGate, deleteFile);
 

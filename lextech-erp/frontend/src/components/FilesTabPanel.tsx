@@ -550,7 +550,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
     const nombre = antes?.document_name || antes?.original_name || t("este documento");
     if (!(await confirmar({
       titulo: t("¿Eliminar el documento?"),
-      mensaje: t("Se eliminará «{nombre}» de Vantia (y de Drive o Dropbox si está allí). No se puede deshacer.", { nombre }),
+      mensaje: t("Se eliminará «{nombre}» de Dominica (y de Drive o Dropbox si está allí). No se puede deshacer.", { nombre }),
       confirmar: t("Eliminar"),
       peligro: true,
     }))) return;
@@ -575,7 +575,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
   const openWithApp = useCallback(async (f: any) => {
     try {
       // Word, Excel y PowerPoint: con el enlace propio de Office, que abre y
-      // guarda directamente en Vantia sin instalar nada (backend: services/officeDav).
+      // guarda directamente en Dominica sin instalar nada (backend: services/officeDav).
       const token = await getToken({ skipCache: true });
       const ro = await fetch(`/api/files/${entityId}/${f.id}/office`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
       const office = await safeJson(ro);
@@ -584,7 +584,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
         void loadFiles(true);
         return;
       }
-      // PDF: en el editor de Vantia (sin instalar nada).
+      // PDF: en el editor de Dominica (sin instalar nada).
       if (esPdf(f)) { setEditorPdf(f); return; }
       // El resto: con el programa del equipo por el conector, solo en los
       // equipos que ya lo tienen; en los demás (despachos externos), se descarga.
@@ -601,7 +601,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
 
   const openInWord = openWithApp;
 
-  // ── Editor de PDF de Vantia ───────────────────────────────────
+  // ── Editor de PDF de Dominica ───────────────────────────────────
   const [editorPdf, setEditorPdf] = useState<any | null>(null);
   const cargarPdf = useCallback(async (file: any) => {
     const token = await getToken({ skipCache: true });
@@ -1333,7 +1333,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
           onDecidir={(omitir) => { const quedan = repetidos.archivos.filter((f) => !omitir.has(f)); setRepetidos(null); seguirSubida(quedan); }} />
       )}
 
-      {/* Plantillas: la misma ventana en todo Vantia (SelectorPlantillas) */}
+      {/* Plantillas: la misma ventana en todo Dominica (SelectorPlantillas) */}
       {showTemplates && (
         <SelectorPlantillas
           expedienteId={entityType === 'expediente' ? entityId : undefined}

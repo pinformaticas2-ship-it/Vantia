@@ -22,8 +22,8 @@ registrarEn({
   "Vincular": "Link", "Cliente vinculado": "Linked client", "titular: {n}": "main client: {n}",
   "Este cliente interviene en el expediente; el titular es {n}": "This client is involved in the case; the main client is {n}",
   // Migraciones
-  "Migraciones": "Migrations", "Clientes nuevos": "New clients", "Clientes que ya estaban": "Clients already in Vantia",
-  "Procuradores / abogados nuevos": "New court agents / lawyers", "Procuradores / abogados que ya estaban": "Court agents / lawyers already in Vantia",
+  "Migraciones": "Migrations", "Clientes nuevos": "New clients", "Clientes que ya estaban": "Clients already in Dominica",
+  "Procuradores / abogados nuevos": "New court agents / lawyers", "Procuradores / abogados que ya estaban": "Court agents / lawyers already in Dominica",
   "Clientes vinculados": "Linked clients", "Actuaciones, tareas y plazos": "Actions, tasks and deadlines", "Apuntes económicos": "Financial entries",
   "Facturas": "Invoices", "Correos": "Emails", "Adjuntos de correo que no venían en la copia": "Email attachments missing from the backup",
   "Notas de cliente": "Client notes", "No se pudo importar el paquete.": "The package could not be imported.", "Migración importada.": "Migration imported.",

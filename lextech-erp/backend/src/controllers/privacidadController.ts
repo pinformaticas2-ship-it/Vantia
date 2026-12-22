@@ -129,7 +129,7 @@ export const exportarDatos = async (req: Request, res: Response) => {
 };
 
 // ── Mis datos (cada persona, 16/10/2026) ─────────────────────────────────────
-// Derecho de acceso (art. 15 RGPD): lo que Vantia guarda de quien lo pide, en
+// Derecho de acceso (art. 15 RGPD): lo que Dominica guarda de quien lo pide, en
 // todas sus organizaciones. Se recorren todas las tablas con columna user_id
 // (así no se queda fuera ninguna nueva), sin contraseñas ni tokens.
 const TABLAS_NO_PERSONALES = /^(misc_uploads|firma_imagenes)$/;
@@ -166,7 +166,7 @@ export const exportarMisDatos = async (req: Request, res: Response) => {
     res.setHeader('Content-Disposition', `attachment; filename="vantia-mis-datos-${new Date().toISOString().slice(0, 10)}.json"`);
     res.send(JSON.stringify({
       exportado: new Date().toISOString(),
-      aviso: 'Datos personales que Vantia guarda de ti. Lo que creas dentro de un despacho (clientes, expedientes, documentos...) es del despacho: pídeselo a su propietario.',
+      aviso: 'Datos personales que Dominica guarda de ti. Lo que creas dentro de un despacho (clientes, expedientes, documentos...) es del despacho: pídeselo a su propietario.',
       perfil, datos,
     }, null, 2));
   } catch (e: any) {
@@ -198,7 +198,7 @@ export const eliminarMiCuenta = async (req: Request, res: Response) => {
         error: `Eres propietario de ${propias.map((r: any) => `«${r.nombre}»`).join(', ')}. Transfiere la propiedad a otra persona o elimina el despacho (Ajustes → Mi Despacho) antes de eliminar tu cuenta.`,
       });
     }
-    await logActivityForReq(req, 'Eliminó su cuenta de Vantia', 'USUARIO', userId, undefined, 'DELETE').catch(() => {});
+    await logActivityForReq(req, 'Eliminó su cuenta de Dominica', 'USUARIO', userId, undefined, 'DELETE').catch(() => {});
     await getClerk().users.deleteUser(userId);
     for (const sql of [
       `UPDATE email_accounts SET active = false WHERE user_id = $1`,

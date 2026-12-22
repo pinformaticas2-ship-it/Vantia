@@ -1824,7 +1824,7 @@ function CsvImportConfigureView({
             </div>
             <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
               <div className="grid grid-cols-12 gap-6 py-3 border-b border-slate-200 bg-slate-50 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                <div className="col-span-5">{t("Campo en Vantia")}</div>
+                <div className="col-span-5">{t("Campo en Dominica")}</div>
                 <div className="col-span-4">{t("Columna en tu archivo")}</div>
                 <div className="col-span-3 text-right">{t("Ejemplo de tus datos")}</div>
               </div>
@@ -1849,7 +1849,7 @@ function CsvImportConfigureView({
             </div>
             <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
               <div className="grid grid-cols-12 gap-6 py-3 border-b border-slate-200 bg-slate-50 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                <div className="col-span-5">{t("Campo en Vantia")}</div>
+                <div className="col-span-5">{t("Campo en Dominica")}</div>
                 <div className="col-span-4">{t("Columna en tu archivo")}</div>
                 <div className="col-span-3 text-right">{t("Ejemplo de tus datos")}</div>
               </div>
@@ -2904,7 +2904,7 @@ function DocumentImportView({
               <ol className="grid grid-cols-3 gap-2">
                 {[
                   { n: 1, title: t("Sube el documento"), text: t("Un PDF suelto o un ZIP con varios (uno por expediente).") },
-                  { n: 2, title: t("Vantia lo lee"), text: t("Extrae partes, juzgado, procedimiento y plazos.") },
+                  { n: 2, title: t("Dominica lo lee"), text: t("Extrae partes, juzgado, procedimiento y plazos.") },
                   { n: 3, title: t("Revisas y creas"), text: t("Compruebas los datos antes de crear cada expediente.") },
                 ].map((paso) => (
                   <li key={paso.n} className="flex flex-col items-start gap-1.5 rounded-lg border border-slate-100 bg-slate-50/60 px-2.5 py-2 sm:flex-row sm:gap-2.5 sm:px-3 sm:py-2.5">
@@ -4506,7 +4506,7 @@ function CounterConfigModal({ onClose, getToken }: { onClose: () => void; getTok
     <div className="fixed inset-0 z-50 bg-slate-950/40 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden">
 
-        {/* Header Vantia */}
+        {/* Header Dominica */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
           <div className="flex items-center gap-2.5">
             <div className="h-8 w-8 rounded-xl bg-red-50 flex items-center justify-center shrink-0">
@@ -5020,7 +5020,7 @@ export default function ExpedienteList() {
   const [bulkReassignValue, setBulkReassignValue] = useState("");
   const [bulkReassignLoading, setBulkReassignLoading] = useState(false);
   const bulkReassignRef = useRef<HTMLDivElement>(null);
-  // Abogado responsable en bloque (15/12/2026): un usuario de Vantia (queda
+  // Abogado responsable en bloque (15/12/2026): un usuario de Dominica (queda
   // enlazado y sale en «Mis expedientes») o un nombre escrito (externo).
   const [bulkReassignUser, setBulkReassignUser] = useState("");
   const [miembrosOrg, setMiembrosOrg] = useState<{ userId: string; nombre: string }[]>([]);

@@ -260,7 +260,7 @@ function FormTarjeta({ inicial, onCerrar, onHecho }: { inicial: Partial<Tarjeta>
           <div><label className={lbl}>{t("Límite mensual (€)")}</label><input className={inp} type="number" min="0" step="0.01" value={f.limite} onChange={(e) => set("limite", e.target.value)} /></div>
           <div><label className={lbl}>{t("Día en que se carga")}</label><input className={inp} type="number" min="1" max="31" value={f.dia_cargo} onChange={(e) => set("dia_cargo", e.target.value)} /></div>
           {inicial.id && <label className="col-span-2 flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={f.activa !== false} onChange={(e) => set("activa", e.target.checked)} />{t("En uso")}</label>}
-          <p className="col-span-2 text-xs text-slate-400">{t("Por seguridad, Vantia nunca guarda el número completo de la tarjeta: solo los 4 últimos dígitos para reconocerla.")}</p>
+          <p className="col-span-2 text-xs text-slate-400">{t("Por seguridad, Dominica nunca guarda el número completo de la tarjeta: solo los 4 últimos dígitos para reconocerla.")}</p>
         </div>
         <Pie guardando={guardando} error={error} onCerrar={onCerrar}
           extra={inicial.id ? <button type="button" onClick={() => void borrar()} className="peligro inline-flex items-center gap-1.5 rounded-lg px-2 py-2 text-sm font-medium text-red-600 hover:bg-red-50"><Trash2 size={14} />{t("Borrar")}</button> : undefined} />

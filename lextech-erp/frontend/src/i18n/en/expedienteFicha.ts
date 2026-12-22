@@ -61,7 +61,7 @@ registrarEn({
   "Prueba": "Evidence",  "En espera": "On hold",
   // Festivos
   "Festivos guardados": "Holidays saved", "Días inhábiles para los plazos": "Non-working days for deadlines",
-  "Vantia ya no cuenta sábados, domingos ni festivos nacionales. Añade aquí los festivos de tu comunidad y de tu localidad para que los plazos salgan bien.": "Vantia already skips Saturdays, Sundays and national holidays. Add your region's and town's holidays here so deadlines come out right.",
+  "Dominica ya no cuenta sábados, domingos ni festivos nacionales. Añade aquí los festivos de tu comunidad y de tu localidad para que los plazos salgan bien.": "Dominica already skips Saturdays, Sundays and national holidays. Add your region's and town's holidays here so deadlines come out right.",
   "Agosto es inhábil": "August is non-working", "Salvo actuaciones urgentes y algunos procedimientos (p. ej. penal o laboral en ciertos casos).": "Except urgent actions and some proceedings (e.g. criminal or employment in certain cases).",
   "Del 24 de diciembre al 6 de enero es inhábil": "24 December to 6 January is non-working", "Art. 183 LOPJ desde la Ley Orgánica 1/2025.": "Art. 183 LOPJ since Organic Law 1/2025.",
   "Festivos autonómicos y locales": "Regional and local holidays", "Nombre (opcional)": "Name (optional)", "Ninguno todavía.": "None yet.",
@@ -84,7 +84,7 @@ registrarEn({
   "Notificación apuntada. Plazo hasta el {fecha}: tarea creada y puesta en la Agenda.": "Court notice recorded. Deadline {fecha}: task created and added to the calendar.",
   "Notificación guardada": "Court notice saved", "Señalamiento": "Hearing", "Señalamiento añadido a la Agenda": "Hearing added to the calendar",
   "No se pudo leer el documento.": "The document could not be read.", "Notificaciones judiciales": "Court notices",
-  "Al apuntar una con su plazo, Vantia calcula el vencimiento en días hábiles y crea la tarea y el aviso en la Agenda.": "When you record one with its deadline, Vantia works out the due date in working days and creates the task and the calendar reminder.",
+  "Al apuntar una con su plazo, Dominica calcula el vencimiento en días hábiles y crea la tarea y el aviso en la Agenda.": "When you record one with its deadline, Dominica works out the due date in working days and creates the task and the calendar reminder.",
   "Filtrar por estado": "Filter by status", "Festivos y días inhábiles del despacho": "Firm holidays and non-working days", "Leyendo…": "Reading…",
   "Leer documento con IA": "Read document with AI", "Hay 1 correo del juzgado de este expediente sin apuntar": "There is 1 court email for this case not recorded yet",
   "Hay {n} correos del juzgado de este expediente sin apuntar": "There are {n} court emails for this case not recorded yet", "Leer este adjunto con IA": "Read this attachment with AI",

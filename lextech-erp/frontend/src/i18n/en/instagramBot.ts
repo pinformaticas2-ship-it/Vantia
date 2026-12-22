@@ -32,8 +32,8 @@ registrarEn({
   'Nadie del despacho la está atendiendo': 'Nobody at the firm is handling it',
   'Se calla {n} hora después de que contestéis': 'Stays quiet for {n} hour after you reply', 'Se calla {n} horas después de que contestéis': 'Stays quiet for {n} hours after you reply',
   'Contesta aunque hayáis contestado': 'Replies even if you have replied',
-  'Si alguien del despacho ha contestado hace poco (desde Vantia o desde Instagram), el asistente no se mete. También se puede pausar en cada conversación, desde el chat.':
-    'If someone at the firm has replied recently (from Vantia or from Instagram), the assistant stays out. It can also be paused in each conversation, from the chat.',
+  'Si alguien del despacho ha contestado hace poco (desde Dominica o desde Instagram), el asistente no se mete. También se puede pausar en cada conversación, desde el chat.':
+    'If someone at the firm has replied recently (from Dominica or from Instagram), the assistant stays out. It can also be paused in each conversation, from the chat.',
   'Callarse tras vuestra respuesta': 'Stay quiet after your reply', '{n} hora': '{n} hour', '{n} horas': '{n} hours',
   'Máximo al día por conversación': 'Daily maximum per conversation', '{n} respuesta': '{n} reply', '{n} respuestas': '{n} replies',
   'La IA contesta lo básico': 'The AI answers the basics',
@@ -71,8 +71,8 @@ registrarEn({
   // Persona e IA sin pisarse (03/12/2026)
   'En cuanto contestáis, la conversación es vuestra': 'Once you reply, the conversation is yours',
   'Se calla {plazo} después de que contestéis': 'Stays quiet for {plazo} after you reply',
-  'En cuanto alguien del despacho contesta (desde Vantia o desde Instagram), la conversación pasa a ser suya y el asistente no se mete. Tampoco se adelanta si alguien está escribiendo, y antes de enviar vuelve a comprobarlo. Para devolvérsela al asistente, pulsa «Lo lleváis vosotros» en el chat. También se puede pausar en cada conversación.':
-    'As soon as someone at the firm replies (from Vantia or from Instagram), the conversation becomes theirs and the assistant stays out. It also won’t jump in while someone is typing, and it checks again right before sending. To hand it back to the assistant, click “You’re handling it” in the chat. It can also be paused in each conversation.',
+  'En cuanto alguien del despacho contesta (desde Dominica o desde Instagram), la conversación pasa a ser suya y el asistente no se mete. Tampoco se adelanta si alguien está escribiendo, y antes de enviar vuelve a comprobarlo. Para devolvérsela al asistente, pulsa «Lo lleváis vosotros» en el chat. También se puede pausar en cada conversación.':
+    'As soon as someone at the firm replies (from Dominica or from Instagram), the conversation becomes theirs and the assistant stays out. It also won’t jump in while someone is typing, and it checks again right before sending. To hand it back to the assistant, click “You’re handling it” in the chat. It can also be paused in each conversation.',
   'Hasta reactivarlo (30 días)': 'Until turned back on (30 days)', '{n} día': '{n} day', '{n} días': '{n} days',
   'Habéis contestado vosotros, así que el asistente no se mete en esta conversación. Pulsa para devolvérsela al asistente.':
     'You have replied yourselves, so the assistant stays out of this conversation. Click to hand it back to the assistant.',

@@ -7,7 +7,7 @@ registrarEn({
   "Condición": "Condition", "Sigue por «Sí» o por «No»": "Goes on via «Yes» or «No»",
   "Esperar": "Wait", "Minutos, horas o días": "Minutes, hours or days",
   "Enviar correo": "Send email", "Al cliente o a quien digas": "To the client or whoever you say",
-  "Avisar al equipo": "Notify the team", "Notificación en Vantia y el móvil": "Notification in Vantia and on the phone",
+  "Avisar al equipo": "Notify the team", "Notificación en Dominica y el móvil": "Notification in Dominica and on the phone",
   "Crear tarea": "Create task", "Tarea con plazo para alguien": "Task with a deadline for someone",
   "Escribir en el chat": "Post in the chat", "Mensaje en un canal": "Message in a channel",
   "Webhook": "Webhook", "Enviar los datos a otra herramienta": "Send the data to another tool",
@@ -29,8 +29,8 @@ registrarEn({
   "Al aceptar una vista": "When a hearing is accepted", "Al crearse un expediente": "When a case is created",
   "Al dar de alta un cliente": "When a client is added", "Al enviar un recordatorio": "When a reminder is sent", "Al terminar": "On finish",
   "Pasos añadidos a «{nombre}»": "Steps added to «{nombre}»",
-  "Vienen con Vantia. Puedes mover sus pasos, quitar los opcionales y añadirles pasos propios al final.":
-    "They come with Vantia. You can move their steps, remove the optional ones and add your own steps at the end.",
+  "Vienen con Dominica. Puedes mover sus pasos, quitar los opcionales y añadirles pasos propios al final.":
+    "They come with Dominica. You can move their steps, remove the optional ones and add your own steps at the end.",
 
   // Resúmenes y avisos de los pasos
   "Elige qué lo pone en marcha": "Choose what starts it", "Cada {dia}": "Every {dia}", "El día {n} de cada mes": "On day {n} of every month",

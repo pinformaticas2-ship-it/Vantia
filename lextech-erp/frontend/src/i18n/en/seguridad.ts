@@ -3,14 +3,14 @@
 import { registrarEn } from '../../lib/i18n';
 
 registrarEn({
-  "Un archivo con lo que Vantia guarda de ti: tu perfil, tus preferencias, los despachos a los que perteneces y tu actividad. Lo que creas dentro de un despacho (clientes, expedientes, documentos) es del despacho: su propietario lo exporta desde Datos del despacho (RGPD).":
-    "A file with what Vantia stores about you: your profile, your preferences, the firms you belong to and your activity. What you create inside a firm (clients, cases, documents) belongs to the firm: its owner exports it from Firm data (GDPR).",
+  "Un archivo con lo que Dominica guarda de ti: tu perfil, tus preferencias, los despachos a los que perteneces y tu actividad. Lo que creas dentro de un despacho (clientes, expedientes, documentos) es del despacho: su propietario lo exporta desde Datos del despacho (RGPD).":
+    "A file with what Dominica stores about you: your profile, your preferences, the firms you belong to and your activity. What you create inside a firm (clients, cases, documents) belongs to the firm: its owner exports it from Firm data (GDPR).",
   "La contraseña actual no es correcta.": "The current password isn't correct.",
   "La contraseña es demasiado corta (mínimo 8 caracteres).": "The password is too short (at least 8 characters).",
   "El código no es correcto. Prueba con el que aparece ahora en la app.": "The code isn't correct. Try the one the app is showing now.",
   "La verificación en dos pasos ya está activada.": "Two-step verification is already on.",
-  "La verificación en dos pasos no está activada para Vantia. Hay que activarla en el panel de Clerk (Multi-factor → Authenticator app).":
-    "Two-step verification isn't enabled for Vantia. It has to be turned on in the Clerk dashboard (Multi-factor → Authenticator app).",
+  "La verificación en dos pasos no está activada para Dominica. Hay que activarla en el panel de Clerk (Multi-factor → Authenticator app).":
+    "Two-step verification isn't enabled for Dominica. It has to be turned on in the Clerk dashboard (Multi-factor → Authenticator app).",
   "{navegador} en {sistema}": "{navegador} on {sistema}",
   "Las dos contraseñas nuevas no coinciden.": "The two new passwords don't match.",
   "Contraseña cambiada.": "Password changed.",
@@ -26,7 +26,7 @@ registrarEn({
   "Repite la contraseña nueva": "Repeat the new password",
   "Cerrar la sesión en los demás dispositivos": "Sign out of my other devices",
   "Guardar contraseña": "Save password",
-  "Códigos de respaldo de Vantia": "Vantia backup codes",
+  "Códigos de respaldo de Dominica": "Dominica backup codes",
   "Guarda estos códigos de respaldo": "Save these backup codes",
   "Si pierdes el móvil, cada código sirve una vez para entrar. Solo se muestran ahora.": "If you lose your phone, each code lets you sign in once. They're only shown now.",
   "Códigos copiados.": "Codes copied.",

@@ -186,7 +186,7 @@ function ElegirPlantilla({ catalogo, onElegir, onIA, onCerrar }: { catalogo: Cat
               className="ml-auto inline-flex items-center gap-2 rounded-lg bg-violet-600 px-4 py-2 text-sm font-bold text-white hover:bg-violet-700 disabled:opacity-50">
               {creando ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}{creando ? t('Creando…') : t('Crear con IA')}</button>
           </div>
-          {catalogo?.iaDisponible === false && <p className="mt-2 text-xs text-amber-700">{t('La IA de Vantia no está configurada en el servidor.')}</p>}
+          {catalogo?.iaDisponible === false && <p className="mt-2 text-xs text-amber-700">{t('La IA de Dominica no está configurada en el servidor.')}</p>}
           {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
           <p className="mt-2 text-[11px] text-slate-500">{t('Se abre en el lienzo para que la revises antes de guardarla; nada se activa solo.')}</p>
         </div>

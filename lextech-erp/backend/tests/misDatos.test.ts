@@ -1,6 +1,6 @@
 // Ejecutar con: TEST_DATABASE_URL=postgres://... npm test   (desde lextech-erp/backend)
 //
-// Ajustes → Mis datos y privacidad (16/10/2026): descargar lo que Vantia
+// Ajustes → Mis datos y privacidad (16/10/2026): descargar lo que Dominica
 // guarda de cada persona y eliminar la cuenta (sin dejar despachos sin dueño).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';

@@ -229,7 +229,7 @@ export async function aplicarPlantillas(organizacionId: string, expedienteId: st
   const hoy = new Date().toISOString().slice(0, 10);
   const creadas: any[] = [];
   const ingles = (await idiomasDe([userId]).catch(() => new Map())).get(userId) === 'en';
-  // Las rutas de serie se guardan en español: quien usa Vantia en inglés recibe las tareas en inglés.
+  // Las rutas de serie se guardan en español: quien usa Dominica en inglés recibe las tareas en inglés.
   const tr = (s: string) => (ingles ? TRADUCCION_CATALOGO.get(s) || s : s);
   for (const p of plantillas) {
     // Bloqueo por (expediente, plantilla) para que dos cambios de etapa a la

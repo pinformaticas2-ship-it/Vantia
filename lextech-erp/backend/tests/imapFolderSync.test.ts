@@ -5,7 +5,7 @@
 //    SEARCH y Recibidos dejó de actualizarse en silencio -> la sincronización
 //    ya no depende de SEARCH: pide la lista completa de UID (FETCH 1:* UID).
 //  - Solo se cargaban los últimos 120 días (carpetas de miles de mensajes con
-//    50 en Vantia) -> ahora se completa todo el historial por tandas, de más
+//    50 en Dominica) -> ahora se completa todo el historial por tandas, de más
 //    nuevo a más antiguo.
 // Regla: pase lo que pase, el último mensaje real de la carpeta siempre llega.
 import { test } from 'node:test';

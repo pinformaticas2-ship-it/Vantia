@@ -9,7 +9,7 @@ import {
 } from '../utils/tiktok';
 
 // Comunicación Externa → TikTok. Conectar la cuenta va por redirección de
-// página completa (no popup): Vantia → TikTok → GET /api/tiktok/callback
+// página completa (no popup): Dominica → TikTok → GET /api/tiktok/callback
 // (aquí, sin sesión de Clerk) → de vuelta a /dashboard/whatsapp?canal=tiktok.
 // Como el callback no trae sesión, la organización y el usuario se recuperan
 // del "state" guardado en tiktok_oauth_states al empezar.
@@ -85,7 +85,7 @@ export async function startTikTokConnect(req: Request, res: Response) {
     // A dónde volver al terminar: el origen del frontend que hace la petición
     // (ya validado por CORS), o FRONTEND_URL si no viene.
     const returnOrigin = String(req.headers.origin || process.env.FRONTEND_URL || '').replace(/\/+$/, '');
-    if (!returnOrigin) return res.status(400).json({ success: false, error: 'No se sabe a qué dirección de Vantia volver.' });
+    if (!returnOrigin) return res.status(400).json({ success: false, error: 'No se sabe a qué dirección de Dominica volver.' });
 
     const state = crypto.randomBytes(24).toString('hex');
     await pool.query(`DELETE FROM tiktok_oauth_states WHERE created_at < NOW() - INTERVAL '${STATE_TTL_MIN} minutes'`);
@@ -116,7 +116,7 @@ export async function tiktokCallback(req: Request, res: Response) {
     const origin = pending?.return_origin || fallbackOrigin;
     const qs = new URLSearchParams({ canal: 'tiktok', tiktok: result });
     if (message) qs.set('mensaje', message);
-    if (!origin) return res.status(result === 'ok' ? 200 : 400).send(message || 'TikTok conectado. Ya puedes volver a Vantia.');
+    if (!origin) return res.status(result === 'ok' ? 200 : 400).send(message || 'TikTok conectado. Ya puedes volver a Dominica.');
     return res.redirect(`${origin}/dashboard/whatsapp?${qs.toString()}`);
   };
 

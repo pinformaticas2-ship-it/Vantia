@@ -426,7 +426,7 @@ export function PreferenciasTrabajoPanel() {
 
       <Tarjeta titulo={t('Al trabajar')}>
         <div className={fila}>
-          <Texto titulo={t('Página de inicio')} desc={t('Lo primero que ves al entrar en Vantia.')} />
+          <Texto titulo={t('Página de inicio')} desc={t('Lo primero que ves al entrar en Dominica.')} />
           <select value={prefs.inicio} onChange={(e) => void cambiar({ inicio: e.target.value })} className={select} aria-label={t('Página de inicio')}>
             {PAGINAS_INICIO.map((p) => <option key={p.path} value={p.path}>{t(p.label)}</option>)}
           </select>
@@ -465,7 +465,7 @@ export function PreferenciasTrabajoPanel() {
           <Interruptor activo={prefs.confirmarEnvio} etiqueta={t('Confirmar antes de enviar')} onClick={() => void cambiar({ confirmarEnvio: !prefs.confirmarEnvio })} />
         </div>
         <div className={fila}>
-          <Texto titulo={t('Resumen semanal por correo')} desc={t('Cada lunes por la mañana: tus tareas vencidas, los plazos y citas de la semana y tus expedientes parados. Sale de tu propia cuenta de correo conectada en Vantia; si la semana está tranquila, no llega nada.')} />
+          <Texto titulo={t('Resumen semanal por correo')} desc={t('Cada lunes por la mañana: tus tareas vencidas, los plazos y citas de la semana y tus expedientes parados. Sale de tu propia cuenta de correo conectada en Dominica; si la semana está tranquila, no llega nada.')} />
           <Interruptor activo={prefs.resumenSemanal} etiqueta={t('Resumen semanal por correo')} onClick={() => void cambiar({ resumenSemanal: !prefs.resumenSemanal })} />
         </div>
       </Tarjeta>
@@ -615,7 +615,7 @@ export function IntegracionesPropias() {
 }
 
 // ── Mis datos (cada persona, 16/10/2026; antes «Mis datos y privacidad») ─────────────────────
-// Descargar lo que Vantia guarda de ti (art. 15 RGPD), qué se guarda en el
+// Descargar lo que Dominica guarda de ti (art. 15 RGPD), qué se guarda en el
 // navegador, cerrar sesión y eliminar la cuenta.
 
 /** Lo que no se borra al "borrar los datos de este navegador": la sesión de
@@ -679,13 +679,13 @@ export function MisDatosPanel() {
   return (
     <div className="space-y-6">
       <Tarjeta titulo={t("Descargar mis datos")}>
-        <p className="text-sm text-slate-600">{t("Un archivo con lo que Vantia guarda de ti: tu perfil, tus preferencias, los despachos a los que perteneces y tu actividad. Lo que creas dentro de un despacho (clientes, expedientes, documentos) es del despacho: su propietario lo exporta desde Datos del despacho (RGPD).")}</p>
+        <p className="text-sm text-slate-600">{t("Un archivo con lo que Dominica guarda de ti: tu perfil, tus preferencias, los despachos a los que perteneces y tu actividad. Lo que creas dentro de un despacho (clientes, expedientes, documentos) es del despacho: su propietario lo exporta desde Datos del despacho (RGPD).")}</p>
         <button type="button" onClick={() => void descargar()} disabled={descargando} className={`mt-4 ${boton}`}>
           {descargando ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}{" "}{t("Descargar (JSON)")}</button>
       </Tarjeta>
 
       <Tarjeta titulo={t("Cookies y este navegador")}>
-        <p className="text-sm text-slate-600">{t("Vantia no usa cookies de publicidad ni de analítica y no envía datos de uso a terceros. Solo guarda lo imprescindible: la sesión iniciada y, en este navegador, tus preferencias y algo de caché para que todo cargue más rápido.")}</p>
+        <p className="text-sm text-slate-600">{t("Dominica no usa cookies de publicidad ni de analítica y no envía datos de uso a terceros. Solo guarda lo imprescindible: la sesión iniciada y, en este navegador, tus preferencias y algo de caché para que todo cargue más rápido.")}</p>
         <button type="button" onClick={() => void borrarNavegador()} className={`mt-4 ${boton}`}>
           <Trash2 size={14} />{" "}{t("Borrar los datos de este navegador")}</button>
         <p className="mt-2 text-xs text-slate-500">{t("Útil si algo se ve raro o desactualizado. No cierra la sesión.")}</p>
@@ -730,7 +730,7 @@ export function AyudaPanel() {
   const build = typeof __APP_BUILD_TIME__ !== 'undefined' ? __APP_BUILD_TIME__ : '';
   const fechaBuild = build ? new Date(build).toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' }) : '';
   const infoSoporte = [
-    `Vantia ${version}${commit ? ` (${commit})` : ''}`,
+    `Dominica ${version}${commit ? ` (${commit})` : ''}`,
     fechaBuild && `Publicada: ${fechaBuild}`,
     `Navegador: ${navigator.userAgent}`,
     `Pantalla: ${window.innerWidth}×${window.innerHeight}`,
@@ -759,7 +759,7 @@ export function AyudaPanel() {
         </Tarjeta>
       )}
       <Tarjeta titulo={t("Versión")}>
-        <p className="text-sm text-slate-700">{t("Vantia")}{" "}<span className="font-semibold">{version || '—'}</span>{commit && <span className="text-slate-400"> · {commit}</span>}</p>
+        <p className="text-sm text-slate-700">{t("Dominica")}{" "}<span className="font-semibold">{version || '—'}</span>{commit && <span className="text-slate-400"> · {commit}</span>}</p>
         {fechaBuild && <p className="mt-0.5 text-xs text-slate-500">{t("Publicada el")}{" "}{fechaBuild}</p>}
         <button type="button" onClick={() => void copiar()}
           className="mt-4 inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">

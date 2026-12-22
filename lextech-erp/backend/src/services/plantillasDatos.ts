@@ -6,11 +6,11 @@ import { UPLOADS_ORG_LOGOS_ROOT } from '../config/paths';
 import { claveCanonica, medidasImagen } from './plantillasWord';
 import { evaluarFormula } from './plantillasFormulas';
 
-// ── Datos de Vantia para los campos de MN Program (15/10/2026) ───────────────
+// ── Datos de Dominica para los campos de MN Program (15/10/2026) ───────────────
 // Traduce cada campo de las plantillas («Contrario_Principal_Nombre»,
-// «Juzgados_Núm_Autos», «Empresa_NIF/CIF»...) al dato que Vantia tiene del
+// «Juzgados_Núm_Autos», «Empresa_NIF/CIF»...) al dato que Dominica tiene del
 // expediente, su cliente, la otra parte, el juzgado, los profesionales y el
-// despacho. Lo que Vantia no guarda (campos propios de MN como WIZINK_*,
+// despacho. Lo que Dominica no guarda (campos propios de MN como WIZINK_*,
 // CLÁUSULAS_*...) se rellena a mano al generar el documento y se recuerda en
 // plantillas_valores: por expediente, o para todo el despacho los de Empresa.
 //
@@ -196,14 +196,14 @@ function campoExpediente(exp: any, resto: string, ctx?: Contexto): string | unde
   return undefined;
 }
 
-/** Valor que Vantia tiene para un campo, o undefined si no lo guarda. */
+/** Valor que Dominica tiene para un campo, o undefined si no lo guarda. */
 export function valorVantia(nombre: string, ctx: Contexto): string | undefined {
   const clave = claveCanonica(nombre);
   // "Tipo_de_Expediente_Descripción", "Tipos_de_Asunto_Tipo_de_Asunto" (macros avanzadas)
   if (clave.startsWith('TIPO_DE_EXPEDIENTE')) return ctx.exp ? (TIPOS_EXPEDIENTE[ctx.exp.tipo] || ctx.exp.tipo || '') : undefined;
   if (clave.startsWith('TIPOS_DE_ASUNTO')) return ctx.exp ? (ctx.exp.tipos_asunto || '') : undefined;
   if (clave.endsWith('FECHA_IMPRESION_LARGA')) return fechaLarga(new Date());
-  // Sin prefijo de MN pero con dato en Vantia (plantillas con {{llaves}} hechas a mano).
+  // Sin prefijo de MN pero con dato en Dominica (plantillas con {{llaves}} hechas a mano).
   if (/^(ORGANO_JUDICIAL|ORGANO|TRIBUNAL|JUZGADO_NOMBRE)$/.test(clave)) return ctx.exp ? (ctx.juzgado.nombre || '') : undefined;
   if (/^(COLEGIO_(DE_)?ABOGADOS|ICA)$/.test(clave)) return ctx.exp ? (ctx.abogado.colegio || '') : undefined;
   if (/^COLEGIO_(DE_)?PROCURADORES$/.test(clave)) return ctx.exp ? (ctx.procurador.colegio || '') : undefined;
@@ -402,9 +402,9 @@ export async function guardarValores(organizacionId: string, expedienteId: strin
 
 // ── Variables de documentos: cómo las quiere el despacho (25/11/2026) ────────
 // Ajustes → Mi Despacho → Variables de documentos. Por defecto cada variable
-// sale de Vantia (o se escribe a mano si Vantia no la sabe). El despacho puede:
-//   · desactivarla: Vantia no la rellena (queda «marcada» o se escribe al generar);
-//   · darle un valor fijo: el mismo en todos los documentos, mande sobre Vantia;
+// sale de Dominica (o se escribe a mano si Dominica no la sabe). El despacho puede:
+//   · desactivarla: Dominica no la rellena (queda «marcada» o se escribe al generar);
+//   · darle un valor fijo: el mismo en todos los documentos, mande sobre Dominica;
 //   · crear variables propias («Despacho_Horario»...): con valor fijo, o que se
 //     rellenan en cada expediente (pestaña "Datos para documentos").
 
@@ -499,7 +499,7 @@ const MAX_NIVEL = 8;
 /** El valor con el que sale una variable en un documento, y de dónde viene.
  *  Orden: lo escrito al generar > desactivada > con otro dato / fórmula >
  *  valor fijo del despacho > lo guardado a mano (salvo datos de Mi Despacho,
- *  que mandan) > Vantia > valor por defecto (variables propias). */
+ *  que mandan) > Dominica > valor por defecto (variables propias). */
 export function resolverValor(
   nombre: string, ctx: Contexto, guardados: Map<string, string>, config: Map<string, VariableConfig>, enviado?: string, nivel = 0,
   cadena: string[] = [],
@@ -544,13 +544,13 @@ export function resolverValor(
   return { valor: deVantia, origen: deVantia ? 'vantia' : 'vacio', deVantia };
 }
 
-// Un contexto "con todo" para saber si Vantia sabe rellenar una variable.
+// Un contexto "con todo" para saber si Dominica sabe rellenar una variable.
 const TODO: any = new Proxy({}, { get: (_t, k) => (k === 'then' || typeof k === 'symbol' ? undefined : 'x') });
 const CONTEXTO_LLENO: Contexto = {
   org: TODO, exp: TODO, ultimaActuacion: TODO, totalCobrado: 1, cliente: TODO, contrario: TODO,
   juzgado: TODO, procurador: TODO, procuradorContrario: TODO, abogado: TODO, abogadoContrario: TODO,
 };
-/** ¿Vantia rellena sola esta variable (de alguna ficha)? */
+/** ¿Dominica rellena sola esta variable (de alguna ficha)? */
 export const vantiaLaConoce = (nombre: string) => esCampoLogo(nombre) || valorVantia(nombre, CONTEXTO_LLENO) !== undefined;
 
 /** Nombre de una variable propia tal y como se escribe en Word: «Despacho_Horario». */

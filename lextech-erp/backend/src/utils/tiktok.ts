@@ -8,7 +8,7 @@ import { encryptPassword, decryptPassword } from './emailCrypto';
 // con el refresh_token (que dura 1 año y TikTok puede cambiar al renovar).
 //
 // Requiere la app creada en developers.tiktok.com (organización "Ferrandez
-// Pina", app "Vantia") con TIKTOK_CLIENT_KEY / TIKTOK_CLIENT_SECRET en el
+// Pina", app "Dominica") con TIKTOK_CLIENT_KEY / TIKTOK_CLIENT_SECRET en el
 // entorno del backend, y TIKTOK_REDIRECT_URI dado de alta en Login Kit.
 // Mientras la app no pase la revisión de TikTok solo funciona con las cuentas
 // añadidas como "Target users" del Sandbox y todo lo publicado queda privado.
@@ -46,7 +46,7 @@ const MENSAJES: Record<string, string> = {
   scope_not_authorized: 'Falta un permiso de TikTok. Vuelve a conectar la cuenta y acepta todos los permisos.',
   spam_risk_too_many_posts: 'TikTok no deja publicar más hoy desde esta cuenta (límite diario alcanzado).',
   spam_risk_user_banned_from_posting: 'TikTok ha bloqueado la publicación desde esta cuenta.',
-  reached_active_user_cap: 'TikTok ha alcanzado el límite diario de cuentas que publican desde Vantia. Prueba mañana.',
+  reached_active_user_cap: 'TikTok ha alcanzado el límite diario de cuentas que publican desde Dominica. Prueba mañana.',
   unaudited_client_can_only_post_to_private_accounts: 'Mientras TikTok no apruebe la app, solo se puede publicar en privado ("Solo yo").',
   privacy_level_option_mismatch: 'Esa opción de privacidad no está disponible para esta cuenta.',
   rate_limit_exceeded: 'Demasiadas peticiones a TikTok. Espera un minuto y vuelve a intentarlo.',

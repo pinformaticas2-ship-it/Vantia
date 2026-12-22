@@ -1,8 +1,8 @@
 // ── Abrir un archivo con el programa del equipo (09/12/2026) ─────────────────
 // Word, Excel, PowerPoint, PDF Studio o el lector de PDF que tenga cada uno:
-// el conector de Vantia (vantia-setup.ps1, protocolo «vantia:») baja el archivo
+// el conector de Dominica (vantia-setup.ps1, protocolo «vantia:») baja el archivo
 // a una carpeta temporal, lo abre con su programa y, al guardar, sube los
-// cambios a Vantia (syncUrl). Así no se descarga nada a «Descargas».
+// cambios a Dominica (syncUrl). Así no se descarga nada a «Descargas».
 //
 // Si el conector no está instalado, el navegador no hace nada: se detecta
 // porque la ventana no pierde el foco y se avisa (AvisoConectorEscritorio)
@@ -47,7 +47,7 @@ export function abrirEnEscritorio(o: AbrirEnEscritorio): Promise<boolean> {
       clearTimeout(espera);
       if (ok) { quitar(); marcarConector(true); }
       // Si ya funcionó alguna vez en este equipo, no se molesta: puede que
-      // Chrome esté preguntando «¿Abrir Vantia?» y aún no se haya contestado.
+      // Chrome esté preguntando «¿Abrir Dominica?» y aún no se haya contestado.
       else if (!conectorConfirmado()) window.dispatchEvent(new CustomEvent(EVENTO_FALTA_CONECTOR, { detail: { nombre: o.nombre, descargar: o.descargar } }));
       resolve(ok);
     };

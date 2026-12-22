@@ -1,6 +1,6 @@
 // Monta frontend/public/herramientas/costas.html a partir del artifact original:
 // solo lo que escribió su autor (título, fuentes, estilos, contenido y su script),
-// sin el entorno de claude.ai, más un puente para la IA y las descargas en Vantia.
+// sin el entorno de claude.ai, más un puente para la IA y las descargas en Dominica.
 const fs = require('fs');
 const [, , ORIGEN, DESTINO] = process.argv;
 const h = fs.readFileSync(ORIGEN, 'utf8');
@@ -15,7 +15,7 @@ const cabecera = h.slice(ini, finCabecera);          // <title>, fuentes y estil
 // (el contenido de la página va en cuerpoLetrado, más abajo)
 let scripts = h.slice(iniScripts, fin);
 function sustituirUna(txt, desde, hacia) { const n = txt.split(desde).length - 1; if (n !== 1) throw new Error(`«${desde.slice(0, 40)}» aparece ${n} veces`); return txt.replace(desde, hacia); }                // CDN + script de la calculadora
-// En Vantia la IA es Gemini (vía nuestro backend), no Claude: textos visibles.
+// En Dominica la IA es Gemini (vía nuestro backend), no Claude: textos visibles.
 // Con datos del expediente (window.__vantiaExpCampos), leer la resolución no
 // vacía lo que la resolución no menciona (NIG, partes contrarias, procurador) ni
 // cambia la cuantía del expediente por el importe de la condena.
@@ -34,14 +34,14 @@ scripts = sustituirUna(scripts, 'else extNotes.pr="No se ha identificado al proc
   'else if(!' + VX + '.procNom) extNotes.pr="No se ha identificado al procurador/a');
 
 // El script de la calculadora va dentro de un (function(){ … })(): el puente de
-// Vantia solo puede usar lo que se expone aquí, junto a su propio window.__calc.
+// Dominica solo puede usar lo que se expone aquí, junto a su propio window.__calc.
 scripts = sustituirUna(scripts, 'restore(); render();\nwindow.__calc = {',
   'restore(); render();\nwindow.__vantiaInterno = {setField, setMode, render, resStatus, colFromText, colegioProcDe, ponerResolucion: f=>{ resFileObj=f; }};\nwindow.__calc = {');
 scripts = scripts.replace(/Claude \(IA\)/g, 'IA').replace(/a Claude/g, 'a la IA').replace(/usar Claude/g, 'usar la IA').replace(/Claude no respondió/g, 'La IA no respondió')
   .replace(/Claude está/g, 'La IA está').replace(/"Claude /g, '"La IA ');
 if (/Claude/.test(scripts)) throw new Error('Quedan menciones a Claude: ' + (scripts.match(/.{30}Claude.{30}/g) || []).join(' | '));
 
-// Datos del letrado: en el original iban fijos (los de su autor). En Vantia
+// Datos del letrado: en el original iban fijos (los de su autor). En Dominica
 // salen de las preferencias de quien usa la calculadora (LET()).
 const NOMBRE_FIJO_MAY = 'FRANCISCO JAVIER FERRÁNDEZ PINA';
 const NOMBRE_FIJO = 'Francisco Javier Ferrández Pina';
@@ -66,9 +66,9 @@ cuerpoLetrado = sustituir(cuerpoLetrado,
 if (/Ferr[aá]ndez|1\.054/i.test(cuerpoLetrado)) throw new Error('Quedan datos fijos del letrado en la página');
 
 const puente = `<script>
-/* Vantia: lo que en claude.ai daba el entorno del artifact.
+/* Dominica: lo que en claude.ai daba el entorno del artifact.
    - downloads.save: descarga normal del navegador.
-   - sample.json: IA (Gemini) a través del backend de Vantia, con la sesión de
+   - sample.json: IA (Gemini) a través del backend de Dominica, con la sesión de
      la página que contiene esta calculadora (window.parent.__vantiaIA). */
 (function () {
   function aBase64(blob) {
@@ -83,7 +83,7 @@ const puente = `<script>
       var a = document.createElement('a'); a.href = url; a.download = (o && o.filename) || 'documento';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
-      // Si la calculadora está vinculada a un expediente, Vantia ofrece guardarlo allí.
+      // Si la calculadora está vinculada a un expediente, Dominica ofrece guardarlo allí.
       try { if (window.parent && window.parent !== window && window.parent.__vantiaDocGenerado) window.parent.__vantiaDocGenerado(blob, (o && o.filename) || 'documento'); } catch (e) {}
       return { ok: true };
     },
@@ -114,7 +114,7 @@ const puente = `<script>
   };
 })();
 
-/* Vantia: datos del letrado que firma (Ajustes → Mi perfil → Datos de letrado),
+/* Dominica: datos del letrado que firma (Ajustes → Mi perfil → Datos de letrado),
    que da la página que contiene la calculadora (window.parent.__vantiaLetrado). */
 function LET() {
   var d = {};
@@ -134,11 +134,11 @@ function vantiaPintarLetrado() {
   el.appendChild(document.createTextNode(l.nombre.toUpperCase()));
   if (l.corta) { el.appendChild(document.createElement('br')); el.appendChild(document.createTextNode(l.corta)); }
 }
-/* La página de Vantia lo llama cuando el usuario cambia sus datos. */
+/* La página de Dominica lo llama cuando el usuario cambia sus datos. */
 window.__vantiaLetradoCambio = function () { vantiaPintarLetrado(); try { var I = window.__vantiaInterno; if (I) I.render(); } catch (e) {} };
 document.addEventListener('DOMContentLoaded', vantiaPintarLetrado);
 
-/* Vantia: abrir la calculadora desde un expediente o la ficha de un cliente.
+/* Dominica: abrir la calculadora desde un expediente o la ficha de un cliente.
    La página que la contiene pasa los datos que ya tiene el ERP; aquí se
    empieza una tasación en blanco y se rellenan esos campos (los que no
    vienen quedan vacíos, no con los valores de ejemplo). */

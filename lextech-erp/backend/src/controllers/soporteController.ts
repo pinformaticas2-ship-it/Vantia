@@ -28,7 +28,7 @@ const ROL_LABEL: Record<string, string> = { propietario: 'Propietario', admin: '
 const MODULO_LABEL: Record<string, string> = {
   clientes: 'Clientes', expedientes: 'Expedientes', agenda: 'Agenda', tareas: 'Tareas', correo: 'Correo',
   chat: 'Chat interno', whatsapp: 'Comunicación externa', documental: 'Documental', directorio: 'Directorio profesional',
-  facturacion: 'Tesorería / Facturación', vantia: 'Vantia IA', documentos: 'Documentos / Drive / Dropbox',
+  facturacion: 'Tesorería / Facturación', vantia: 'Dominica IA', documentos: 'Documentos / Drive / Dropbox',
   configuracion: 'Configuración / usuarios', acceso: 'Acceso / inicio de sesión', otro: 'Otro',
 };
 const PRIORIDAD_COLOR: Record<string, string> = { baja: '#64748b', media: '#0284c7', alta: '#d97706', urgente: '#dc2626' };
@@ -178,7 +178,7 @@ function pill(text: string, color: string): string {
 }
 
 // Ficha completa del ticket: todo lo que el informático necesita sin tener
-// que entrar en Vantia.
+// que entrar en Dominica.
 function ticketDetailsHtml(ticket: any, orgNombre: string): string {
   const abiertoPor = `<b>${escapeHtml(ticket.created_by_name || '—')}</b>`
     + (ticket.created_by_rol ? ` <span style="color:#64748b">(${escapeHtml(ROL_LABEL[ticket.created_by_rol] || ticket.created_by_rol)})</span>` : '')
@@ -249,7 +249,7 @@ async function notifySoporte(ticket: any, mensaje?: { autorId: string; autor: st
       mensaje ? 'Nueva respuesta en ticket de soporte' : `Nuevo ticket de soporte · Prioridad ${PRIORIDAD_LABEL[ticket.prioridad]}`,
       color,
       cuerpo,
-      `Responde desde Vantia → Centro de soporte: ${escapeHtml(ticket.created_by_name || 'quien abrió el ticket')} verá la respuesta allí y recibirá una notificación. No respondas a este correo.`,
+      `Responde desde Dominica → Centro de soporte: ${escapeHtml(ticket.created_by_name || 'quien abrió el ticket')} verá la respuesta allí y recibirá una notificación. No respondas a este correo.`,
     );
     error = await sendOrgEmail(ticket.organizacion_id, mensaje?.autorId || ticket.created_by, email, subject, html);
   }

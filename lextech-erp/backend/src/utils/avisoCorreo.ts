@@ -9,7 +9,7 @@ import { idiomasDe, textosCorreoAviso, traducirAviso } from './idiomaAviso';
 // ── Avisos por correo (16/10/2026) ───────────────────────────────────────────
 // Segundo canal de los avisos push, para quien lo activa en Ajustes →
 // Notificaciones. El correo sale de la propia cuenta de correo de la persona
-// en Vantia y va a su correo de acceso: así no sale nada desde el buzón de un
+// en Dominica y va a su correo de acceso: así no sale nada desde el buzón de un
 // compañero. Sin cuenta de correo conectada, no se envía (se avisa en Ajustes).
 // Chat y WhatsApp, como mucho uno cada 15 minutos por persona: una
 // conversación no puede convertirse en veinte correos.
@@ -72,7 +72,7 @@ ${enlace ? `<p style="margin:0 0 24px"><a href="${escapar(enlace)}" style="backg
 </div>`;
       await dispatchEmail(cuenta.smtp, {
         from: cuenta.email, fromName: tx.remitente, to: [destino],
-        subject: `Vantia · ${titulo}`, html, text: `${titulo}\n\n${cuerpo}${enlace ? `\n\n${enlace}` : ''}`,
+        subject: `Dominica · ${titulo}`, html, text: `${titulo}\n\n${cuerpo}${enlace ? `\n\n${enlace}` : ''}`,
       });
       enviados++;
     } catch (e: any) {

@@ -113,7 +113,7 @@ export default function FormularioCliente() {
         <div className="p-2 bg-red-600 rounded-xl">
           <Scale className="w-6 h-6 text-white" />
         </div>
-        <span className="text-xl font-bold text-slate-800 tracking-tight">{t("Vantia Legis")}</span>
+        <span className="text-xl font-bold text-slate-800 tracking-tight">{t("Dominica Legis")}</span>
       </div>
 
       <div className="w-full max-w-lg bg-white rounded-2xl shadow-lg border border-slate-100 overflow-hidden">

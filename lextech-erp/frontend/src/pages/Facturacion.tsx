@@ -1277,7 +1277,7 @@ function FacturaWorkspacePage({
         </div>
       </div>
 
-      <div className="rounded-3xl border border-sky-200 bg-sky-50 px-5 py-4 text-sm text-sky-700">{t("La factura se guarda primero en Vantia. Si Quipu está conectado, después podrás enviarla o dejar que el flujo automático haga la sincronización.")}</div>
+      <div className="rounded-3xl border border-sky-200 bg-sky-50 px-5 py-4 text-sm text-sky-700">{t("La factura se guarda primero en Dominica. Si Quipu está conectado, después podrás enviarla o dejar que el flujo automático haga la sincronización.")}</div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.45fr)_360px]">
         <div className="space-y-6">
@@ -1751,7 +1751,7 @@ function FacturacionContent() {
     contacts:      { crumb: "Contactos",      title: "Contactos", desc: "Contactos de facturación sincronizados con Quipu." },
     bank_accounts: { crumb: "Cuentas",        title: "Cuentas bancarias", desc: "Saldos y movimientos de las cuentas del despacho: importa el extracto del banco y asigna cada movimiento a su expediente o factura." },
     tarjetas:      { crumb: "Tarjetas",       title: "Tarjetas del despacho", desc: "Lo que se paga con las tarjetas del despacho cada mes, y qué parte es de cada cliente." },
-    config:        { crumb: "Conexión Quipu", title: "Conexión con Quipu", desc: "Quipu lleva la facturación y la contabilidad; Vantia trae de allí las facturas y su estado de cobro." },
+    config:        { crumb: "Conexión Quipu", title: "Conexión con Quipu", desc: "Quipu lleva la facturación y la contabilidad; Dominica trae de allí las facturas y su estado de cobro." },
   };
 
   const loadBilling = useCallback(async () => {
@@ -2655,7 +2655,7 @@ function FacturacionContent() {
                             {quipuStatus.connected
                               ? (quipuStatus.syncError ? <span className="peligro text-red-600">{quipuStatus.syncError}</span>
                                 : quipuStatus.lastSyncAt ? t("Última sincronización: {v}", { v: fmtDateTime(quipuStatus.lastSyncAt) }) : t("Sin sincronizar aún"))
-                              : t("Las facturas se pueden hacer igualmente en Vantia; con Quipu se traen las de allí y su estado de cobro.")}
+                              : t("Las facturas se pueden hacer igualmente en Dominica; con Quipu se traen las de allí y su estado de cobro.")}
                           </p>
                         </div>
                         {isSilentSyncing && <span className="flex items-center gap-1 text-xs text-slate-500"><Loader2 size={12} className="animate-spin" />{" "}{t("sincronizando…")}</span>}
@@ -2698,7 +2698,7 @@ function FacturacionContent() {
                           {[
                             [t("En Quipu, abre el apartado de la API en la configuración de tu cuenta"), t("y copia el App ID y el App Secret.")],
                             [t("Pulsa «Conectar Quipu»"), t("y pégalos junto con el nombre de tu cuenta (owner_slug).")],
-                            [t("Vantia traerá tus facturas y si están cobradas."), t("Después se sincroniza solo; también puedes hacerlo a mano.")],
+                            [t("Dominica traerá tus facturas y si están cobradas."), t("Después se sincroniza solo; también puedes hacerlo a mano.")],
                           ].map(([a, b], i) => (
                             <li key={i} className="flex gap-3 text-sm">
                               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-slate-200 text-xs font-semibold text-slate-500">{i + 1}</span>

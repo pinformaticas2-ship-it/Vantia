@@ -114,7 +114,7 @@ function Pills({ items }: { items: string[] }) {
 }
 
 const TOC: { n: string; title: string }[] = [
-  { n: "01", title: "Introducción a Vantia" },
+  { n: "01", title: "Introducción a Dominica" },
   { n: "02", title: "Acceso y navegación general" },
   { n: "03", title: "Panel principal" },
   { n: "04", title: "Clientes" },
@@ -126,7 +126,7 @@ const TOC: { n: string; title: string }[] = [
   { n: "10", title: "Correo" },
   { n: "11", title: "WhatsApp" },
   { n: "12", title: "Chat interno" },
-  { n: "13", title: "Vantia — el asistente de inteligencia artificial" },
+  { n: "13", title: "Dominica — el asistente de inteligencia artificial" },
   { n: "14", title: "Configuración (Ajustes)" },
   { n: "15", title: "Trazabilidad" },
   { n: "16", title: "Vistas recibidas por correo" },
@@ -181,8 +181,8 @@ export default function ManualPanel() {
       {/* ── Portada ── */}
       <div className="mb-10 rounded-3xl border border-slate-200 bg-white p-8">
         <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">{t("Manual de usuario · Versión 2.0 · octubre de 2026")}</p>
-        <h1 className="mt-2 font-serif text-3xl font-bold text-slate-900">{t("Vantia Legis")}<br />{t("Guía completa del ERP legal")}</h1>
-        <p className="mt-4 max-w-3xl text-sm leading-relaxed text-slate-500">{t("Todo lo que necesita el equipo del despacho para gestionar clientes, expedientes, agenda, facturación, documentación y comunicaciones desde una sola plataforma, con el apoyo del asistente de inteligencia artificial Vantia.")}</p>
+        <h1 className="mt-2 font-serif text-3xl font-bold text-slate-900">{t("Dominica Legis")}<br />{t("Guía completa del ERP legal")}</h1>
+        <p className="mt-4 max-w-3xl text-sm leading-relaxed text-slate-500">{t("Todo lo que necesita el equipo del despacho para gestionar clientes, expedientes, agenda, facturación, documentación y comunicaciones desde una sola plataforma, con el apoyo del asistente de inteligencia artificial Dominica.")}</p>
         <div className="mt-6 grid grid-cols-1 gap-4 border-t border-slate-100 pt-5 sm:grid-cols-3">
           <div>
             <p className="text-sm font-bold text-slate-800">{t("21 capítulos")}</p>
@@ -218,12 +218,12 @@ export default function ManualPanel() {
         </div>
       </div>
 
-      {/* ── 01 Introducción a Vantia ── */}
-      <Chapter n="01" title={t("Introducción a Vantia")}>
-        <P>{t("Vantia (también identificada internamente como LexTech AI ERP) es el sistema de gestión del despacho: reúne en una sola aplicación la ficha de cada cliente y expediente, el calendario, las tareas con plazo, la facturación, el correo, WhatsApp, el chat interno y un buscador jurídico, y añade sobre todo ello un asistente de inteligencia artificial que conoce los datos reales del despacho.")}</P>
-        <P>{t("Este manual describe, módulo por módulo, qué puede hacer cada persona del equipo dentro de la aplicación: qué ve, qué botones tiene disponibles y qué flujo de trabajo debe seguir para completar las tareas más habituales de un despacho de abogados: dar de alta un cliente, abrir un expediente, programar una vista, facturar una provisión de fondos o responder un correo sin salir de Vantia.")}</P>
-        <Callout tone="green" label={t("Cómo usar este manual")}>{t("Los capítulos 4 a 13 corresponden uno a uno con los módulos del menú lateral de la aplicación, en el mismo orden en que aparecen agrupados dentro de Vantia. Puede leerlos en orden o ir directamente al módulo que necesite desde el índice de la izquierda.")}</Callout>
-        <SubHeading>{t("¿Para quién es Vantia?")}</SubHeading>
+      {/* ── 01 Introducción a Dominica ── */}
+      <Chapter n="01" title={t("Introducción a Dominica")}>
+        <P>{t("Dominica (también identificada internamente como LexTech AI ERP) es el sistema de gestión del despacho: reúne en una sola aplicación la ficha de cada cliente y expediente, el calendario, las tareas con plazo, la facturación, el correo, WhatsApp, el chat interno y un buscador jurídico, y añade sobre todo ello un asistente de inteligencia artificial que conoce los datos reales del despacho.")}</P>
+        <P>{t("Este manual describe, módulo por módulo, qué puede hacer cada persona del equipo dentro de la aplicación: qué ve, qué botones tiene disponibles y qué flujo de trabajo debe seguir para completar las tareas más habituales de un despacho de abogados: dar de alta un cliente, abrir un expediente, programar una vista, facturar una provisión de fondos o responder un correo sin salir de Dominica.")}</P>
+        <Callout tone="green" label={t("Cómo usar este manual")}>{t("Los capítulos 4 a 13 corresponden uno a uno con los módulos del menú lateral de la aplicación, en el mismo orden en que aparecen agrupados dentro de Dominica. Puede leerlos en orden o ir directamente al módulo que necesite desde el índice de la izquierda.")}</Callout>
+        <SubHeading>{t("¿Para quién es Dominica?")}</SubHeading>
         <P>{t("La aplicación está pensada para todo el personal del despacho: abogados y abogadas que llevan expedientes, procuradores, personal administrativo que gestiona la agenda y la facturación, y responsables del despacho que necesitan una visión de conjunto y trazabilidad de lo que ocurre en el sistema.")}</P>
       </Chapter>
 
@@ -231,7 +231,7 @@ export default function ManualPanel() {
       <Chapter n="02" title={t("Acceso y navegación general")}>
         <P>{t("Estos elementos son comunes a toda la aplicación: aparecen en cualquier módulo en el que se encuentre, y conviene conocerlos bien antes de entrar en el detalle de cada sección.")}</P>
         <SubHeading>{t("2.1 Iniciar sesión")}</SubHeading>
-        <P>{t("Al abrir Vantia sin haber iniciado sesión, se muestra la página de acceso: a la derecha, el formulario de inicio de sesión; a la izquierda, un panel de marca con citas de juristas y tres características del producto (cifrado extremo a extremo, extracción de expedientes con IA y trazabilidad total). Si ya tiene una sesión activa en el navegador, verá directamente un botón «Entrar al dashboard».")}</P>
+        <P>{t("Al abrir Dominica sin haber iniciado sesión, se muestra la página de acceso: a la derecha, el formulario de inicio de sesión; a la izquierda, un panel de marca con citas de juristas y tres características del producto (cifrado extremo a extremo, extracción de expedientes con IA y trazabilidad total). Si ya tiene una sesión activa en el navegador, verá directamente un botón «Entrar al dashboard».")}</P>
         <SubHeading>{t("2.2 El menú lateral")}</SubHeading>
         <P>{t("La barra lateral izquierda es el punto de partida para moverse por la aplicación. Puede plegarse para ganar espacio de pantalla y se organiza en tres bloques:")}</P>
         <InfoTable
@@ -245,8 +245,8 @@ export default function ManualPanel() {
         <P>{t("En la parte inferior de la barra lateral encontrará el selector de despacho/empresa (si trabaja con varios), su perfil de usuario con la opción de cerrar sesión, el acceso a Configuración y una insignia de «Conexión Segura». Los iconos de Chat, WhatsApp y Correo muestran una burbuja roja con el número de mensajes no leídos.")}</P>
         <SubHeading>{t("2.3 Buscador global y notificaciones")}</SubHeading>
         <P>{t("En la cabecera superior, el buscador global permite escribir el nombre de cualquier módulo (por ejemplo «factura» o «agenda») y saltar directamente a él sin usar el menú lateral. Junto al buscador, el icono de campana abre el panel de notificaciones, que agrupa avisos de chat, correo y WhatsApp con la indicación de cuánto tiempo hace que llegaron.")}</P>
-        <SubHeading>{t("2.4 El widget Vantia")}</SubHeading>
-        <P>{t("En la esquina inferior derecha, visible en cualquier pantalla de la aplicación, hay un botón circular rojo que abre el asistente de inteligencia artificial Vantia. Se explica en detalle en el capítulo 13, pero conviene saber desde ya que está siempre a mano: cambia de «especialidad» según el módulo en el que se encuentre (especialista en clientes, en expedientes, en agenda, en correo…) y puede consultar datos reales del despacho para responder.")}</P>
+        <SubHeading>{t("2.4 El widget Dominica")}</SubHeading>
+        <P>{t("En la esquina inferior derecha, visible en cualquier pantalla de la aplicación, hay un botón circular rojo que abre el asistente de inteligencia artificial Dominica. Se explica en detalle en el capítulo 13, pero conviene saber desde ya que está siempre a mano: cambia de «especialidad» según el módulo en el que se encuentre (especialista en clientes, en expedientes, en agenda, en correo…) y puede consultar datos reales del despacho para responder.")}</P>
         <SubHeading>{t("2.5 Atajos personalizados")}</SubHeading>
         <P>{t("Desde los módulos de Clientes y Expedientes, el sistema de Atajos permite crear accesos rápidos que combinan una acción habitual (enviar correo, SMS o WhatsApp, imprimir, generar un PDF, crear una tarea, dar de alta o cerrar un expediente, solicitar documentación o provisión de fondos, enviar a firma…) con una plantilla y, si procede, una carpeta de archivo concreta. Un atajo bien configurado convierte un proceso de varios pasos en un solo clic.")}</P>
         <Callout tone="green" label={t("Consejo")}>{t("Si su despacho repite a menudo el mismo trámite (por ejemplo, «enviar hoja de encargo y crear tarea de seguimiento a 15 días»), merece la pena invertir cinco minutos en crear un atajo la primera vez: se amortiza rápidamente.")}</Callout>
@@ -254,7 +254,7 @@ export default function ManualPanel() {
 
       {/* ── 03 Panel principal ── */}
       <Chapter n="03" title={t("Panel principal")}>
-        <P>{t("El Dashboard es la pantalla de inicio tras acceder a Vantia: un resumen configurable de lo que está pasando en el despacho hoy.")}</P>
+        <P>{t("El Dashboard es la pantalla de inicio tras acceder a Dominica: un resumen configurable de lo que está pasando en el despacho hoy.")}</P>
         <SubHeading>{t("3.1 Cabecera y altas rápidas")}</SubHeading>
         <P>{t("En la parte superior del panel encontrará un saludo personalizado según la hora del día y un pequeño widget de clima basado en su ubicación. Junto a él, dos botones concentran las altas más frecuentes:")}</P>
         <Bullets
@@ -293,7 +293,7 @@ export default function ManualPanel() {
         <SubHeading>{t("4.2 Exportar a Excel")}</SubHeading>
         <P>{t("Al exportar, usted elige qué columnas incluir y puede guardar esa selección como una plantilla de exportación reutilizable, para no tener que configurar las columnas cada vez que necesite el mismo tipo de listado.")}</P>
         <SubHeading>{t("4.3 Dar de alta un cliente")}</SubHeading>
-        <P>{t("Vantia ofrece tres caminos para crear un cliente nuevo, pensados para situaciones distintas:")}</P>
+        <P>{t("Dominica ofrece tres caminos para crear un cliente nuevo, pensados para situaciones distintas:")}</P>
         <p className="!mt-6 text-sm font-bold text-slate-800">{t("A. Alta manual")}</p>
         <Steps
           items={[
@@ -349,7 +349,7 @@ export default function ManualPanel() {
 
       {/* ── 05 Expedientes ── */}
       <Chapter n="05" title={t("Expedientes")}>
-        <P>{t("El módulo de Expedientes gestiona los casos del despacho, desde el alta hasta el cierre, con la posibilidad más singular de Vantia: crear expedientes automáticamente a partir de la documentación judicial recibida.")}</P>
+        <P>{t("El módulo de Expedientes gestiona los casos del despacho, desde el alta hasta el cierre, con la posibilidad más singular de Dominica: crear expedientes automáticamente a partir de la documentación judicial recibida.")}</P>
         <SubHeading>{t("5.1 Listado de expedientes")}</SubHeading>
         <P>{t("Comparte la filosofía del listado de Clientes: barra de herramientas con Baja, Modificar, Enviar Correo, Enviar WhatsApp, Sign, Tareas, Asociar (para vincular expedientes entre sí), Adjuntos, Excel, Imprimir, Informes y Atajos; tres vistas (listado, detalle, multiselección); y una tabla configurable por columnas: año, número de expediente, referencia propia, descripción, tipo, cliente, contrario, procurador, juzgado, tipo de procedimiento, número de autos, NIG y estado, entre otras.")}</P>
         <SubHeading>{t("5.2 Dar de alta un expediente")}</SubHeading>
@@ -360,7 +360,7 @@ export default function ManualPanel() {
         <Steps
           items={[
             <><strong>{t("Subir archivo:")}</strong>{" "}{t("seleccione el CSV con sus expedientes.")}</>,
-            <><strong>{t("Configurar columnas:")}</strong>{" "}{t("mapee cada columna del archivo con el campo correspondiente en Vantia.")}</>,
+            <><strong>{t("Configurar columnas:")}</strong>{" "}{t("mapee cada columna del archivo con el campo correspondiente en Dominica.")}</>,
             <>
               <strong>{t("Revisar e importar:")}</strong>{" "}{t("compruebe una vista previa antes de confirmar. El sistema conserva un historial de importaciones con el detalle de cualquier error encontrado.")}</>,
           ]}
@@ -437,9 +437,9 @@ export default function ManualPanel() {
             <>{t("Los contactos, cuentas bancarias, movimientos y cobros se sincronizan automáticamente.")}</>,
           ]}
         />
-        <P>{t("Las facturas creadas en Vantia pueden enviarse a Quipu, y puede abrir directamente el PDF que Quipu genera para cada factura.")}</P>
+        <P>{t("Las facturas creadas en Dominica pueden enviarse a Quipu, y puede abrir directamente el PDF que Quipu genera para cada factura.")}</P>
         <SubHeading>{t("8.2 Dar de alta una factura, gasto o presupuesto")}</SubHeading>
-        <P>{t("Indique el concepto, el importe base, el porcentaje de IVA y el porcentaje de IRPF: Vantia calcula los totales automáticamente. Puede añadir observaciones que aparecerán impresas en la factura.")}</P>
+        <P>{t("Indique el concepto, el importe base, el porcentaje de IVA y el porcentaje de IRPF: Dominica calcula los totales automáticamente. Puede añadir observaciones que aparecerán impresas en la factura.")}</P>
         <SubHeading>{t("8.3 Panel económico")}</SubHeading>
         <P>{t("El dashboard de Facturación resume ingresos, gastos, total, IVA e IRPF a liquidar, con un selector de año y de periodo (trimestre o mes concreto) para consultar cualquier momento del ejercicio.")}</P>
       </Chapter>
@@ -448,9 +448,9 @@ export default function ManualPanel() {
       <Chapter n="09" title={t("Documental")}>
         <P>{t("Un buscador jurídico integrado, con tres fuentes distintas en la misma pantalla.")}</P>
         <SubHeading>{t("9.1 Leyes y normas (BOE)")}</SubHeading>
-        <P>{t("Escriba el nombre de una ley, su número (por ejemplo «Ley 39/2015») o unas palabras clave; las leyes más consultadas se abren con un clic. Cada norma muestra su índice con los títulos y artículos: pulse un artículo para leerlo sin salir de Vantia, o escriba su número para ir directo. Los artículos que han cambiado desde que se publicó la ley aparecen marcados con la fecha del cambio. Desde la norma o desde un artículo puede copiar la cita o guardarla como nota en un expediente.")}</P>
+        <P>{t("Escriba el nombre de una ley, su número (por ejemplo «Ley 39/2015») o unas palabras clave; las leyes más consultadas se abren con un clic. Cada norma muestra su índice con los títulos y artículos: pulse un artículo para leerlo sin salir de Dominica, o escriba su número para ir directo. Los artículos que han cambiado desde que se publicó la ley aparecen marcados con la fecha del cambio. Desde la norma o desde un artículo puede copiar la cita o guardarla como nota en un expediente.")}</P>
         <SubHeading>{t("9.2 Sentencias (CENDOJ)")}</SubHeading>
-        <P>{t("El buscador oficial del Poder Judicial no permite búsquedas automáticas, así que Vantia le prepara la búsqueda: escriba lo que busca, pulse «Copiar y abrir el buscador» y pegue el texto en «Texto libre». Cuando encuentre la sentencia que le sirve, anote su referencia (ROJ o ECLI), el tribunal y un resumen en «Guardar una sentencia en un expediente».")}</P>
+        <P>{t("El buscador oficial del Poder Judicial no permite búsquedas automáticas, así que Dominica le prepara la búsqueda: escriba lo que busca, pulse «Copiar y abrir el buscador» y pegue el texto en «Texto libre». Cuando encuentre la sentencia que le sirve, anote su referencia (ROJ o ECLI), el tribunal y un resumen en «Guardar una sentencia en un expediente».")}</P>
         <SubHeading>{t("9.3 Notificaciones judiciales (LexNET)")}</SubHeading>
         <P>{t("Acceso directo a LexNET, la plataforma del Ministerio de Justicia para recibir notificaciones y presentar escritos, que se usa con el certificado digital del abogado. La pantalla recuerda los pasos: revisar las notificaciones nuevas (el plazo cuenta desde el día siguiente a abrirlas, o se da por notificada a los 3 días hábiles) y pasarlas al expediente con su plazo en la agenda.")}</P>
       </Chapter>
@@ -463,7 +463,7 @@ export default function ManualPanel() {
             <><strong>{t("Conexión de cuentas:")}</strong>{" "}{t("Gmail/Google mediante OAuth («conexión segura, sin contraseñas») o cualquier cuenta IMAP/POP3 genérica.")}</>,
             <><strong>{t("Multi-cuenta:")}</strong>{" "}{t("conecte varias cuentas (Gmail e IMAP a la vez) y cambie entre ellas.")}</>,
             <>
-              <strong>{t("Carpetas:")}</strong>{" "}{t("las carpetas de sistema habituales (Bandeja de entrada, Enviados, Borradores, Papelera, Destacados) y carpetas personalizadas que puede crear tanto en Vantia como en el propio servidor de correo.")}</>,
+              <strong>{t("Carpetas:")}</strong>{" "}{t("las carpetas de sistema habituales (Bandeja de entrada, Enviados, Borradores, Papelera, Destacados) y carpetas personalizadas que puede crear tanto en Dominica como en el propio servidor de correo.")}</>,
             <><strong>{t("Acciones sobre mensajes:")}</strong>{" "}{t("redactar, responder, responder a todos, reenviar, adjuntar archivos, marcar como leído o no leído y mover a otra carpeta.")}</>,
           ]}
         />
@@ -505,11 +505,11 @@ export default function ManualPanel() {
         <P>{t("Cualquier miembro de un grupo puede ponerle foto: pulse el icono del grupo en la cabecera de la conversación y elija una imagen. Desde el mismo botón puede cambiarla o quitarla.")}</P>
       </Chapter>
 
-      {/* ── 13 Vantia ── */}
-      <Chapter n="13" title={t("Vantia — el asistente de inteligencia artificial")}>
-        <P>{t("Vantia es el asistente de IA que acompaña toda la aplicación: aparece como un widget flotante en cualquier pantalla y también como un módulo de página completa, Chat IA, con historial de conversaciones.")}</P>
+      {/* ── 13 Dominica ── */}
+      <Chapter n="13" title={t("Dominica — el asistente de inteligencia artificial")}>
+        <P>{t("Dominica es el asistente de IA que acompaña toda la aplicación: aparece como un widget flotante en cualquier pantalla y también como un módulo de página completa, Chat IA, con historial de conversaciones.")}</P>
         <SubHeading>{t("13.1 Qué puede pedirle")}</SubHeading>
-        <P>{t("Vantia responde siempre en español y combina conocimiento jurídico (derecho español e internacional, jurisprudencia, doctrina) con la capacidad de redactar directamente contratos, escritos, demandas, correos y cartas. Algunos ejemplos de lo que puede pedirle, tal y como sugiere la propia aplicación al abrir una conversación nueva:")}</P>
+        <P>{t("Dominica responde siempre en español y combina conocimiento jurídico (derecho español e internacional, jurisprudencia, doctrina) con la capacidad de redactar directamente contratos, escritos, demandas, correos y cartas. Algunos ejemplos de lo que puede pedirle, tal y como sugiere la propia aplicación al abrir una conversación nueva:")}</P>
         <Bullets
           items={[
             "«Resume el expediente más reciente del despacho.»",
@@ -521,13 +521,13 @@ export default function ManualPanel() {
           ]}
         />
         <SubHeading>{t("13.2 Un asistente que conoce los datos reales del despacho")}</SubHeading>
-        <Callout tone="pink" label={t("Con inteligencia artificial")}>{t("A diferencia de un chat genérico, Vantia puede consultar en tiempo real la información del despacho: estadísticas generales, buscar y listar clientes, ver los expedientes de un cliente, listar expedientes, tareas del usuario (incluidas las vencidas), facturas, gastos y presupuestos, próximos eventos de agenda y notas internas. No inventa datos: siempre consulta la base real antes de responder.")}</Callout>
-        <P>{t("Si está viendo la ficha de un cliente o de un expediente concreto cuando abre Vantia, el asistente ya conoce esos datos y no necesita que se los repita.")}</P>
+        <Callout tone="pink" label={t("Con inteligencia artificial")}>{t("A diferencia de un chat genérico, Dominica puede consultar en tiempo real la información del despacho: estadísticas generales, buscar y listar clientes, ver los expedientes de un cliente, listar expedientes, tareas del usuario (incluidas las vencidas), facturas, gastos y presupuestos, próximos eventos de agenda y notas internas. No inventa datos: siempre consulta la base real antes de responder.")}</Callout>
+        <P>{t("Si está viendo la ficha de un cliente o de un expediente concreto cuando abre Dominica, el asistente ya conoce esos datos y no necesita que se los repita.")}</P>
         <SubHeading>{t("13.3 Especialidad según el módulo")}</SubHeading>
         <P>{t("El widget flotante cambia su mensaje de bienvenida y su enfoque según dónde se encuentre: especialista en Clientes, en Expedientes, en Agenda, asistente de Correo, de WhatsApp, de Documental, de Facturación, etc. El historial de conversación se guarda por módulo, de modo que puede retomar cada conversación donde la dejó.")}</P>
         <SubHeading>{t("13.4 Chat IA (página completa)")}</SubHeading>
         <P>{t("El módulo Chat IA ofrece una barra lateral con las conversaciones guardadas, agrupadas por fecha (hoy, ayer, anteriores). Puede iniciar una conversación nueva, eliminarla o dejar que se renombre automáticamente a partir del primer mensaje. Las respuestas admiten formato enriquecido (títulos, listas, citas, bloques de código) y ofrecen acciones de copiar, valorar con «me gusta» o «no me gusta», y regenerar la respuesta o reintentar si algo falla.")}</P>
-        <Callout tone="amber" label={t("Importante")}>{t("Vantia lo indica de forma permanente en su interfaz: «La IA puede cometer errores. Verifica la información.» Trate cualquier redacción o dato generado por el asistente como un primer borrador que debe revisar antes de utilizarlo formalmente.")}</Callout>
+        <Callout tone="amber" label={t("Importante")}>{t("Dominica lo indica de forma permanente en su interfaz: «La IA puede cometer errores. Verifica la información.» Trate cualquier redacción o dato generado por el asistente como un primer borrador que debe revisar antes de utilizarlo formalmente.")}</Callout>
       </Chapter>
 
       {/* ── 14 Configuración ── */}
@@ -571,7 +571,7 @@ export default function ManualPanel() {
 
       {/* ── 16 Vistas ── */}
       <Chapter n="16" title={t("Vistas recibidas por correo")}>
-        <P>{t("Si su despacho la tiene activada (Ajustes → Automatizaciones), Vantia revisa el correo elegido y detecta los señalamientos de vista: lee fecha, hora, juzgado, autos y NIG, y comprueba si chocan con su agenda.")}</P>
+        <P>{t("Si su despacho la tiene activada (Ajustes → Automatizaciones), Dominica revisa el correo elegido y detecta los señalamientos de vista: lee fecha, hora, juzgado, autos y NIG, y comprueba si chocan con su agenda.")}</P>
         <Steps
           items={[
             <>{t("Le llega un aviso (campana y push) con la vista por confirmar.")}</>,
@@ -586,7 +586,7 @@ export default function ManualPanel() {
       {/* ── 17 Avisos ── */}
       <Chapter n="17" title={t("Avisos y notificaciones")}>
         <P>{t("La campana de arriba reúne lo pendiente: mensajes, correos sin leer, plazos, vistas y respuestas de soporte. Lo que descarte allí queda descartado en todos sus dispositivos.")}</P>
-        <P>{t("Los avisos push le llegan aunque tenga Vantia cerrado. Actívelos en Ajustes → Notificaciones en cada dispositivo y elija qué tipos quiere. Por defecto hay horario de silencio (de 21:00 a 08:00 y fines de semana); los mensajes directos y las vistas llegan siempre. Si ya está mirando esa sección de Vantia, no le llega el aviso del sistema.")}</P>
+        <P>{t("Los avisos push le llegan aunque tenga Dominica cerrado. Actívelos en Ajustes → Notificaciones en cada dispositivo y elija qué tipos quiere. Por defecto hay horario de silencio (de 21:00 a 08:00 y fines de semana); los mensajes directos y las vistas llegan siempre. Si ya está mirando esa sección de Dominica, no le llega el aviso del sistema.")}</P>
         <Bullets
           items={[
             <><strong>{t("Plazos:")}</strong>{" "}{t("a 3 días, el día antes y el mismo día; si vence, hasta 3 recordatorios, uno por semana.")}</>,
@@ -599,7 +599,7 @@ export default function ManualPanel() {
       {/* ── 18 Herramienta PDF ── */}
       <Chapter n="18" title={t("Herramienta PDF y adjuntos")}>
         <P>{t("Desde los adjuntos de clientes y expedientes puede unir varios documentos en un solo PDF (también Word e imágenes), cambiar el orden de las páginas, girarlas o quitar las que sobren, y guardar el resultado como documento nuevo.")}</P>
-        <P>{t("Los adjuntos se previsualizan en el propio Vantia (PDF, imágenes, Word, Excel, texto y páginas HTML) sin tener que descargarlos.")}</P>
+        <P>{t("Los adjuntos se previsualizan en el propio Dominica (PDF, imágenes, Word, Excel, texto y páginas HTML) sin tener que descargarlos.")}</P>
       </Chapter>
 
       {/* ── 19 Atajos y preferencias ── */}
@@ -623,7 +623,7 @@ export default function ManualPanel() {
             a: "Sí, en varios módulos (por ejemplo, tareas, notas o enlaces de alta de cliente) al eliminar un registro aparece una notificación temporal con la opción de deshacer la acción.",
           },
           {
-            q: "¿Qué diferencia hay entre el widget Vantia y el módulo Chat IA?",
+            q: "¿Qué diferencia hay entre el widget Dominica y el módulo Chat IA?",
             a: "Son el mismo asistente en dos formatos: el widget flotante está pensado para consultas rápidas sin salir de la pantalla en la que se encuentra, mientras que Chat IA es una página completa con historial organizado, pensada para conversaciones más largas o para redactar documentos extensos.",
           },
           {
@@ -640,7 +640,7 @@ export default function ManualPanel() {
           },
           {
             q: "¿Qué pasa si mi despacho todavía no tiene certificado digital?",
-            a: "La integración con LexNET, dentro de Documental, mostrará el estado «Pendiente de configuración» hasta que se instale el certificado digital del despacho; el resto de funciones de Vantia no dependen de él.",
+            a: "La integración con LexNET, dentro de Documental, mostrará el estado «Pendiente de configuración» hasta que se instale el certificado digital del despacho; el resto de funciones de Dominica no dependen de él.",
           },
         ].map((item, i) => (
           <div key={i} className={i > 0 ? "border-t border-slate-100 pt-4" : ""}>
@@ -653,7 +653,7 @@ export default function ManualPanel() {
       {/* ── 17 Glosario ── */}
       {/* ── 22 Automatizaciones ── */}
       <Chapter n="22" title={t("Automatizaciones")}>
-        <P>{t("En Ajustes → Automatizaciones están las que trae Vantia (vistas por correo, documentos de cada expediente, bienvenida al cliente y recordatorios a clientes) y las que cree el despacho. Cada una se abre en un lienzo donde se ve el flujo paso a paso.")}</P>
+        <P>{t("En Ajustes → Automatizaciones están las que trae Dominica (vistas por correo, documentos de cada expediente, bienvenida al cliente y recordatorios a clientes) y las que cree el despacho. Cada una se abre en un lienzo donde se ve el flujo paso a paso.")}</P>
         <SubHeading>{t("22.1 El lienzo")}</SubHeading>
         <Bullets
           items={[
@@ -674,11 +674,11 @@ export default function ManualPanel() {
 
       <Chapter n="21" title={t("Glosario")}>
         <InfoTable
-          headers={["Término", "Significado en Vantia"]}
+          headers={["Término", "Significado en Dominica"]}
           rows={[
-            ["Vantia", "Asistente de inteligencia artificial integrado en toda la aplicación."],
+            ["Dominica", "Asistente de inteligencia artificial integrado en toda la aplicación."],
             ["Atajo", "Acceso rápido personalizado que combina una acción, una plantilla y una carpeta de archivo."],
-            ["OCR", "Reconocimiento óptico de caracteres; en Vantia se usa para leer documentos de identidad y documentos judiciales escaneados."],
+            ["OCR", "Reconocimiento óptico de caracteres; en Dominica se usa para leer documentos de identidad y documentos judiciales escaneados."],
             ["MRZ", "Banda de lectura mecánica de un documento de identidad, usada para extraer sus datos con más precisión."],
             ["Cronología", "Línea de tiempo de notificaciones judiciales dentro de un expediente."],
             ["Trazabilidad", "Registro de auditoría de toda la actividad de los usuarios en el sistema."],
@@ -688,7 +688,7 @@ export default function ManualPanel() {
             ["NIG", "Número de Identificación General de un procedimiento judicial."],
           ]}
         />
-        <p className="!mt-8 border-t border-slate-100 pt-4 text-xs italic text-slate-400">{t("Manual de usuario de Vantia Legis — documento de referencia para el equipo del despacho. Los nombres de botones y pantallas pueden variar ligeramente a medida que la aplicación evoluciona.")}</p>
+        <p className="!mt-8 border-t border-slate-100 pt-4 text-xs italic text-slate-400">{t("Manual de usuario de Dominica Legis — documento de referencia para el equipo del despacho. Los nombres de botones y pantallas pueden variar ligeramente a medida que la aplicación evoluciona.")}</p>
       </Chapter>
     </div>
   );

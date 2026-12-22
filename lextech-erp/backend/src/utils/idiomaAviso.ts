@@ -24,7 +24,7 @@ export async function idiomasDe(userIds: string[]): Promise<Map<string, IdiomaAv
 
 const EXACTOS: Record<string, string> = {
   'Aviso de prueba': 'Test notification',
-  'Si ves esto, los avisos de Vantia te llegan a este dispositivo.': 'If you can see this, Vantia notifications are reaching this device.',
+  'Si ves esto, los avisos de Dominica te llegan a este dispositivo.': 'If you can see this, Dominica notifications are reaching this device.',
   'Nuevo correo': 'New email',
   '(Sin asunto)': '(No subject)',
   'Tarea sin título': 'Untitled task',
@@ -87,6 +87,6 @@ export function traducirAviso(texto: string | undefined | null): string {
 /** Textos fijos del correo de aviso. */
 export function textosCorreoAviso(idioma: IdiomaAviso) {
   return idioma === 'en'
-    ? { abrir: 'Open in Vantia', motivo: 'You get this because you have email notifications turned on in Vantia.', cambiar: 'Change which notifications I get', remitente: 'Vantia notifications' }
-    : { abrir: 'Abrir en Vantia', motivo: 'Te llega porque tienes activados los avisos por correo en Vantia.', cambiar: 'Cambiar qué avisos recibo', remitente: 'Avisos de Vantia' };
+    ? { abrir: 'Open in Dominica', motivo: 'You get this because you have email notifications turned on in Dominica.', cambiar: 'Change which notifications I get', remitente: 'Dominica notifications' }
+    : { abrir: 'Abrir en Dominica', motivo: 'Te llega porque tienes activados los avisos por correo en Dominica.', cambiar: 'Cambiar qué avisos recibo', remitente: 'Avisos de Dominica' };
 }

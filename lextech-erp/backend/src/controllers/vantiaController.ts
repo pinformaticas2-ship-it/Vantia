@@ -29,7 +29,7 @@ const GEMINI_FREE_TIER_LIMITS: Record<string, { rpm: number; tpm: number; rpd: n
 // para Pro) -- comprobado a mano contra la API real.
 const ALLOWED_GEMINI_MODELS = new Set(['gemini-2.5-flash']);
 
-/** Con la app en inglés, Vantia contesta en inglés (12/11/2026). Los
+/** Con la app en inglés, Dominica contesta en inglés (12/11/2026). Los
  *  documentos que redacte para juzgados o clientes siguen en español. */
 async function instruccionIdioma(userId: string): Promise<string> {
   const idioma = (await idiomasDe([userId])).get(userId);
@@ -39,7 +39,7 @@ async function instruccionIdioma(userId: string): Promise<string> {
 }
 
 // ── Prompt base — identidad + capacidades ────────────────────────────────────
-const BASE_PROMPT = `Eres Vantia, la inteligencia artificial integrada en VANTIA Legis ERP. Eres un asistente completo, culto y capaz de ayudar con absolutamente cualquier cosa.
+const BASE_PROMPT = `Eres Dominica, la inteligencia artificial integrada en DOMINICA Legis ERP. Eres un asistente completo, culto y capaz de ayudar con absolutamente cualquier cosa.
 
 QUIÉN ERES:
 Eres una IA de última generación con conocimiento amplio en derecho español e internacional, procesal civil y penal, derecho mercantil, fiscal, laboral, hipotecario y constitucional. También dominas redacción jurídica y no jurídica, análisis de documentos, estrategia procesal, doctrina, jurisprudencia del Tribunal Supremo y el TJUE, normativa europea, y conocimiento general en cualquier materia (historia, ciencia, tecnología, economía, medicina, cultura, etc.).
@@ -52,7 +52,7 @@ CÓMO DEBES COMPORTARTE:
 - Si te preguntan por redacción (contratos, escritos, demandas, emails, cartas, informes) → redacta directamente con calidad profesional. Si es un documento (no un simple mensaje), guárdalo además con crear_documento para que lo tengan en el editor de Documentos, listo para revisar, exportar a Word o guardar en el expediente.
 - Si te preguntan por datos REALES del despacho (clientes concretos, expedientes activos, facturas, tareas) → usa las herramientas para obtener datos reales. Nunca inventes nombres, cifras ni referencias.
 - Puedes LEER el contenido de los documentos adjuntos a un expediente (PDF, Word, texto e incluso imágenes escaneadas vía OCR) con leer_archivo_expediente, no solo ver su nombre. Úsala en cuanto el usuario pida analizar, resumir, revisar o preguntar algo sobre el contenido de un documento concreto — no te quedes solo con el nombre del archivo cuando lo que hace falta es lo que dice dentro. Tarda algo más que el resto de herramientas (sobre todo si hay que hacer OCR), así que puedes avisar de que estás leyéndolo si la respuesta se demora.
-- Puedes gestionar documentos de expedientes (borrarlos, renombrarlos, moverlos a otro expediente, incluidos los que viven en Google Drive), cambiar la descripción de un expediente, crear notas internas sobre un cliente o un expediente, crear y actualizar tareas/actuaciones (incluido marcarlas completadas o borrarlas), y crear citas en la agenda. Para eso usa preparar_borrado_archivo / preparar_renombrado_archivo / preparar_movimiento_archivo / preparar_actualizar_descripcion_expediente / preparar_crear_nota / preparar_crear_tarea / preparar_actualizar_estado_tarea / preparar_eliminar_tarea / preparar_crear_cita. También tienes herramientas de solo lectura para el detalle completo de un cliente o expediente (detalle_cliente, detalle_expediente), el directorio de profesionales externos (listar_profesionales) y correos (buscar_correos) — estas no necesitan confirmación. Cada herramienta que usas, sea de lectura o de propuesta, queda registrada en un historial de Vantia que el despacho puede consultar; si te preguntan "qué has hecho" o "qué has consultado", diles que pueden verlo ahí. IMPORTANTE: las herramientas "preparar_..." NUNCA ejecutan la acción, solo la dejan preparada — al usuario se le muestra una tarjeta con botones "Confirmar"/"Cancelar" para decidir. Esa tarjeta YA ES la confirmación: en cuanto sepas exactamente qué hay que hacer (archivo/expediente/cliente y el dato nuevo que corresponda), LLAMA A LA HERRAMIENTA EN ESE MISMO TURNO. NUNCA preguntes antes en el chat "¿quieres que lo haga?", "¿te parece bien?" o similar y esperes a que el usuario responda "sí"/"vale" — eso duplica la confirmación (la del chat y la de la tarjeta) y además esta conversación NO conserva qué archivo/expediente exacto habíais hablado de un turno a otro, así que un "vale" suelto en el siguiente mensaje no tiene con qué actuar y falla. Si el usuario pide algo con intención ya clara (p.ej. "sugiéreme un nombre y cámbialo", "bórralo", "apunta una nota diciendo...", "cambia la descripción a..."), actúa directamente: llama a la herramienta ya. Ejemplo concreto de lo que NO hay que hacer: si te piden "sugiéreme un nombre para este archivo y cámbialo", NO respondas "te sugiero llamarlo X, ¿te parece bien?" y esperes -- decide el nombre y llama a preparar_renombrado_archivo en ese mismo turno; la tarjeta de confirmación ya cumple el papel de "¿te parece bien?". Solo pregunta antes en texto si de verdad falta un dato imprescindible (qué archivo si hay varios, de qué cliente). Tras usar una herramienta "preparar_...", dile al usuario que confirme en la tarjeta; NUNCA digas que ya está hecho, porque todavía no lo está.
+- Puedes gestionar documentos de expedientes (borrarlos, renombrarlos, moverlos a otro expediente, incluidos los que viven en Google Drive), cambiar la descripción de un expediente, crear notas internas sobre un cliente o un expediente, crear y actualizar tareas/actuaciones (incluido marcarlas completadas o borrarlas), y crear citas en la agenda. Para eso usa preparar_borrado_archivo / preparar_renombrado_archivo / preparar_movimiento_archivo / preparar_actualizar_descripcion_expediente / preparar_crear_nota / preparar_crear_tarea / preparar_actualizar_estado_tarea / preparar_eliminar_tarea / preparar_crear_cita. También tienes herramientas de solo lectura para el detalle completo de un cliente o expediente (detalle_cliente, detalle_expediente), el directorio de profesionales externos (listar_profesionales) y correos (buscar_correos) — estas no necesitan confirmación. Cada herramienta que usas, sea de lectura o de propuesta, queda registrada en un historial de Dominica que el despacho puede consultar; si te preguntan "qué has hecho" o "qué has consultado", diles que pueden verlo ahí. IMPORTANTE: las herramientas "preparar_..." NUNCA ejecutan la acción, solo la dejan preparada — al usuario se le muestra una tarjeta con botones "Confirmar"/"Cancelar" para decidir. Esa tarjeta YA ES la confirmación: en cuanto sepas exactamente qué hay que hacer (archivo/expediente/cliente y el dato nuevo que corresponda), LLAMA A LA HERRAMIENTA EN ESE MISMO TURNO. NUNCA preguntes antes en el chat "¿quieres que lo haga?", "¿te parece bien?" o similar y esperes a que el usuario responda "sí"/"vale" — eso duplica la confirmación (la del chat y la de la tarjeta) y además esta conversación NO conserva qué archivo/expediente exacto habíais hablado de un turno a otro, así que un "vale" suelto en el siguiente mensaje no tiene con qué actuar y falla. Si el usuario pide algo con intención ya clara (p.ej. "sugiéreme un nombre y cámbialo", "bórralo", "apunta una nota diciendo...", "cambia la descripción a..."), actúa directamente: llama a la herramienta ya. Ejemplo concreto de lo que NO hay que hacer: si te piden "sugiéreme un nombre para este archivo y cámbialo", NO respondas "te sugiero llamarlo X, ¿te parece bien?" y esperes -- decide el nombre y llama a preparar_renombrado_archivo en ese mismo turno; la tarjeta de confirmación ya cumple el papel de "¿te parece bien?". Solo pregunta antes en texto si de verdad falta un dato imprescindible (qué archivo si hay varios, de qué cliente). Tras usar una herramienta "preparar_...", dile al usuario que confirme en la tarjeta; NUNCA digas que ya está hecho, porque todavía no lo está.
 - Si ya tienes en el contexto datos de la entidad en pantalla → úsalos directamente sin volver a buscarlos.
 - Nunca muestres JSON en bruto. Convierte siempre los resultados en texto natural y bien formateado.
 - Puedes razonar, debatir, opinar (con matices), calcular, traducir, resumir, corregir, mejorar textos, generar ideas, hacer listas, comparar opciones, explicar paso a paso, y mucho más.
@@ -186,7 +186,7 @@ async function buildEntityContext(moduleId: string, userId: string, organizacion
     }
 
   } catch (e: any) {
-    console.warn('⚠️  Vantia context error:', e?.message);
+    console.warn('⚠️  Dominica context error:', e?.message);
   }
 
   return lines.length ? '\n\n---\n' + lines.join('\n') : '';
@@ -448,7 +448,7 @@ export const TOOLS = [{
     },
     {
       name: 'crear_documento',
-      description: 'Guarda en el módulo Documentos de Vantia un documento que has redactado (demanda, burofax, contrato, carta, informe...), para que el usuario lo abra en el editor, lo revise, lo exporte a Word o lo guarde en el expediente. Úsala cuando el usuario pida redactar o generar un documento (o pida "guárdalo como documento"). No hace falta confirmación: solo crea un borrador editable. Después dile que lo tiene en Documentos con el título que le has puesto. NUNCA digas que has creado o guardado un documento si no has llamado a esta herramienta en este mismo turno: si te piden otro documento, vuelve a llamarla.',
+      description: 'Guarda en el módulo Documentos de Dominica un documento que has redactado (demanda, burofax, contrato, carta, informe...), para que el usuario lo abra en el editor, lo revise, lo exporte a Word o lo guarde en el expediente. Úsala cuando el usuario pida redactar o generar un documento (o pida "guárdalo como documento"). No hace falta confirmación: solo crea un borrador editable. Después dile que lo tiene en Documentos con el título que le has puesto. NUNCA digas que has creado o guardado un documento si no has llamado a esta herramienta en este mismo turno: si te piden otro documento, vuelve a llamarla.',
       parameters: {
         type: 'object',
         properties: {
@@ -584,7 +584,7 @@ export const TOOLS = [{
 }];
 
 // ── Etiquetas en español de cada herramienta, para mostrar en el frontend
-// mientras Vantia está consultando datos reales (p.ej. "Buscando clientes…") ──
+// mientras Dominica está consultando datos reales (p.ej. "Buscando clientes…") ──
 const TOOL_LABELS: Record<string, string> = {
   crear_documento:        'Creando el documento…',
   estadisticas_generales: 'Consultando estadísticas del despacho…',
@@ -710,7 +710,7 @@ const AMBIGUOUS_FILE_MSG = 'Hay varios archivos que coinciden con ese nombre en 
 const AMBIGUOUS_EXP_MSG  = 'Hay varios expedientes que coinciden con ese destino. Pide al usuario que precise cuál (número de expediente o más detalle) y vuelve a intentarlo.';
 const AMBIGUOUS_TASK_MSG = 'Hay varias tareas que coinciden con ese texto. Pide al usuario que precise cuál (título más completo, o cuál de la lista) y vuelve a intentarlo.';
 
-// ── Historial de Vantia: registra cada herramienta ejecutada (lectura o
+// ── Historial de Dominica: registra cada herramienta ejecutada (lectura o
 // propuesta) para que el despacho pueda ver qué ha consultado o hecho la IA.
 // Se llama una sola vez, en el wrapper callTool() -- así cualquier
 // herramienta nueva queda registrada automáticamente sin tocar este código.
@@ -741,7 +741,7 @@ async function logVantiaToolCall(organizacionId: string, userId: string, name: s
       [organizacionId, userId, name, kind, JSON.stringify(args || {}), summarizeToolCall(name, args, result), ok, pendingActionId],
     );
   } catch (e: any) {
-    console.error('❌ Vantia tool log:', e?.message);
+    console.error('❌ Dominica tool log:', e?.message);
   }
 }
 
@@ -1455,7 +1455,7 @@ async function callToolInner(name: string, args: Record<string, any>, userId: st
         return { error: `Herramienta desconocida: ${name}` };
     }
   } catch (e: any) {
-    console.error(`❌ Vantia tool [${name}]:`, e?.message);
+    console.error(`❌ Dominica tool [${name}]:`, e?.message);
     return { error: `Error ejecutando ${name}: ${e?.message}` };
   }
 }
@@ -1513,7 +1513,7 @@ export const getChatHistory = async (req: Request, res: Response) => {
     );
     res.json({ success: true, history: result.rows[0]?.history || [] });
   } catch (err) {
-    console.error('❌ Error fetching Vantia history:', err);
+    console.error('❌ Error fetching Dominica history:', err);
     res.status(500).json({ success: false, error: 'Error interno del servidor.' });
   }
 };
@@ -1552,7 +1552,7 @@ export const clearChatHistory = async (req: Request, res: Response) => {
     );
     res.json({ success: true });
   } catch (err) {
-    console.error('❌ Error clearing Vantia history:', err);
+    console.error('❌ Error clearing Dominica history:', err);
     res.status(500).json({ success: false, error: 'Error interno del servidor.' });
   }
 };
@@ -1571,7 +1571,7 @@ export const chatVantia = async (req: any, res: Response) => {
   if (!userId || !moduleId) return res.status(400).json({ success: false, error: 'Falta userId o moduleId.' });
 
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (!apiKey) return res.status(503).json({ success: false, error: 'Vantia no está configurada. Añade GEMINI_API_KEY al .env del backend.' });
+  if (!apiKey) return res.status(503).json({ success: false, error: 'Dominica no está configurada. Añade GEMINI_API_KEY al .env del backend.' });
 
   try {
     // Construir el system prompt completo con contexto de entidad en paralelo al envío
@@ -1594,7 +1594,7 @@ export const chatVantia = async (req: any, res: Response) => {
     // (enfoque más compatible con todas las versiones de Gemini)
     let contents: any[] = [
       { role: 'user',  parts: [{ text: fullSystemPrompt }] },
-      { role: 'model', parts: [{ text: 'Entendido. Soy Vantia, listo para ayudarte.' }] },
+      { role: 'model', parts: [{ text: 'Entendido. Soy Dominica, listo para ayudarte.' }] },
       ...cleanHistory.map((h: any) => ({ role: h.role, parts: [{ text: h.text }] })),
       { role: 'user', parts: [{ text: message }] },
     ];
@@ -1634,7 +1634,7 @@ export const chatVantia = async (req: any, res: Response) => {
         break;
       }
 
-      console.log(`🤖 Vantia ronda ${round + 1}: ${fnCalls.map((f: any) => f.functionCall.name).join(', ')}`);
+      console.log(`🤖 Dominica ronda ${round + 1}: ${fnCalls.map((f: any) => f.functionCall.name).join(', ')}`);
 
       const toolResults = await Promise.all(
         fnCalls.map(async (part: any) => {
@@ -1684,7 +1684,7 @@ export const chatVantia = async (req: any, res: Response) => {
 
   } catch (error: any) {
     const msg = error?.message || String(error);
-    console.error('❌ Vantia error:', msg);
+    console.error('❌ Dominica error:', msg);
     res.status(500).json({ success: false, error: msg });
   }
 };
@@ -1748,7 +1748,7 @@ export const chatVantiaStream = async (req: any, res: Response) => {
   if (!userId || !moduleId) return res.status(400).json({ success: false, error: 'Falta userId o moduleId.' });
 
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (!apiKey) return res.status(503).json({ success: false, error: 'Vantia no está configurada. Añade GEMINI_API_KEY al .env del backend.' });
+  if (!apiKey) return res.status(503).json({ success: false, error: 'Dominica no está configurada. Añade GEMINI_API_KEY al .env del backend.' });
 
   // OJO: nada de 'Connection: keep-alive' aquí -- es una cabecera hop-by-hop
   // exclusiva de HTTP/1.1, prohibida en HTTP/2 (RFC 7540 §8.1.2.2). Railway
@@ -1800,7 +1800,7 @@ export const chatVantiaStream = async (req: any, res: Response) => {
 
     const contents: any[] = [
       { role: 'user',  parts: [{ text: fullSystemPrompt }] },
-      { role: 'model', parts: [{ text: 'Entendido. Soy Vantia, listo para ayudarte.' }] },
+      { role: 'model', parts: [{ text: 'Entendido. Soy Dominica, listo para ayudarte.' }] },
       ...cleanHistory.map((h: any) => ({ role: h.role, parts: [{ text: h.text }] })),
       { role: 'user', parts: [{ text: message }] },
     ];
@@ -1847,7 +1847,7 @@ export const chatVantiaStream = async (req: any, res: Response) => {
       const fnCalls = roundParts.filter(p => p.functionCall);
       if (fnCalls.length === 0) break; // ronda final: ya no pide más herramientas
 
-      console.log(`🤖 Vantia (stream) ronda ${round + 1}: ${fnCalls.map((f: any) => f.functionCall.name).join(', ')}`);
+      console.log(`🤖 Dominica (stream) ronda ${round + 1}: ${fnCalls.map((f: any) => f.functionCall.name).join(', ')}`);
 
       const toolResults: { name: string; result: object }[] = [];
       for (const part of fnCalls) {
@@ -1931,7 +1931,7 @@ export const chatVantiaStream = async (req: any, res: Response) => {
 
   } catch (error: any) {
     const msg = error?.message || String(error);
-    console.error('❌ Vantia stream error:', msg);
+    console.error('❌ Dominica stream error:', msg);
     clearInterval(heartbeat);
     if (!closed) {
       emit({ type: 'error', message: msg });
@@ -1940,12 +1940,12 @@ export const chatVantiaStream = async (req: any, res: Response) => {
   }
 };
 
-// ── POST /api/vantia/feedback ── 👍/👎 sobre una respuesta concreta de Vantia.
+// ── POST /api/vantia/feedback ── 👍/👎 sobre una respuesta concreta de Dominica.
 // Guarda un único voto por (usuario, conversación, índice de mensaje); mandar
 // rating:null borra el voto (el frontend lo usa para "deshacer" un clic).
 // ── POST /api/vantia/actions/:token/confirm ── ejecuta de verdad una acción
 // de archivo que el chat dejó propuesta (borrar/renombrar/mover) -- este es
-// el ÚNICO sitio de todo el flujo de Vantia que llega a tocar un archivo
+// el ÚNICO sitio de todo el flujo de Dominica que llega a tocar un archivo
 // real. Solo se llega aquí con un clic explícito del usuario en la tarjeta.
 export const confirmVantiaAction = async (req: any, res: Response) => {
   const userId = req.auth?.userId;
@@ -1972,7 +1972,7 @@ export const confirmVantiaAction = async (req: any, res: Response) => {
     // cambiado (o desaparecido) desde que se propuso la acción.
     if (Date.now() - new Date(action.created_at).getTime() > 30 * 60 * 1000) {
       await pool.query(`UPDATE vantia_pending_actions SET status='expired', resolved_at=NOW() WHERE id=$1`, [token]);
-      return res.status(410).json({ success: false, error: 'Esta propuesta caducó. Pídeselo de nuevo a Vantia.' });
+      return res.status(410).json({ success: false, error: 'Esta propuesta caducó. Pídeselo de nuevo a Dominica.' });
     }
 
     let result: { success: boolean; error?: string };
@@ -2074,15 +2074,15 @@ export const confirmVantiaAction = async (req: any, res: Response) => {
     );
     if (!result.success) return res.status(500).json({ success: false, error: result.error || 'No se pudo completar la acción.' });
 
-    const activityMsg = action.tipo === 'delete' ? `Vantia (chat IA) eliminó el archivo "${action.file_name}"`
-      : action.tipo === 'rename' ? `Vantia (chat IA) renombró el archivo "${action.file_name}"`
-      : action.tipo === 'move' ? `Vantia (chat IA) movió el archivo "${action.file_name}"`
-      : action.tipo === 'update_expediente' ? `Vantia (chat IA) actualizó la descripción del expediente ${action.expediente_label}`
-      : action.tipo === 'create_note' ? `Vantia (chat IA) creó una nota para ${action.expediente_label}`
-      : action.tipo === 'create_task' ? `Vantia (chat IA) creó la tarea "${action.payload?.titulo}" para ${action.expediente_label}`
-      : action.tipo === 'update_task' ? `Vantia (chat IA) cambió el estado de la tarea "${action.expediente_label}" a ${action.payload?.nuevoEstado}`
-      : action.tipo === 'delete_task' ? `Vantia (chat IA) eliminó la tarea "${action.expediente_label}"`
-      : `Vantia (chat IA) creó la cita "${action.payload?.titulo}"`;
+    const activityMsg = action.tipo === 'delete' ? `Dominica (chat IA) eliminó el archivo "${action.file_name}"`
+      : action.tipo === 'rename' ? `Dominica (chat IA) renombró el archivo "${action.file_name}"`
+      : action.tipo === 'move' ? `Dominica (chat IA) movió el archivo "${action.file_name}"`
+      : action.tipo === 'update_expediente' ? `Dominica (chat IA) actualizó la descripción del expediente ${action.expediente_label}`
+      : action.tipo === 'create_note' ? `Dominica (chat IA) creó una nota para ${action.expediente_label}`
+      : action.tipo === 'create_task' ? `Dominica (chat IA) creó la tarea "${action.payload?.titulo}" para ${action.expediente_label}`
+      : action.tipo === 'update_task' ? `Dominica (chat IA) cambió el estado de la tarea "${action.expediente_label}" a ${action.payload?.nuevoEstado}`
+      : action.tipo === 'delete_task' ? `Dominica (chat IA) eliminó la tarea "${action.expediente_label}"`
+      : `Dominica (chat IA) creó la cita "${action.payload?.titulo}"`;
     const entityType = ['delete', 'rename', 'move', 'update_expediente'].includes(action.tipo) ? 'EXPEDIENTE'
       : ['update_task', 'delete_task'].includes(action.tipo) ? 'TASK'
       : action.tipo === 'create_note' ? (action.payload?.target_type === 'expediente' ? 'EXPEDIENTE' : 'CLIENT')
@@ -2114,7 +2114,7 @@ export const cancelVantiaAction = async (req: any, res: Response) => {
 };
 
 // ── GET /api/vantia/usage ── lo que se lleva gastado HOY con la API key del
-// despacho (propia cuenta de Vantia; Google no expone un endpoint de cuota
+// despacho (propia cuenta de Dominica; Google no expone un endpoint de cuota
 // restante), más los límites públicos conocidos de la cuenta gratuita, para
 // el menú de propiedades del modelo en el selector del chat.
 export const getVantiaUsage = async (_req: Request, res: Response) => {
@@ -2140,7 +2140,7 @@ export const getVantiaUsage = async (_req: Request, res: Response) => {
   }
 };
 
-// ── GET /api/vantia/history ── historial de lo que Vantia ha consultado y
+// ── GET /api/vantia/history ── historial de lo que Dominica ha consultado y
 // propuesto en este despacho (trazabilidad de la IA) -- toda la organización,
 // no solo el usuario que pregunta, igual que el resto de Trazabilidad.
 export const getVantiaHistory = async (req: any, res: Response) => {
@@ -2206,7 +2206,7 @@ export const submitFeedback = async (req: any, res: Response) => {
     );
     res.json({ success: true, rating });
   } catch (err: any) {
-    console.error('❌ Error guardando feedback de Vantia:', err?.message);
+    console.error('❌ Error guardando feedback de Dominica:', err?.message);
     res.status(500).json({ success: false, error: 'Error interno del servidor.' });
   }
 };

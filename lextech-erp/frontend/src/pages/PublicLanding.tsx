@@ -143,7 +143,7 @@ export default function PublicLanding() {
           />
         </div>
 
-        <div className="relative z-10 text-sm font-semibold text-white">{t("© 2026 Vantia Systems. Enterprise.")}</div>
+        <div className="relative z-10 text-sm font-semibold text-white">{t("© 2026 Dominica Systems. Enterprise.")}</div>
       </div>
 
       {/* Columna anclada arriba (no centrada en vertical): al pasar de «Entrar»

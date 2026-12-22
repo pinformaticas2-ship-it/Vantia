@@ -1,7 +1,7 @@
 // Todas las «macros básicas» de MN Program (el árbol de campos que usan las
 // plantillas Word del despacho), generado del árbol de MN el 25/11/2026.
 // Se usa en Ajustes → Mi Despacho → Variables de documentos para listar cada
-// variable, ver de dónde saca Vantia su valor y cambiarla o desactivarla.
+// variable, ver de dónde saca Dominica su valor y cambiarla o desactivarla.
 // Los campos propios del asunto (WIZINK, cláusulas...) están en catalogoCamposMN.
 import type { CampoCatalogo } from './catalogoCamposMN';
 

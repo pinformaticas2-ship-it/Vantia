@@ -391,7 +391,7 @@ export async function apiFetch(
           await new Promise((r) => setTimeout(r, 2500));
           continue;
         }
-        throw new Error(t("No se ha podido conectar con el servidor de Vantia. Si se está actualizando, vuelve a intentarlo en un minuto."));
+        throw new Error(t("No se ha podido conectar con el servidor de Dominica. Si se está actualizando, vuelve a intentarlo en un minuto."));
       }
 
       if (res.status === 401 && attempt === 0) continue;

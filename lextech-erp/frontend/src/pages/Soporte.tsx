@@ -100,7 +100,7 @@ const MODULOS: { id: string; label: string }[] = [
   { id: "documental", label: "Documental" },
   { id: "directorio", label: "Directorio profesional" },
   { id: "facturacion", label: "Tesorería / Facturación" },
-  { id: "vantia", label: "Vantia IA" },
+  { id: "vantia", label: "Dominica IA" },
   { id: "documentos", label: "Documentos / Drive / Dropbox" },
   { id: "configuracion", label: "Configuración / usuarios" },
   { id: "acceso", label: "Acceso / inicio de sesión" },

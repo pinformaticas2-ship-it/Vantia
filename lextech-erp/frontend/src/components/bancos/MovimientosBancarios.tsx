@@ -301,7 +301,7 @@ function PanelMovimiento({ mov, onClose, onGuardado }: { mov: Mov; onClose: () =
   };
 
   const borrar = async () => {
-    if (!(await confirmar({ titulo: t("¿Borrar este movimiento?"), mensaje: t("Solo desaparece de Vantia, no del banco. Si vuelves a importar el extracto, volverá a aparecer."), confirmar: t("Borrar"), peligro: true }))) return;
+    if (!(await confirmar({ titulo: t("¿Borrar este movimiento?"), mensaje: t("Solo desaparece de Dominica, no del banco. Si vuelves a importar el extracto, volverá a aparecer."), confirmar: t("Borrar"), peligro: true }))) return;
     const r = await apiFetch(`/api/bancos/movimientos/${mov.id}`, { method: "DELETE", getToken }).catch(() => null);
     if (r?.success) onGuardado(); else aviso.error(t("No se pudo borrar el movimiento."));
   };

@@ -503,7 +503,7 @@ export class ImapClient {
   async createFolder(folder: string): Promise<void> {
     const client = this.ensureClient();
     await client.mailboxCreate(folder);
-    // Sin suscribirla, ni Thunderbird ni Vantia (que solo muestran las
+    // Sin suscribirla, ni Thunderbird ni Dominica (que solo muestran las
     // suscritas) la verían.
     try { await client.mailboxSubscribe(folder); } catch { /* servidor sin suscripciones */ }
   }
@@ -811,7 +811,7 @@ export async function syncInbox(
 export type FolderClient = Pick<ImapClient, 'selectFolder' | 'recentUidsBySequence' | 'allUids' | 'fetchEnvelopes'>;
 
 /** Estado de la carpeta en el servidor, para que quien llama pueda quitar de
- *  Vantia lo que ya no existe allí (borrado o movido). allUids es null si no
+ *  Dominica lo que ya no existe allí (borrado o movido). allUids es null si no
  *  hizo falta pedir la lista completa (la carpeta no había cambiado). */
 export interface FolderServerState { exists: number; allUids: number[] | null }
 

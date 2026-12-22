@@ -157,7 +157,7 @@ export function ChatUnreadProvider({ children }: { children: React.ReactNode }) 
   const heartbeatTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // 09/10/2026: en segundo plano ya no se para del todo -- manda cada minuto
   // un latido "oculto" que solo dice "tengo la app abierta". Así quien tiene
-  // Vantia en otra pestaña sale como "ausente", y "desconectado" queda para
+  // Dominica en otra pestaña sale como "ausente", y "desconectado" queda para
   // quien de verdad la cerró.
   const sendHeartbeat = useCallback(async (oculto = false) => {
     if (!isLoadedRef.current) return;

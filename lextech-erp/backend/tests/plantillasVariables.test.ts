@@ -59,7 +59,7 @@ before(async () => {
 
 after(async () => { if (pool) await pool.end(); });
 
-test('por defecto cada variable sale de Vantia', { skip }, async () => {
+test('por defecto cada variable sale de Dominica', { skip }, async () => {
   const d = await import('../src/services/plantillasDatos');
   const ctx = await d.contextoPlantilla(org, exp);
   const r = d.resolverValor('Empresa_Nombre', ctx, new Map(), await d.configVariables(org));
@@ -81,7 +81,7 @@ test('solo propietario/admin pueden cambiar variables; los miembros solo verlas'
   assert.ok(ver.body.data.variables.length > 300, 'lista todas las macros de MN');
 });
 
-test('valor fijo: manda sobre Mi Despacho y lo escrito a mano; quitarlo vuelve a Vantia', { skip }, async () => {
+test('valor fijo: manda sobre Mi Despacho y lo escrito a mano; quitarlo vuelve a Dominica', { skip }, async () => {
   const d = await import('../src/services/plantillasDatos');
   const r = await call('put', '/variables/:clave', 'pv_jefa', { params: { clave: 'EMPRESA_NOMBRE' }, body: { nombre: 'Empresa_Nombre', modo: 'fijo', valor: 'Despacho Variables, S.L.P.' } });
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -99,7 +99,7 @@ test('valor fijo: manda sobre Mi Despacho y lo escrito a mano; quitarlo vuelve a
   assert.equal((await pool.query(`SELECT 1 FROM plantillas_variables WHERE organizacion_id = $1`, [org])).rowCount, 0);
 });
 
-test('desactivada: Vantia no la rellena y no se pide en el expediente', { skip }, async () => {
+test('desactivada: Dominica no la rellena y no se pide en el expediente', { skip }, async () => {
   const d = await import('../src/services/plantillasDatos');
   await call('put', '/variables/:clave', 'pv_jefa', { params: { clave: 'CONTRARIOS_NOMBRE' }, body: { nombre: 'Contrarios_Nombre', activa: false } });
   await call('put', '/variables/:clave', 'pv_jefa', { params: { clave: 'WIZINK_TAE_DEL_CONTRATO' }, body: { nombre: 'WIZINK_TAE_DEL_CONTRATO', activa: false } });
@@ -122,7 +122,7 @@ test('variables propias: fija para todo el despacho o de cada expediente', { ski
   assert.equal(suelta.body.data.nombre, 'Propio_Horario', 'sin "_" las plantillas no la reconocerían');
   const porExp = await call('post', '/variables', 'pv_jefa', { body: { nombre: 'Asunto_Juez_ponente', etiqueta: 'Juez ponente', modo: 'expediente' } });
   assert.equal(porExp.status, 200);
-  // Duplicada o que pisa una de Vantia/MN: no.
+  // Duplicada o que pisa una de Dominica/MN: no.
   assert.equal((await call('post', '/variables', 'pv_jefa', { body: { nombre: 'Asunto_Juez_ponente' } })).status, 409);
   assert.equal((await call('post', '/variables', 'pv_jefa', { body: { nombre: 'Empresa_Horario' } })).status, 409);
   assert.equal((await call('post', '/variables', 'pv_jefa', { body: { nombre: 'Cliente_Nombre_Corto' } })).status, 409);
@@ -188,12 +188,12 @@ test('por plantilla: desactivada, valor propio o activa solo en esa plantilla', 
   assert.equal(d.resolverValor('Juzgados_Núm_Autos', ctx, new Map(), await d.configParaPlantilla(org, A)).valor, '123/2026');
 });
 
-test('por plantilla: una variable se rellena con otro dato de Vantia', { skip }, async () => {
+test('por plantilla: una variable se rellena con otro dato de Dominica', { skip }, async () => {
   const d = await import('../src/services/plantillasDatos');
   const ctx = await d.contextoPlantilla(org, exp);
   const put = (body: any) => call('put', '/variables-plantilla', 'pv_jefa', { body });
   const P = 'nube:con-dato';
-  // «Nombre_Deudor» no la conoce Vantia: en esta plantilla, que salga el nombre del cliente.
+  // «Nombre_Deudor» no la conoce Dominica: en esta plantilla, que salga el nombre del cliente.
   assert.equal((await put({ plantilla: P, nombre: 'Nombre_Deudor', estado: 'dato', valor: 'Nombre_Deudor' })).status, 400, 'no consigo misma');
   assert.equal((await put({ plantilla: P, nombre: 'Nombre_Deudor', estado: 'dato', valor: '' })).status, 400);
   assert.equal((await put({ plantilla: P, nombre: 'Nombre_Deudor', estado: 'dato', valor: 'Clientes_Nombre' })).status, 200);
@@ -294,7 +294,7 @@ test('fórmulas: variables calculadas, sin círculos y por plantilla', { skip },
   assert.deepEqual([r.valor, r.origen], ['ANA CLIENTE c/ ', 'formula']);
   assert.equal(d.resolverValor('Formula_Doble', ctx, new Map(), config).valor, '[ANA CLIENTE c/ ]');
   assert.equal(d.resolverValor('Circulo_A', ctx, new Map(), config).valor, 'AB');
-  // Una variable de Vantia transformada con su propio valor.
+  // Una variable de Dominica transformada con su propio valor.
   const put = await call('put', '/variables/:clave', 'pv_jefa', { params: { clave: 'CLIENTES_NOMBRE' }, body: { nombre: 'Clientes_Nombre', modo: 'formula', valor: '{MAYUSCULAS(Clientes_Nombre)}' } });
   assert.equal(put.status, 200, JSON.stringify(put.body));
   r = d.resolverValor('Clientes_Nombre', ctx, new Map(), await d.configVariables(org));

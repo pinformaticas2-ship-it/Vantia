@@ -30,7 +30,7 @@ interface GoogleTokenResponse {
   scope?: string;
 }
 
-/** ¿Puede Vantia leer todo el Drive (no solo lo que ella sube)? Hace falta
+/** ¿Puede Dominica leer todo el Drive (no solo lo que ella sube)? Hace falta
  *  para elegir una carpeta cualquiera de plantillas. */
 export async function driveTieneLectura(organizacionId: string): Promise<boolean> {
   const { rows } = await pool.query(`SELECT google_drive_scopes FROM organizaciones WHERE id = $1`, [organizacionId]).catch(() => ({ rows: [] as any[] }));
@@ -38,8 +38,8 @@ export async function driveTieneLectura(organizacionId: string): Promise<boolean
   return /auth\/drive\.readonly\b|auth\/drive(\s|$)/.test(s);
 }
 
-/** ¿Puede Vantia escribir en todo el Drive? Hace falta para subir o editar
- *  plantillas en una carpeta elegida del Drive (no creada por Vantia). */
+/** ¿Puede Dominica escribir en todo el Drive? Hace falta para subir o editar
+ *  plantillas en una carpeta elegida del Drive (no creada por Dominica). */
 export async function driveTieneEscritura(organizacionId: string): Promise<boolean> {
   const { rows } = await pool.query(`SELECT google_drive_scopes FROM organizaciones WHERE id = $1`, [organizacionId]).catch(() => ({ rows: [] as any[] }));
   return /auth\/drive(\s|$)/.test(String(rows[0]?.google_drive_scopes || ''));
@@ -164,8 +164,11 @@ export async function ensureRootFolder(organizacionId: string): Promise<string> 
   if (!rows.length) throw new Error('Organización no encontrada');
   if (rows[0].google_drive_root_folder_id) return rows[0].google_drive_root_folder_id;
 
-  const folderName = `Vantia - ${rows[0].nombre || 'Despacho'}`;
-  const existing = await findFolder(organizacionId, folderName, null);
+  const folderName = `Dominica - ${rows[0].nombre || 'Despacho'}`;
+  // Antes la app se llamaba Vantia: si ya existe la carpeta con el nombre
+  // antiguo se sigue usando esa, en vez de crear otra vacía al lado.
+  const existing = await findFolder(organizacionId, folderName, null)
+    || await findFolder(organizacionId, `Vantia - ${rows[0].nombre || 'Despacho'}`, null);
   const folderId = existing || await createFolder(organizacionId, folderName, null);
   await pool.query(`UPDATE organizaciones SET google_drive_root_folder_id=$1 WHERE id=$2`, [folderId, organizacionId]);
   return folderId;
@@ -331,10 +334,10 @@ export async function clearDriveError(organizacionId: string, onlySource?: 'op' 
   ).catch(() => {});
 }
 
-// ── Google Drive Changes API: detectar cambios hechos FUERA de Vantia ─────
-// Hasta aquí todo el módulo es Vantia -> Drive (subir, renombrar, borrar
+// ── Google Drive Changes API: detectar cambios hechos FUERA de Dominica ─────
+// Hasta aquí todo el módulo es Dominica -> Drive (subir, renombrar, borrar
 // desde la app). Esto es lo contrario: si alguien renombra o borra un
-// archivo directamente en la web de Drive, Vantia no se entera solo -- hay
+// archivo directamente en la web de Drive, Dominica no se entera solo -- hay
 // que preguntarle a Google qué cambió. La Changes API funciona con un
 // cursor (pageToken): se pide uno inicial, y en cada sondeo se listan solo
 // los cambios ocurridos desde el último cursor guardado.

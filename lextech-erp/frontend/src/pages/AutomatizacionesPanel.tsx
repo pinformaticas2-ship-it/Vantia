@@ -203,11 +203,11 @@ export default function AutomatizacionesPanel() {
     <div>
       <div className="mb-8">
         <h1 className="mb-1 text-2xl font-extrabold text-slate-800">{t('Automatizaciones')}</h1>
-        <p className="text-sm text-slate-500">{t('Tareas que Vantia hace sola en esta organización. Abre el flujo de cada una para ver qué hace, paso a paso, y ajustarlo.')}</p>
+        <p className="text-sm text-slate-500">{t('Tareas que Dominica hace sola en esta organización. Abre el flujo de cada una para ver qué hace, paso a paso, y ajustarlo.')}</p>
       </div>
 
       <h2 className="mb-1 text-lg font-extrabold text-slate-800">{t('De serie')}</h2>
-      <p className="mb-4 text-sm text-slate-500">{t('Vienen con Vantia. Puedes mover sus pasos, quitar los opcionales y añadirles pasos propios al final.')}</p>
+      <p className="mb-4 text-sm text-slate-500">{t('Vienen con Dominica. Puedes mover sus pasos, quitar los opcionales y añadirles pasos propios al final.')}</p>
       <div className="grid gap-4 lg:grid-cols-2">
         <Ficha icono={CalendarCheck} fondo="bg-red-50 text-red-600" titulo={t('Vistas recibidas por correo')}
           subtitulo={t('Correo del juzgado → expediente y agenda')}
@@ -367,7 +367,7 @@ function FlujoVistas({ datos, puedeEditar, onCerrar, onGuardado, put, onCambiarB
     {
       id: 'correo', clase: 'disparador', icono: Mail, titulo: t('Llega un correo al buzón vigilado'),
       resumen: datos.mailboxLabel || t('Sin buzón elegido'),
-      explicacion: t('Vantia revisa ese buzón cada minuto (y al momento si el servidor de correo avisa). Solo lo que llega desde que se activó.'),
+      explicacion: t('Dominica revisa ese buzón cada minuto (y al momento si el servidor de correo avisa). Solo lo que llega desde que se activó.'),
       ajustes: (
         <>
           <Campo etiqueta={t('Buzón')}>
@@ -475,7 +475,7 @@ function FlujoVistas({ datos, puedeEditar, onCerrar, onGuardado, put, onCambiarB
     <>
       <FlujoEditor vinculada="vistas" titulo={t('Vistas recibidas por correo')} subtitulo={t('Correo del juzgado → expediente y agenda')} icono={CalendarCheck}
         pasos={pasos} ramas={ramas} puedeEditar={puedeEditar} sucio={f.sucio} guardando={f.guardando} error={f.error} onGuardar={f.onGuardar} onCerrar={onCerrar}
-        descripcion={t('Cuando llega un señalamiento al correo, Vantia lo lee, te pide confirmación y, según lo que decidas, hace el resto. Puedes quitar los pasos que no quieras.')} />
+        descripcion={t('Cuando llega un señalamiento al correo, Dominica lo lee, te pide confirmación y, según lo que decidas, hace el resto. Puedes quitar los pasos que no quieras.')} />
       {correoAbierto && createPortal(
         <VistasCorreoConfigModal initial={plantillas} canManage={puedeEditar} onClose={() => setCorreoAbierto(false)}
           onSave={async (c) => {

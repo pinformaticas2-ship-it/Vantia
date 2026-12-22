@@ -1,6 +1,6 @@
 // Ejecutar con: TEST_DATABASE_URL=postgres://... npm test   (desde lextech-erp/backend)
 //
-// Etiquetas de Vantia para el correo (27/11/2026): iguales para Gmail e IMAP,
+// Etiquetas de Dominica para el correo (27/11/2026): iguales para Gmail e IMAP,
 // de cada persona en cada organización. Nadie ve ni usa las etiquetas de otro,
 // ni puede etiquetar correos que no son suyos o de otra organización.
 import { test, before, after } from 'node:test';

@@ -234,7 +234,7 @@ export default function InstagramPerfil({ api, cuenta, pagina, onPublicar, onDes
       )}
       {verHistorias && historias.length > 0 && <VisorHistorias historias={historias} cuenta={cuenta} api={api} onCerrar={() => setVerHistorias(false)} onBorrada={(id) => { setHistorias((p) => p.filter((h) => h.id !== id)); setAviso(t("Historia eliminada de Instagram.")); }} />}
       {confirmar === "desconectar" && (
-        <Dialogo titulo={t("¿Desconectar la cuenta de Instagram?")} texto={t("Vantia dejará de recibir los mensajes y comentarios de @{u}. La cuenta y sus publicaciones no se borran en Instagram. Puedes volver a conectarla cuando quieras.").replace("{u}", cuenta.username || "")}
+        <Dialogo titulo={t("¿Desconectar la cuenta de Instagram?")} texto={t("Dominica dejará de recibir los mensajes y comentarios de @{u}. La cuenta y sus publicaciones no se borran en Instagram. Puedes volver a conectarla cuando quieras.").replace("{u}", cuenta.username || "")}
           accion={t("Desconectar")} onAceptar={desconectar} onCancelar={() => setConfirmar(null)} />
       )}
     </div>

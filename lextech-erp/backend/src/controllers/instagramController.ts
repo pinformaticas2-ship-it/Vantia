@@ -16,7 +16,7 @@ import { sendPushToOrgModule } from '../utils/webPush';
 import { configBot, laLlevaUnaPersona, programarRespuestaBot } from '../services/instagramBot';
 
 // Comunicación Externa → Instagram. Conectar va por redirección completa
-// (Vantia → Instagram → GET /api/instagram/callback → /dashboard/whatsapp?canal=instagram).
+// (Dominica → Instagram → GET /api/instagram/callback → /dashboard/whatsapp?canal=instagram).
 // Los mensajes llegan por el webhook (una URL para todos los despachos: se
 // sabe de quién es cada uno por entry.id = cuenta de Instagram conectada) y,
 // además, se piden a Meta al abrir la bandeja (sincronizarMensajesInstagram).
@@ -116,7 +116,7 @@ export async function startInstagramConnect(req: Request, res: Response) {
     const { org, rol, userId } = ctx(req);
     if (!esGestor(rol)) return res.status(403).json({ success: false, error: 'Solo el propietario o un administrador pueden conectar Instagram.' });
     const returnOrigin = String(req.headers.origin || process.env.FRONTEND_URL || '').replace(/\/+$/, '');
-    if (!returnOrigin) return res.status(400).json({ success: false, error: 'No se sabe a qué dirección de Vantia volver.' });
+    if (!returnOrigin) return res.status(400).json({ success: false, error: 'No se sabe a qué dirección de Dominica volver.' });
     const state = crypto.randomBytes(24).toString('hex');
     await pool.query(`DELETE FROM instagram_oauth_states WHERE created_at < NOW() - INTERVAL '${STATE_TTL_MIN} minutes'`);
     await pool.query(
@@ -141,7 +141,7 @@ export async function instagramCallback(req: Request, res: Response) {
     const origin = pending?.return_origin || fallbackOrigin;
     const qs = new URLSearchParams({ canal: 'instagram', instagram: result });
     if (message) qs.set('mensaje', message);
-    if (!origin) return res.status(result === 'ok' ? 200 : 400).send(message || 'Instagram conectado. Ya puedes volver a Vantia.');
+    if (!origin) return res.status(result === 'ok' ? 200 : 400).send(message || 'Instagram conectado. Ya puedes volver a Dominica.');
     return res.redirect(`${origin}/dashboard/whatsapp?${qs.toString()}`);
   };
   if (!pending) return back('error', 'La conexión con Instagram ha caducado. Vuelve a intentarlo.');
@@ -158,7 +158,7 @@ export async function instagramCallback(req: Request, res: Response) {
     if (!cuentas.length) {
       console.warn('[instagram] sin cuentas compartidas; portfolio', clientBusinessId, 'permisos', permisos.join(','));
       const falta = permisos.length && !permisos.includes('business_management') ? ' Falta el permiso business_management en la configuración de Meta (usa una configuración con «token de acceso de usuario» que incluya business_management y pages_show_list).' : '';
-      throw new InstagramError(`Meta no ha compartido ninguna cuenta de Instagram con Vantia.${falta}`
+      throw new InstagramError(`Meta no ha compartido ninguna cuenta de Instagram con Dominica.${falta}`
         + (permisos.length ? ` Permisos concedidos: ${permisos.join(', ')}.` : ' Vuelve a conectar y, al entrar, elige la cuenta profesional del despacho.'));
     }
     // Si el portfolio comparte varias, la primera que no esté ya en otro despacho.
@@ -172,7 +172,7 @@ export async function instagramCallback(req: Request, res: Response) {
     const { rows: otra } = await pool.query(
       `SELECT organizacion_id FROM instagram_cuentas WHERE ig_user_id=$1 AND organizacion_id<>$2`, [elegida.id, pending.organizacion_id],
     );
-    if (otra.length) return back('error', 'Esa cuenta de Instagram ya está conectada en otro despacho de Vantia.');
+    if (otra.length) return back('error', 'Esa cuenta de Instagram ya está conectada en otro despacho de Dominica.');
     // Token de usuario: se guarda el de la página vinculada (no caduca).
     const pagina = await paginaDeInstagram(t.accessToken, elegida.id);
     const guardado = pagina ? { accessToken: pagina.pageToken, expiresIn: null } : t;
@@ -218,7 +218,7 @@ export async function conectarConToken(req: Request, res: Response) {
     const { rows: otra } = await pool.query(
       `SELECT 1 FROM instagram_cuentas WHERE ig_user_id=$1 AND organizacion_id<>$2`, [igUserId, org],
     );
-    if (otra.length) return res.status(409).json({ success: false, error: 'Esa cuenta de Instagram ya está conectada en otro despacho de Vantia.' });
+    if (otra.length) return res.status(409).json({ success: false, error: 'Esa cuenta de Instagram ya está conectada en otro despacho de Dominica.' });
     // Con un token de usuario se guarda el de la página: no caduca si el de usuario era de larga duración.
     const pagina = await paginaDeInstagram(token, igUserId);
     const tokenCuenta = pagina?.pageToken || token;
@@ -336,7 +336,7 @@ export async function procesarWebhook(datos: any): Promise<void> {
       if (m.reply_to?.story?.url) adjuntos = [{ tipo: 'story_reply', url: String(m.reply_to.story.url) }, ...(adjuntos || [])];
       const respondeA = m.reply_to?.mid ? String(m.reply_to.mid) : null;
       const nuevo = await guardarMensajeRecibido(org, { igsid, mid: String(m.mid), saliente: echo, texto, adjuntos, fecha, contarNoLeido: !echo, respondeA });
-      if (!nuevo) continue; // ya estaba (p. ej. el eco de un mensaje enviado desde Vantia)
+      if (!nuevo) continue; // ya estaba (p. ej. el eco de un mensaje enviado desde Dominica)
       if (!echo) {
         await completarPerfil(org, igsid).catch(() => {});
         void avisarMensajeNuevo(org, igsid, texto, adjuntos);
@@ -511,7 +511,7 @@ async function guardarConversacion(org: string, cuenta: { igUserId: string; user
     if (!texto && !adjuntos) continue;
     const fecha = msg.created_time ? new Date(msg.created_time) : new Date();
     if (saliente && texto) {
-      // Enviado desde Vantia: ya está guardado (con quién lo envió), aunque Meta lo identifique con otro id.
+      // Enviado desde Dominica: ya está guardado (con quién lo envió), aunque Meta lo identifique con otro id.
       const { rowCount } = await pool.query(
         `SELECT 1 FROM instagram_mensajes WHERE organizacion_id=$1 AND igsid=$2 AND direccion='saliente' AND texto=$3
             AND created_at BETWEEN $4::timestamptz - INTERVAL '10 minutes' AND $4::timestamptz + INTERVAL '10 minutes' LIMIT 1`,
@@ -555,7 +555,7 @@ async function guardarConversacion(org: string, cuenta: { igUserId: string; user
     );
     // Borrados: un mensaje que la sincronización ya había visto y que, dentro del
     // tramo que Meta ha devuelto, ya no aparece, se ha anulado en Instagram.
-    // (Solo los vistos por la sincronización: los enviados desde Vantia pueden tener otro id en esta API.)
+    // (Solo los vistos por la sincronización: los enviados desde Dominica pueden tener otro id en esta API.)
     const fechas = (conv.messages?.data || []).map((x) => (x.created_time ? new Date(x.created_time).getTime() : NaN)).filter((x) => !Number.isNaN(x));
     if (fechas.length) {
       const { rowCount } = await pool.query(
@@ -740,7 +740,7 @@ export function guardarEnviadoInstagram(org: string, igsid: string, mid: string 
   return guardarEnviado(org, igsid, mid, texto, adjuntos, autor, respondeA, automatico);
 }
 
-/** Guarda lo enviado desde Vantia y pone al día la conversación. */
+/** Guarda lo enviado desde Dominica y pone al día la conversación. */
 async function guardarEnviado(org: string, igsid: string, mid: string | null, texto: string | null, adjuntos: Adjunto[] | null, autor: string | null,
   respondeA: string | null = null, automatico = false) {
   // Si el eco del webhook llegó antes, la fila ya existe: se completa (y se marca automática si lo es).
@@ -793,7 +793,7 @@ export const ADJUNTO_MAX_BYTES = 25 * 1024 * 1024;
  * POST /api/instagram/conversaciones/:igsid/adjunto
  *   multipart «archivo» (foto, GIF, vídeo, audio o PDF), o JSON { gifUrl } o { corazon: true }.
  * El archivo se guarda en la base de datos y se sirve en una URL pública con
- * un token imposible de adivinar: Meta lo descarga de ahí y en Vantia se sigue
+ * un token imposible de adivinar: Meta lo descarga de ahí y en Dominica se sigue
  * viendo aunque se reinicie el servidor.
  */
 export async function enviarAdjunto(req: Request, res: Response) {
@@ -839,7 +839,7 @@ export async function enviarAdjunto(req: Request, res: Response) {
   } catch (e) { return err(res, e); }
 }
 
-// GET /api/instagram/dm-archivo/:token — público: lo descarga Meta y lo enseña Vantia.
+// GET /api/instagram/dm-archivo/:token — público: lo descarga Meta y lo enseña Dominica.
 export async function servirArchivoMensaje(req: Request, res: Response) {
   const token = String(req.params.token || '');
   if (!/^[a-f0-9]{48}$/.test(token)) return res.sendStatus(404);

@@ -136,7 +136,7 @@ const OTHER_SECTIONS: { key: SectionKey; label: string; desc: string; icon: any 
   { key: 'notificaciones', label: t("Notificaciones"),        desc: t("Configura alertas por email y avisos emergentes del sistema."),            icon: Bell },
   { key: 'despacho',       label: t("Mi Despacho"),           desc: t("Información fiscal del despacho, logotipo y textos legales para facturas."), icon: Building2 },
   { key: 'seguridad',      label: t("Seguridad"),             desc: t("Cambio de contraseñas, autenticación en dos pasos (2FA) y sesiones activas."), icon: ShieldCheck },
-  { key: 'integraciones',  label: t("Integraciones"),         desc: t("Conecta Vantia con herramientas y servicios externos."),                    icon: Plug },
+  { key: 'integraciones',  label: t("Integraciones"),         desc: t("Conecta Dominica con herramientas y servicios externos."),                    icon: Plug },
   { key: 'automatizaciones', label: t("Automatizaciones"),    desc: t("Flujos automáticos de la organización, como las vistas recibidas por correo."), icon: Zap },
   { key: 'skills',         label: t("Skills de la IA"),       desc: t("Instrucciones del despacho que la IA sigue al redactar documentos."),     icon: Sparkles },
   // Antes en el menú lateral (14/10/2026): es auditoría, no trabajo del día a día.
@@ -693,7 +693,7 @@ function CodigoInvitacion({ onUnido }: { onUnido: () => void }) {
     <section className="mb-8 max-w-2xl">
       <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider mb-4 border-b border-slate-200 pb-2">{t("Invitar con un código")}</h3>
       <div className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-        <p className="text-sm text-slate-600">{t("La persona se registra en Vantia, elige «Tengo un código» y escribe este código. Entra como miembro; luego puedes cambiarle el rol.")}</p>
+        <p className="text-sm text-slate-600">{t("La persona se registra en Dominica, elige «Tengo un código» y escribe este código. Entra como miembro; luego puedes cambiarle el rol.")}</p>
         {vigente ? (
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <span className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 font-mono text-2xl font-bold tracking-[0.2em] text-slate-900 select-all">{codigo!.codigo}</span>
@@ -837,7 +837,7 @@ function UsuariosPanel() {
               {adding ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />}{t("Añadir")}</button>
           </div>
           {error && <p className="text-xs text-rose-600 mt-2">{error}</p>}
-          <p className="text-xs text-slate-400 mt-2">{t("La persona debe haber iniciado sesión al menos una vez en Vantia antes de poder añadirla.")}</p>
+          <p className="text-xs text-slate-400 mt-2">{t("La persona debe haber iniciado sesión al menos una vez en Dominica antes de poder añadirla.")}</p>
         </section>
       )}
 
@@ -1522,7 +1522,7 @@ function IntegracionesPanel({ canManage }: { canManage: boolean }) {
     <div>
       <div className="mb-8">
         <h1 className="text-2xl font-extrabold text-slate-800 mb-1">{t("Integraciones")}</h1>
-        <p className="text-sm text-slate-500">{t("Conecta Vantia con canales de mensajería y servicios externos.")}</p>
+        <p className="text-sm text-slate-500">{t("Conecta Dominica con canales de mensajería y servicios externos.")}</p>
       </div>
 
       {/* Correo y Quipu: se configuran en su módulo; aquí se ve su estado (14/10/2026). */}
@@ -2034,7 +2034,7 @@ function NotificacionesPanel() {
               <p className="text-sm font-semibold text-slate-800">
                 {push.subscribed ? t("Avisos activados en este dispositivo") : t("Avisos desactivados en este dispositivo")}
               </p>
-              <p className="text-xs text-slate-500 mt-0.5 max-w-md">{t("Recibe un aviso del sistema aunque tengas Vantia cerrado o en segundo plano. Se activa por dispositivo/navegador, no por cuenta.")}</p>
+              <p className="text-xs text-slate-500 mt-0.5 max-w-md">{t("Recibe un aviso del sistema aunque tengas Dominica cerrado o en segundo plano. Se activa por dispositivo/navegador, no por cuenta.")}</p>
               {error && <p className="peligro text-xs text-red-600 mt-2">{error}</p>}
               {push.subscribed && (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -2042,7 +2042,7 @@ function NotificacionesPanel() {
                     className="text-xs font-semibold text-red-600 hover:underline disabled:opacity-60">
                     {prueba === 'enviando' ? t("Enviando…") : t("Enviar aviso de prueba")}
                   </button>
-                  {prueba === 'ok' && <span className="text-xs text-emerald-700">{t("Enviado: debería aparecer en unos segundos (con Vantia en segundo plano).")}</span>}
+                  {prueba === 'ok' && <span className="text-xs text-emerald-700">{t("Enviado: debería aparecer en unos segundos (con Dominica en segundo plano).")}</span>}
                   {prueba && prueba !== 'ok' && prueba !== 'enviando' && <span className="text-xs text-red-600">{prueba}</span>}
                 </div>
               )}
@@ -2142,7 +2142,7 @@ function NotificacionesPanel() {
               <Volume2 size={16} className="mt-0.5 shrink-0 text-slate-400" />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-slate-700">{t('Sonido al llegar un mensaje')}</p>
-                <p className="text-xs text-slate-500">{t('Un sonido breve dentro de Vantia cuando te llega un mensaje del chat (con la app abierta). Respeta lo que hayas elegido arriba y los canales silenciados.')}</p>
+                <p className="text-xs text-slate-500">{t('Un sonido breve dentro de Dominica cuando te llega un mensaje del chat (con la app abierta). Respeta lo que hayas elegido arriba y los canales silenciados.')}</p>
                 <button type="button" onClick={() => sonarAviso()} className="mt-1 text-xs font-semibold text-red-600 hover:underline">{t('Probar el sonido')}</button>
               </div>
               <button type="button" role="switch" aria-checked={!!prefs.sonido} aria-label={t('Sonido al llegar un mensaje')}
@@ -2325,7 +2325,7 @@ export default function Configuracion() {
           ) : activeSection === 'manual' || activeSection === 'ayuda' ? (
             <>
               <CabeceraAjuste icon={LifeBuoy} titulo={t("Ayuda")}
-                descripcion={t("El manual de Vantia, el Centro de soporte y la versión que usas.")} />
+                descripcion={t("El manual de Dominica, el Centro de soporte y la versión que usas.")} />
               <div className="mb-6 flex gap-1 rounded-xl border border-slate-200 bg-white p-1 w-fit" role="tablist">
                 {([['manual', t("Manual de usuario"), BookOpen], ['ayuda', t("Soporte y versión"), Info]] as const).map(([k, label, Ic]) => (
                   <button key={k} type="button" role="tab" aria-selected={activeSection === k} onClick={() => elegirSeccion(k)}

@@ -178,7 +178,7 @@ app.use('/api', (_req, res, next) => {
 });
 
 // ── Compresión gzip de respuestas para velocidad ─────────────
-// El endpoint de streaming de Vantia (SSE) queda FUERA por completo del
+// El endpoint de streaming de Dominica (SSE) queda FUERA por completo del
 // middleware, no solo desactivado vía `filter`: compression() sobreescribe
 // res.write/res.end/res._implicitHeader nada más entrar (para poder decidir
 // si comprime al ver el primer chunk), y esa envoltura se queda puesta pase
@@ -426,15 +426,15 @@ runMigrations().then(() => {
   // salía «Error interno del servidor». 30 min para recibirla.
   setImmediate(() => { try { servidor.requestTimeout = 30 * 60 * 1000; } catch { /* sin servidor */ } });
   const servidor = app.listen(PORT, async () => {
-    console.log(`🛡️  VANTIA Backend corriendo en http://localhost:${PORT}`);
+    console.log(`🛡️  DOMINICA Backend corriendo en http://localhost:${PORT}`);
 
     // Validar formato de GEMINI_API_KEY en arranque
     const geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '';
     if (!geminiKey) {
-      console.warn('⚠️  GEMINI_API_KEY no configurada — importación de documentos y Vantia desactivados.');
+      console.warn('⚠️  GEMINI_API_KEY no configurada — importación de documentos y Dominica desactivados.');
     } else if (!geminiKey.startsWith('AIzaSy') && !geminiKey.startsWith('AQ.')) {
       // Google AI Studio da claves "AIzaSy…" (formato antiguo) o "AQ.…" (nuevo).
-      console.warn('⚠️  GEMINI_API_KEY con un formato no habitual (ni AIzaSy… ni AQ.…). Si Vantia falla, genera una en https://aistudio.google.com/apikey');
+      console.warn('⚠️  GEMINI_API_KEY con un formato no habitual (ni AIzaSy… ni AQ.…). Si Dominica falla, genera una en https://aistudio.google.com/apikey');
     } else {
       console.log('✅ GEMINI_API_KEY configurada correctamente.');
     }
@@ -487,7 +487,7 @@ runMigrations().then(() => {
       setInterval(() => syncAllQuipuUsers().catch(() => {}), 30 * 60 * 1000);
     }, 30_000);
 
-    // Google Drive: refleja en Vantia los cambios hechos directamente en
+    // Google Drive: refleja en Dominica los cambios hechos directamente en
     // Drive (renombrar, borrar/mover a papelera) -- sondeo cada 5s para que
     // se note casi al instante (la Changes API es barata, no hay límite de
     // cuota real con este volumen de organizaciones).

@@ -6,7 +6,7 @@ import { getDropboxAccessToken } from './dropboxAuth';
 // aquí vive dentro de esa carpeta propia del Dropbox del usuario (Dropbox la
 // crea sola la primera vez, normalmente como "Apps/<nombre de la app>"), así
 // que los paths de este módulo son SIEMPRE relativos a esa carpeta -- no hace
-// falta una carpeta raíz "Vantia - <org>" como en Drive.
+// falta una carpeta raíz "Dominica - <org>" como en Drive.
 //
 // Estructura: /Expedientes/<expediente>/<adjuntos>.
 

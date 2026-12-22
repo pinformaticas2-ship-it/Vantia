@@ -9,10 +9,10 @@ import { confirmar } from "../lib/avisos";
 import { useUser } from "@clerk/clerk-react";
 import PanelFirma, { type PanelFirmaRef } from "./PanelFirma";
 
-// ── Editor de PDF dentro de Vantia (09/12/2026) ─────────────────────────────
+// ── Editor de PDF dentro de Dominica (09/12/2026) ─────────────────────────────
 // Abrir un PDF sin instalar nada y: escribir texto, resaltar, dibujar a mano,
 // poner marcas ✔, firmar, rellenar los campos del formulario y girar o quitar
-// páginas. Todo se guarda en el propio PDF de Vantia (encima, con historial,
+// páginas. Todo se guarda en el propio PDF de Dominica (encima, con historial,
 // o como copia). El dibujo se hace en coordenadas de la página tal como se ve
 // (escala 1) y al guardar se pasa a coordenadas del PDF con pdf.js
 // (convertToPdfPoint); el backend (services/pdfEditor) lo escribe con pdf-lib.
@@ -599,7 +599,7 @@ function PedirFirma({ numero, documento, onCancelar, onListo }: { numero: number
       d && `DNI/NIE ${d}`,
       `Fecha: ${fechaHoraMadrid()}`,
       `Firmado con ${f.dispositivo === "wacom" ? `tableta ${f.tableta || "Wacom STU"}` : "la pantalla del equipo"}`,
-      registra && `Registrado en Vantia por ${registra}`,
+      registra && `Registrado en Dominica por ${registra}`,
       documento && `Documento: ${corto(documento, 48)}`,
       `Ref. ${refFirma()}`,
     ].filter(Boolean) as string[] : [];

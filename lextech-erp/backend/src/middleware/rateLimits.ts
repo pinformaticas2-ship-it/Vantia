@@ -9,7 +9,7 @@ import rateLimit from 'express-rate-limit';
 // tiene sentido limitar: lo que cuesta dinero por petición, y lo que es
 // público sin sesión.
 
-// VantIA llama a la API de Gemini en cada mensaje -- cada petición cuesta
+// Dominica llama a la API de Gemini en cada mensaje -- cada petición cuesta
 // dinero de verdad. Se limita por usuario (Clerk), no por IP, para no
 // castigar a una oficina entera detrás de la misma IP.
 export const vantiaLimiter = rateLimit({
@@ -18,7 +18,7 @@ export const vantiaLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req: any) => req.auth?.userId || req.ip,
-  message: { success: false, error: 'Demasiados mensajes seguidos a VantIA. Espera un momento y vuelve a intentarlo.' },
+  message: { success: false, error: 'Demasiados mensajes seguidos a Dominica. Espera un momento y vuelve a intentarlo.' },
 });
 
 // Formularios públicos (reserva de cita, alta de cliente por enlace) --

@@ -10,7 +10,7 @@ import { ElegirRutaModal, RutasConfigModal } from "./RutasTramitacion";
 
 // ── Etapa del expediente (01/12/2026) ───────────────────────────────────────
 // Antes un texto libre que casi nadie rellenaba. Ahora una lista por tipo de
-// expediente; al pasar a una etapa, Vantia crea sus tareas de plantilla (y
+// expediente; al pasar a una etapa, Dominica crea sus tareas de plantilla (y
 // las automatizaciones pueden reaccionar con «Un expediente cambia de etapa»).
 // Desde el 16/12/2026 cada expediente puede seguir una ruta de tramitación
 // (juicio ordinario, medidas de apoyo, despido…) con sus etapas propias.

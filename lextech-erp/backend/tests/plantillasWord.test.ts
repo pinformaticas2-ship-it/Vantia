@@ -69,7 +69,7 @@ test('campos MERGEFIELD de Word: se quita el código y queda el valor', () => {
   assert.ok(!/fldChar|MERGEFIELD/.test(xml), 'no debe quedar el código del campo');
 });
 
-test('datos de Vantia: grupos, nombres cortados a 40 letras y etiquetas', () => {
+test('datos de Dominica: grupos, nombres cortados a 40 letras y etiquetas', () => {
   assert.equal(grupoDe(claveCanonica('Contrario_Principal_Nombre')).grupo, 'Contrario');
   assert.equal(grupoDe(claveCanonica('Procurador_Contrario_Principal_Nombre')).grupo, 'Procurador contrario');
   assert.equal(grupoDe(claveCanonica('WIZINK_TAE_DEL_CONTRATO')).grupo, 'Otros');

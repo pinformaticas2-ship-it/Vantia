@@ -1766,7 +1766,7 @@ export default function ClientList() {
   const handleDarDeBaja = async () => {
     if (!selected || !selectedClient) return;
     const nombre = [selectedClient.first_name, selectedClient.last_name].filter(Boolean).join(" ") || selectedClient.commercial_name || "";
-    if (!(await confirmar({ titulo: t("¿Dar de baja a {n}?", { n: nombre }), mensaje: t("Sigue en Vantia con sus expedientes y documentos; se puede reactivar cuando quieras."), confirmar: t("Dar de baja") }))) return;
+    if (!(await confirmar({ titulo: t("¿Dar de baja a {n}?", { n: nombre }), mensaje: t("Sigue en Dominica con sus expedientes y documentos; se puede reactivar cuando quieras."), confirmar: t("Dar de baja") }))) return;
     try {
       const token = await getToken({ skipCache: true });
       const today = new Date().toISOString().split("T")[0];
@@ -1783,7 +1783,7 @@ export default function ClientList() {
     }
   };
 
-  // Correo nuevo en el correo de Vantia, con el cliente como destinatario.
+  // Correo nuevo en el correo de Dominica, con el cliente como destinatario.
   const abrirCorreo = (extra: Record<string, string> = {}) => {
     if (!selected) return;
     const params = new URLSearchParams({ compose: "1", ...(selectedClient?.email ? { to: selectedClient.email } : {}), ...extra });
@@ -2474,7 +2474,7 @@ export default function ClientList() {
 
           <div className="w-px h-5 bg-slate-200 mx-1" />
 
-          {/* ─ Correo (en el correo de Vantia, no en el programa del ordenador) ─ */}
+          {/* ─ Correo (en el correo de Dominica, no en el programa del ordenador) ─ */}
           <DropdownBtn
             icon={Mail} label={t("Correo")}
             disabled={!selected}

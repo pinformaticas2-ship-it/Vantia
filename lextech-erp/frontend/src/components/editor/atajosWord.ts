@@ -10,7 +10,7 @@ import { idioma } from "../../lib/i18n";
 //    buscar, Ctrl+L reemplazar, Ctrl+E seleccionar todo…
 //  · Word en inglés (y Word para Mac en cualquier idioma, con ⌘): Ctrl+B,
 //    Ctrl+I, Ctrl+U, Ctrl+E centrar, Ctrl+S guardar, Ctrl+F buscar…
-// Se usa la tabla del idioma de Vantia (o la de Mac). Los atajos propios de
+// Se usa la tabla del idioma de Dominica (o la de Mac). Los atajos propios de
 // TipTap que Word no tiene se anulan, para que no hagan nada inesperado.
 // Ojo: Chrome y Edge no dejan a ninguna web usar Ctrl+N, Ctrl+T ni Ctrl+W
 // (ventana, pestaña, cerrar) salvo en pantalla completa con el teclado

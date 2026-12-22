@@ -874,7 +874,7 @@ export function buildRespuestaHtml(texto: string, formato: VistasCorreoFormato =
       `\n<blockquote style="margin:0;padding-left:12px;border-left:3px solid #d1d5db;color:#6b7280">${cuerpo}</blockquote>`;
   }
   const firma = formato.firmaHtml ? `\n<div style="margin-top:12px">${formato.firmaHtml}</div>` : '';
-  // Marca invisible de "respuesta automática de Vantia" (ver esRespuestaAutomatica).
+  // Marca invisible de "respuesta automática de Dominica" (ver esRespuestaAutomatica).
   return `<!--${MARCA_RESPUESTA_AUTO}--><div data-${MARCA_RESPUESTA_AUTO}="1" style="${style}">\n${parrafos}${firma}${cita}\n</div>`;
 }
 
@@ -987,16 +987,16 @@ export async function findRelacion(organizacionId: string, autosList: string[], 
   };
 }
 
-/** Prefijo de los avisos que manda Vantia: si llegan al buzón vigilado no se
+/** Prefijo de los avisos que manda Dominica: si llegan al buzón vigilado no se
  *  vuelven a analizar (evita un bucle de avisos sobre avisos). */
-export const AVISO_SUBJECT_PREFIX = '[Vantia]';
+export const AVISO_SUBJECT_PREFIX = '[Dominica]';
 
-/** Marca de los correos que Vantia envía solo (ver buildRespuestaHtml y
+/** Marca de los correos que Dominica envía solo (ver buildRespuestaHtml y
  *  enviarRespuesta en vistasController.ts). */
 export const MARCA_RESPUESTA_AUTO = 'vantia-auto-respuesta';
 export const PREFIJO_MESSAGE_ID_AUTO = 'vantia-vistas-';
 
-/** ¿Es una respuesta automática de Vantia que ha vuelto al buzón? Por su
+/** ¿Es una respuesta automática de Dominica que ha vuelto al buzón? Por su
  *  Message-ID, o porque la envía el propio buzón vigilado y lleva la marca en
  *  el HTML (Brevo, que es por donde salen en producción, pone su propio
  *  Message-ID). La marca dentro de una CITA de otro remitente no cuenta: la
@@ -1050,11 +1050,11 @@ async function analyzeEmail(emailId: string, cfg: VistasConfig, organizacionId: 
   const haystack = `${row.subject || ''}\n${text}\n${attachments.map((a) => a.filename).join('\n')}`;
   const ignorar = { row, text, datos: null as VistaDatos | null, origen: 'filtro' as const, relacion: null as Relacion | null };
 
-  // Los avisos de Vantia y sus respuestas/reenvíos ("Re: [Vantia] Vista por
+  // Los avisos de Dominica y sus respuestas/reenvíos ("Re: [Dominica] Vista por
   // confirmar...", 07/10/2026) nunca son vistas nuevas.
   if (String(row.subject || '').toLowerCase().includes(AVISO_SUBJECT_PREFIX.toLowerCase())) return ignorar;
 
-  // Las respuestas automáticas de Vantia (aceptar / rechazar / cambio de fecha)
+  // Las respuestas automáticas de Dominica (aceptar / rechazar / cambio de fecha)
   // que vuelven al propio buzón tampoco: si no, se reprocesaban como una vista
   // y se volvía a mandar otra confirmación (09/10/2026).
   if (await esRespuestaAutomatica(row)) return ignorar;
@@ -1200,7 +1200,7 @@ async function avisarSolicitud(
     tipo: 'vista',
   });
 
-  // 07/10/2026: el correo "[Vantia] Vista por confirmar" ya no se envía (lo pidió
+  // 07/10/2026: el correo "[Dominica] Vista por confirmar" ya no se envía (lo pidió
   // el usuario): basta con la notificación y la campana / página Vistas.
 }
 
@@ -1217,7 +1217,7 @@ async function processOrganizacion(org: { id: string; nombre: string; vistas_aut
       WHERE ${mailboxCond}
         AND e.folder = 'INBOX'
         AND NOT e.is_draft
-        -- "Nuevo" = guardado en Vantia después de activar (created_at) y con
+        -- "Nuevo" = guardado en Dominica después de activar (created_at) y con
         -- fecha de envío como mucho 1 h anterior (correos entregados con
         -- retraso). Antes solo contaba la fecha del remitente, y un correo
         -- fechado un minuto antes de activar pero entregado después se perdía.

@@ -1,9 +1,9 @@
 import { Request, Response } from 'express';
 import pool from '../config/database';
 
-// ── Etiquetas de Vantia para el correo (27/11/2026) ─────────────────────────
+// ── Etiquetas de Dominica para el correo (27/11/2026) ─────────────────────────
 // Iguales para Gmail e IMAP: nombre y color, varias por correo, guardadas en
-// Vantia (no en el servidor de correo). Son de cada persona dentro de cada
+// Dominica (no en el servidor de correo). Son de cada persona dentro de cada
 // organización: nadie ve ni toca las etiquetas de otro, ni las de otra
 // organización. Solo se pueden poner en correos de esa persona y organización.
 // Tablas: correo_etiquetas y correo_etiquetas_emails (config/migrations.ts).

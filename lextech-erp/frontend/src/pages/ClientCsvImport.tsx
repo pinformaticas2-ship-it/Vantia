@@ -685,7 +685,7 @@ function CsvImportConfigureView({
             </div>
             <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
               <div className="grid grid-cols-12 gap-6 py-3 border-b border-slate-200 bg-slate-50 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                <div className="col-span-5">{t("Campo en Vantia")}</div>
+                <div className="col-span-5">{t("Campo en Dominica")}</div>
                 <div className="col-span-4">{t("Columna en tu archivo")}</div>
                 <div className="col-span-3 text-right">{t("Ejemplo de tus datos")}</div>
               </div>
@@ -703,7 +703,7 @@ function CsvImportConfigureView({
             </div>
             <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
               <div className="grid grid-cols-12 gap-6 py-3 border-b border-slate-200 bg-slate-50 px-4 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                <div className="col-span-5">{t("Campo en Vantia")}</div>
+                <div className="col-span-5">{t("Campo en Dominica")}</div>
                 <div className="col-span-4">{t("Columna en tu archivo")}</div>
                 <div className="col-span-3 text-right">{t("Ejemplo de tus datos")}</div>
               </div>

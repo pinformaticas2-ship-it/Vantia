@@ -1774,7 +1774,7 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
   }, [getToken, taskId]);
 
   // «Abrir»: cualquier archivo con el programa del equipo (Word, Excel, PDF…),
-  // por el conector de Vantia; si no está instalado, se avisa (no se descarga a ciegas).
+  // por el conector de Dominica; si no está instalado, se avisa (no se descarga a ciegas).
   const openWithApp = useCallback(async (file: any) => {
     try {
       // Word/Excel/PowerPoint: enlace propio de Office, sin conector (services/officeDav).
@@ -1786,7 +1786,7 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
         void loadFiles(true);
         return;
       }
-      // PDF: en el editor de Vantia. El resto: conector solo si este equipo lo tiene; si no, se descarga.
+      // PDF: en el editor de Dominica. El resto: conector solo si este equipo lo tiene; si no, se descarga.
       if (esPdf(file)) { setEditorPdf(file); return; }
       if (!conectorConfirmado()) { await descargarArchivoTarea(file); return; }
       const tempUrl = await getTempOpenUrl(file.id);
@@ -1831,7 +1831,7 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
     }
   }, [descargarArchivoTarea, getTempOpenUrl, showOpeningMessage]);
 
-  // Abrir un PDF: en el editor de Vantia (anotar, rellenar, firmar…), sin instalar nada.
+  // Abrir un PDF: en el editor de Dominica (anotar, rellenar, firmar…), sin instalar nada.
   const [editorPdf, setEditorPdf] = useState<any | null>(null);
   const showPdfOpenMenu = useCallback((event: React.MouseEvent, file: any) => {
     event.preventDefault();
@@ -2499,7 +2499,7 @@ function ActuacionAdjuntosPanel({ taskId, expedienteId, locked = false }: { task
         document.body
       )}
 
-      {/* Plantillas: la misma ventana en todo Vantia (SelectorPlantillas) */}
+      {/* Plantillas: la misma ventana en todo Dominica (SelectorPlantillas) */}
       {showTemplates && (
         <SelectorPlantillas
           titulo={expedienteId ? t("Para esta actuación: se rellena con los datos del expediente") : t("Para esta actuación")}
@@ -3650,7 +3650,7 @@ function TabClienteVinculado({ exp, clientes, linkedClient, linkedClientDisplayN
   const [abogadoVal, setAbogadoVal] = useState(exp.abogado_propio || "");
   // Contacto del Directorio de abogado y procurador (15/12/2026)
   const prof = useProfesionalesExpediente(expedienteId, exp.updated_at);
-  // Abogado responsable como usuario de Vantia (15/12/2026): "" = externo (solo nombre)
+  // Abogado responsable como usuario de Dominica (15/12/2026): "" = externo (solo nombre)
   const [abogadoUser, setAbogadoUser] = useState<string>(exp.abogado_user_id || "");
   const [miembros, setMiembros] = useState<{ userId: string; nombre: string }[]>([]);
   useEffect(() => {
@@ -3840,7 +3840,7 @@ function TabClienteVinculado({ exp, clientes, linkedClient, linkedClientDisplayN
               <p className="text-sm font-medium text-slate-800 flex flex-wrap items-center gap-2">
                 {exp.abogado_propio}
                 {exp.abogado_user_id
-                  ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">{t("Usuario de Vantia")}</span>
+                  ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">{t("Usuario de Dominica")}</span>
                   : <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">{t("Externo")}</span>}
               </p>
               <ContactoDirectorio ficha={prof?.abogado.ficha} tipo="ABOGADO" puedeVer={prof?.puedeVerDirectorio} compacto={!!exp.abogado_user_id} />

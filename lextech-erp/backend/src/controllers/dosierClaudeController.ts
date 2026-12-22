@@ -11,7 +11,7 @@ import { textoDeDocumento } from '../utils/textoDocumentos';
 // GET /api/expedientes/:id/dosier-claude/descargar  → .md o .zip
 // Un Markdown con todo lo que hay del expediente (datos, partes, plazos,
 // citas, actuaciones, notas) y el TEXTO de sus documentos, para subirlo a un
-// proyecto de claude.ai con la suscripción del despacho. No conecta Vantia con
+// proyecto de claude.ai con la suscripción del despacho. No conecta Dominica con
 // nada: el archivo lo descarga y lo sube la propia persona.
 //
 // 27/10/2026: el texto de cada adjunto se guarda (documento_textos) y se lee
@@ -33,7 +33,7 @@ const limpio = (v: any) => String(v ?? '').trim();
 export function instruccionesProyecto(ref: string, descripcion: string, archivo: string): string {
   return [
     `Eres el asistente del despacho para el expediente ${ref} «${descripcion}».`,
-    `Toda la información del expediente está en el archivo «${archivo}» de este proyecto, sacado de Vantia (el programa de gestión del despacho) en la fecha que indica su cabecera. Si hay más archivos en el proyecto (documentos escaneados o imágenes), forman parte del mismo expediente.`,
+    `Toda la información del expediente está en el archivo «${archivo}» de este proyecto, sacado de Dominica (el programa de gestión del despacho) en la fecha que indica su cabecera. Si hay más archivos en el proyecto (documentos escaneados o imágenes), forman parte del mismo expediente.`,
     '',
     'Al responder:',
     '- Usa solo lo que consta en esos archivos. Si algo no consta, dilo claramente; no lo supongas.',
@@ -41,7 +41,7 @@ export function instruccionesProyecto(ref: string, descripcion: string, archivo:
     '- Los plazos procesales y fechas de vencimiento recuérdalos tal como constan y recomienda confirmarlos en el expediente judicial.',
     '- Escribe en español, con lenguaje jurídico claro y sin rodeos.',
     '- Si te piden redactar un escrito, usa los datos del expediente (partes, juzgado, nº de autos, NIG) y marca entre [corchetes] lo que falte.',
-    '- La información puede estar desactualizada: si la pregunta depende de algo reciente, recuerda que conviene descargar de nuevo el dosier desde Vantia.',
+    '- La información puede estar desactualizada: si la pregunta depende de algo reciente, recuerda que conviene descargar de nuevo el dosier desde Dominica.',
   ].join('\n');
 }
 
@@ -118,7 +118,7 @@ export async function prepararDosier(id: string, organizacionId: string) {
   const md: string[] = [];
   md.push(`# Expediente ${ref} · ${limpio(e.descripcion) || 'Sin descripción'}`);
   md.push('');
-  md.push(`Dosier sacado de Vantia (${limpio(org.rows[0]?.nombre)}) el ${fechaHora(new Date())}. Es una foto de ese momento: lo posterior no está aquí.`);
+  md.push(`Dosier sacado de Dominica (${limpio(org.rows[0]?.nombre)}) el ${fechaHora(new Date())}. Es una foto de ese momento: lo posterior no está aquí.`);
 
   md.push('', '## Datos');
   linea('Estado', e.estado); linea('Etapa', e.etapa); linea('Tipo', e.tipo); linea('Tipos de asunto', e.tipos_asunto);
@@ -163,7 +163,7 @@ export async function prepararDosier(id: string, organizacionId: string) {
     const cab = `### ${limpio(d.nombre)}\n_${limpio(d.tipo) || 'Sin clasificar'} · añadido el ${fecha(d.creado)}_`;
     if (r.texto) {
       const corto = r.texto.length > MAX_POR_DOCUMENTO;
-      textos.push(`${cab}\n\n${corto ? r.texto.slice(0, MAX_POR_DOCUMENTO) : r.texto}${corto ? `\n\n_[Documento recortado: tiene ${r.texto.length.toLocaleString('es-ES')} caracteres. El resto, en Vantia.]_` : ''}`);
+      textos.push(`${cab}\n\n${corto ? r.texto.slice(0, MAX_POR_DOCUMENTO) : r.texto}${corto ? `\n\n_[Documento recortado: tiene ${r.texto.length.toLocaleString('es-ES')} caracteres. El resto, en Dominica.]_` : ''}`);
     } else {
       const original = r.aviso !== 'archivo no encontrado' && legiblePorClaude(d) && Number(d.size_bytes || 0) <= MAX_ORIGINAL;
       sinLeer.push({ doc: d, motivo: r.aviso || 'sin texto', original });
@@ -171,12 +171,12 @@ export async function prepararDosier(id: string, organizacionId: string) {
   });
   md.push('', `## Documentos (${totalDocs.rows[0].n})`);
   md.push(...documentos.map((d) => `- ${limpio(d.nombre)} · ${limpio(d.tipo) || 'Sin clasificar'} · ${fecha(d.creado)}`));
-  if (omitidos) md.push(`- … y ${omitidos} más antiguos, que no están en este dosier (ábrelos en Vantia).`);
+  if (omitidos) md.push(`- … y ${omitidos} más antiguos, que no están en este dosier (ábrelos en Dominica).`);
   if (!documentos.length) md.push('—');
   const originales = sinLeer.filter((s) => s.original);
   if (originales.length) md.push('', '**Van como archivo aparte** (escaneados o imágenes, Claude los lee directamente):', ...originales.map((s) => `- ${limpio(s.doc.nombre)}`));
   const fuera = sinLeer.filter((s) => !s.original);
-  if (fuera.length) md.push('', '**Sin texto en este dosier** (ábrelos en Vantia):', ...fuera.map((s) => `- ${limpio(s.doc.nombre)} (${s.motivo})`));
+  if (fuera.length) md.push('', '**Sin texto en este dosier** (ábrelos en Dominica):', ...fuera.map((s) => `- ${limpio(s.doc.nombre)} (${s.motivo})`));
   if (textos.length) md.push('', '## Texto de los documentos', '', textos.join('\n\n---\n\n'));
 
   // Lo que ha llegado desde la última descarga
@@ -272,7 +272,7 @@ export const descargarDosierClaude = async (req: any, res: Response) => {
         fuera.push(limpio(o.nombre));
       }
     }
-    if (fuera.length) zip.addFile('LEEME - no incluidos.txt', Buffer.from(`No caben en el .zip (o no se encontraron). Ábrelos en Vantia:\r\n${fuera.map((f) => `- ${f}`).join('\r\n')}\r\n`, 'utf8'));
+    if (fuera.length) zip.addFile('LEEME - no incluidos.txt', Buffer.from(`No caben en el .zip (o no se encontraron). Ábrelos en Dominica:\r\n${fuera.map((f) => `- ${f}`).join('\r\n')}\r\n`, 'utf8'));
     const nombreZip = d.archivo.replace(/\.md$/, '.zip');
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(nombreZip)}`);

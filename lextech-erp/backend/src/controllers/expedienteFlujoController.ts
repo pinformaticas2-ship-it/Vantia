@@ -355,7 +355,7 @@ const EXT_MIME: Record<string, string> = { '.pdf': 'application/pdf', '.png': 'i
 
 async function geminiJSON(prompt: string, inline?: { mime: string; data: Buffer } | null): Promise<any> {
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (!apiKey) throw Object.assign(new Error('La IA de Vantia no está configurada en el servidor.'), { status: 503 });
+  if (!apiKey) throw Object.assign(new Error('La IA de Dominica no está configurada en el servidor.'), { status: 503 });
   const parts: any[] = [{ text: prompt }];
   if (inline) parts.push({ inline_data: { mime_type: inline.mime, data: inline.data.toString('base64') } });
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {

@@ -19,7 +19,7 @@ export interface AiModelOption {
 }
 
 export const AI_MODELS: AiModelOption[] = [
-  { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", provider: "Google",    desc: "Rápido, el que usa Vantia hoy",   available: true },
+  { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash", provider: "Google",    desc: "Rápido, el que usa Dominica hoy",   available: true },
   // gemini-2.5-pro ya no existe (Google lo retiró) y su sustituto,
   // gemini-3.1-pro-preview, necesita un plan de pago -- con la cuenta
   // gratuita actual da error 429 (cuota 0), comprobado a mano contra la API.

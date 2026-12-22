@@ -9,8 +9,8 @@ import { InputSegunFormato, type FormatoVariable } from './FormatoCampo';
 
 // ── Revisar los datos antes de generar un documento (15/10/2026) ─────────────
 // Las plantillas del despacho (de MN Program) llevan campos como
-// «Contrarios_Nombre». Aquí se ve cada campo con el dato que pondrá Vantia;
-// lo que Vantia no sabe (WIZINK_*, cláusulas...) se escribe a mano y queda
+// «Contrarios_Nombre». Aquí se ve cada campo con el dato que pondrá Dominica;
+// lo que Dominica no sabe (WIZINK_*, cláusulas...) se escribe a mano y queda
 // recordado: en el expediente, o para todo el despacho si es del despacho.
 
 interface Campo {
@@ -52,7 +52,7 @@ function seUsa(c: Campo, valores: Record<string, string>): boolean {
 
 // "Ajustar esta plantilla" (25/11/2026): lo que se elige vale solo para esta
 // plantilla, en todos los expedientes, y manda sobre Ajustes → Variables de documentos.
-// 'dato' (con otro dato de Vantia) se elige en Ajustes → Plantillas del despacho → Variables.
+// 'dato' (con otro dato de Dominica) se elige en Ajustes → Plantillas del despacho → Variables.
 type EstadoAjuste = 'on' | 'off' | 'fijo' | 'dato' | 'formula';
 const AJUSTES: [EstadoAjuste | 'general', string][] = [
   ['general', 'Como en general'],
@@ -62,13 +62,13 @@ const AJUSTES: [EstadoAjuste | 'general', string][] = [
 ];
 
 const ORIGEN: Record<Campo['origen'], { label: string; cls: string }> = {
-  vantia: { label: 'De Vantia', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  vantia: { label: 'De Dominica', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   guardado: { label: 'Guardado', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
   vacio: { label: 'Falta', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
   // Ajustes → Mi Despacho → Variables de documentos
   fijo: { label: 'Valor fijo', cls: 'bg-violet-50 text-violet-700 border-violet-200' },
   desactivada: { label: 'Desactivada', cls: 'bg-slate-100 text-slate-500 border-slate-200' },
-  dato: { label: 'De Vantia', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  dato: { label: 'De Dominica', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   formula: { label: 'Fórmula', cls: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200' },
   defecto: { label: 'Por defecto', cls: 'bg-violet-50 text-violet-700 border-violet-200' },
 }
@@ -332,7 +332,7 @@ export default function RellenarPlantilla({ path, nombre, expedienteId, clienteI
                         onChange={(e) => setValores((p) => ({ ...p, [c.clave]: e.target.value }))}
                         className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm text-slate-800 focus:bg-white focus:border-red-300 outline-none" />
                     ) : (
-                      <input value={v} placeholder={c.conoceVantia ? t("Vantia no tiene este dato en el expediente") : t("Escríbelo (se recordará)")}
+                      <input value={v} placeholder={c.conoceVantia ? t("Dominica no tiene este dato en el expediente") : t("Escríbelo (se recordará)")}
                         onChange={(e) => setValores((p) => ({ ...p, [c.clave]: e.target.value }))}
                         className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-red-300 outline-none" />
                     )}

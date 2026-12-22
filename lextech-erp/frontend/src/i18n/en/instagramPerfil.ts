@@ -9,8 +9,8 @@ registrarEn({
   "Aún no hay publicaciones": "No posts yet", "Publicar ahora": "Share now",
   "Publicación eliminada de Instagram.": "Post deleted from Instagram.", "Historia eliminada de Instagram.": "Story deleted from Instagram.",
   "¿Desconectar la cuenta de Instagram?": "Disconnect the Instagram account?",
-  "Vantia dejará de recibir los mensajes y comentarios de @{u}. La cuenta y sus publicaciones no se borran en Instagram. Puedes volver a conectarla cuando quieras.":
-    "Vantia will stop receiving messages and comments for @{u}. The account and its posts are not deleted on Instagram. You can reconnect it at any time.",
+  "Dominica dejará de recibir los mensajes y comentarios de @{u}. La cuenta y sus publicaciones no se borran en Instagram. Puedes volver a conectarla cuando quieras.":
+    "Dominica will stop receiving messages and comments for @{u}. The account and its posts are not deleted on Instagram. You can reconnect it at any time.",
   "Desconectar": "Disconnect", "Más opciones": "More options", "Eliminar": "Delete", "Copiar enlace": "Copy link", "Enlace copiado": "Link copied",
   "¿Eliminar publicación?": "Delete post?",
   "Se borrará de Instagram para todo el mundo, con sus me gusta y comentarios. No se puede deshacer.":

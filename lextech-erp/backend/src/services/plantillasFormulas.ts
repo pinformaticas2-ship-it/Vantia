@@ -211,7 +211,7 @@ const NUM = (v: Valor) => aNumero(v);
 const conFecha = (v: Valor, f: (d: Date) => Valor): Valor => { const d = aFecha(v); return d ? f(d) : ''; };
 const conNumero = (v: Valor, f: (n: number) => Valor): Valor => { const n = aNumero(v); return Number.isFinite(n) ? f(n) : ''; };
 const PEQUENAS = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'y', 'e', 'o', 'u', 'en', 'a', 'al', 'con', 'por', 'para', 'sin']);
-// En las fichas de Vantia el sexo es "Hombre"/"Mujer"; en MN, "M"/"F" (M = masculino).
+// En las fichas de Dominica el sexo es "Hombre"/"Mujer"; en MN, "M"/"F" (M = masculino).
 function genero(v: Valor): 'f' | 'm' | '' {
   const s = comparable(TXT(v)).replace(/\.$/, '');
   if (['mujer', 'f', 'femenino', 'femenina', 'female', 'woman', 'dona', 'dna', 'sra'].includes(s)) return 'f';

@@ -1,7 +1,7 @@
 // ── Firma de documentos del expediente (01/12/2026) ──────────────────────────
-// Firma electrónica simple de Vantia (sin proveedor externo): el despacho
+// Firma electrónica simple de Dominica (sin proveedor externo): el despacho
 // envía un documento del expediente a una persona, que lo abre con un enlace
-// único, lo lee y firma con el dedo o el ratón. Vantia guarda:
+// único, lo lee y firma con el dedo o el ratón. Dominica guarda:
 //   - el PDF tal y como se envió (y su huella SHA-256), para que no cambie
 //     entre el envío y la firma;
 //   - el PDF firmado: cada página con un pie «Firmado electrónicamente por…»
@@ -308,7 +308,7 @@ export async function firmarDocumentoVarios(pdfOriginal: Buffer, d: { huella: st
     hoja.drawText(ansi('el documento original: cualquier cambio posterior la alteraria. Firma electronica simple (art. 3.10 Reglamento eIDAS).'), { x: 56, y, size: 8, font, color: rgb(0.35, 0.38, 0.45) });
   }
   pdf.setTitle(ansi(`${d.documento} (firmado)`));
-  pdf.setProducer('Vantia');
+  pdf.setProducer('Dominica');
   return Buffer.from(await pdf.save());
 }
 

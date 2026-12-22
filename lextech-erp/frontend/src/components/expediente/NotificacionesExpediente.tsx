@@ -276,7 +276,7 @@ export default function NotificacionesExpediente({ expediente, locked = false, o
       <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="min-w-0 flex-1 basis-64">
           <h3 className="text-sm font-bold text-slate-800">{t("Notificaciones judiciales")}</h3>
-          <p className="text-xs text-slate-500">{t("Al apuntar una con su plazo, Vantia calcula el vencimiento en días hábiles y crea la tarea y el aviso en la Agenda.")}</p>
+          <p className="text-xs text-slate-500">{t("Al apuntar una con su plazo, Dominica calcula el vencimiento en días hábiles y crea la tarea y el aviso en la Agenda.")}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <select value={filtro} onChange={(e) => setFiltro(e.target.value)} aria-label={t("Filtrar por estado")}

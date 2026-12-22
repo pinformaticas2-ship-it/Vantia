@@ -15,8 +15,8 @@ import { isDropboxConnected } from '../utils/dropboxAuth';
 //
 //  - Dropbox (acceso "carpeta de la app"): lo que se ponga en
 //    Apps/<app>/Plantillas, aunque sea desde el Dropbox del ordenador.
-//  - Google Drive (permiso drive.file): Vantia solo ve lo que ella misma ha
-//    subido, así que las plantillas se suben desde Vantia (se pueden editar
+//  - Google Drive (permiso drive.file): Dominica solo ve lo que ella misma ha
+//    subido, así que las plantillas se suben desde Dominica (se pueden editar
 //    luego en Drive). Las añadidas directamente en Drive no se ven.
 //
 // Las plantillas de la nube se identifican como "nube:<id>" (id de Drive o
@@ -27,7 +27,7 @@ export interface ConfigPlantillas {
   carpetaId?: string;          // Drive: id de la carpeta "Plantillas"
   carpetaPath?: string;        // Dropbox: "/Plantillas"
   carpetaNombre?: string;      // Drive: ruta legible de la carpeta elegida
-  carpetaPropia?: boolean;     // Drive: la creó Vantia (se puede subir a ella)
+  carpetaPropia?: boolean;     // Drive: la creó Dominica (se puede subir a ella)
   /** Ve las plantillas integradas (DocPlant). Solo los despachos que ya existían
    *  el 07/12/2026 (migración «plantillas_integradas_existentes»): los nuevos
    *  empiezan sin plantillas. */
@@ -73,7 +73,7 @@ export const usaNube = (cfg: ConfigPlantillas) => Boolean(cfg.proveedor && (cfg.
 export const usaIntegradas = (cfg: ConfigPlantillas) => !usaNube(cfg) && cfg.integradas === true;
 
 // ── Listado (con caché: se pide al abrir cada ventana de plantillas) ────────
-// Se guarda 5 min; lo que sube o edita Vantia lo invalida (olvidarListado) y
+// Se guarda 5 min; lo que sube o edita Dominica lo invalida (olvidarListado) y
 // el botón de recargar lo pide de nuevo. Si dos pantallas lo piden a la vez,
 // comparten la misma lectura.
 const listados = new Map<string, { exp: number; data: PlantillaNube[] }>();
@@ -286,7 +286,7 @@ export async function importarIntegradas(organizacionId: string, raiz: string): 
 }
 
 // ── Escribir en la carpeta (subir, crear carpetas, editar plantillas) ───────
-// Drive con drive.file solo deja escribir en lo que creó Vantia; en una carpeta
+// Drive con drive.file solo deja escribir en lo que creó Dominica; en una carpeta
 // elegida del Drive hace falta el permiso completo de Drive ("escritura").
 export async function puedeEscribir(organizacionId: string, cfg?: ConfigPlantillas): Promise<boolean> {
   const c = cfg || await configPlantillas(organizacionId);
@@ -310,7 +310,7 @@ export async function crearCarpetaPlantillas(organizacionId: string, ruta: strin
   olvidarListado(organizacionId);
 }
 
-/** Vuelve a guardar en la nube una plantilla editada desde Vantia.
+/** Vuelve a guardar en la nube una plantilla editada desde Dominica.
  *  Un .doc (o un Google Docs) se guarda como .docx al lado y el original va a
  *  la papelera; devuelve la referencia con la que queda la plantilla. */
 export async function guardarPlantillaEditada(organizacionId: string, ref: string, docx: Buffer): Promise<string> {

@@ -94,7 +94,7 @@ async function subir(taskId: string, storedName: string): Promise<void> {
   }
 }
 
-/** Al borrar el adjunto en Vantia, también su copia de la nube (sin esperar). */
+/** Al borrar el adjunto en Dominica, también su copia de la nube (sin esperar). */
 export function borrarArchivoTareaDeNube(fila: { storage_provider?: string | null; drive_file_id?: string | null; dropbox_file_id?: string | null }, expedienteId: string | null) {
   if (!expedienteId || !((fila.storage_provider === 'drive' && fila.drive_file_id) || (fila.storage_provider === 'dropbox' && fila.dropbox_file_id))) return;
   void (async () => {

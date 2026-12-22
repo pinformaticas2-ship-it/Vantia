@@ -224,7 +224,7 @@ export async function runPdfTool(req: any, res: Response) {
     }
     if (!/\.pdf$/i.test(nombre)) nombre += '.pdf';
 
-    out.setProducer('Vantia');
+    out.setProducer('Dominica');
     out.setTitle(nombre.replace(/\.pdf$/i, ''));
     const bytes = Buffer.from(await out.save());
     const saved = await saveExpedienteAttachmentFromBuffer(clientId, bytes, nombre, 'application/pdf', req.auth?.userId || 'SYSTEM');

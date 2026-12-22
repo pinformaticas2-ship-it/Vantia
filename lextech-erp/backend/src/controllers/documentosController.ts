@@ -5,7 +5,7 @@ import { saveExpedienteAttachmentFromBuffer } from './filesController';
 import { skillsActivas } from './skillsController';
 import { catalogoFuentes, fuentesGoogleDelHtml, incrustarFuentes, type Fuente } from '../utils/fuentes';
 
-// Documentos (30/10/2026): editor de texto de Vantia. El contenido es el HTML
+// Documentos (30/10/2026): editor de texto de Dominica. El contenido es el HTML
 // que produce TipTap en el navegador; aquí se guarda, se exporta a Word, se
 // guarda como archivo en un expediente y la IA (Gemini) lo redacta siguiendo
 // las skills del despacho y los datos reales del expediente.
@@ -579,7 +579,7 @@ export async function generarConIa(req: Request, res: Response) {
     if (modo === 'nuevo' && !instrucciones && !elegida) return fallo(res, 'Dile a la IA qué quieres redactar o elige una skill.', 400);
 
     const partes: string[] = [
-      `Eres el asistente de redacción del despacho dentro de Vantia, un ERP para despachos de abogados en España. Escribes directamente en el documento lo que te piden.
+      `Eres el asistente de redacción del despacho dentro de Dominica, un ERP para despachos de abogados en España. Escribes directamente en el documento lo que te piden.
 - Si es un escrito jurídico (demanda, recurso, contrato, burofax, carta a un cliente…), con calidad profesional, listo para revisar y firmar.
 - Si es otra cosa (un resumen, una explicación, un correo, unas notas, un acta…), hazlo igualmente, bien y con el formato que le corresponde: sin convertirlo en un escrito jurídico, sin encabezados de carta ni firma si no los pide.
 - Nunca escribas sobre la propia petición (cartas, notas o memorandos diciendo qué te han pedido o si te corresponde). El documento es el resultado, no una conversación.

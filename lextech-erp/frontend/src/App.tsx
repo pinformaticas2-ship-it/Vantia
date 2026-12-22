@@ -22,7 +22,7 @@ import PublicLanding from './pages/PublicLanding';
 import { useOrganizacion, Modulo } from './lib/useOrganizacion';
 import { t } from './lib/i18n';
 
-// Tras publicar una versión nueva, quien tenía Vantia abierto pediría los
+// Tras publicar una versión nueva, quien tenía Dominica abierto pediría los
 // trozos de la versión anterior (ya no existen): se recarga una vez sola.
 function pantalla<T extends React.ComponentType<any>>(cargar: () => Promise<{ default: T }>) {
   return React.lazy(() => cargar().then((m) => {

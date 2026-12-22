@@ -2075,7 +2075,7 @@ export async function runMigrations(): Promise<void> {
       try { await client.query(col); } catch (_e: any) {}
     }
 
-    // ── Feedback (👍/👎) sobre respuestas de Vantia ─────────────────────────
+    // ── Feedback (👍/👎) sobre respuestas de Dominica ─────────────────────────
     await client.query(`
       CREATE TABLE IF NOT EXISTS vantia_message_feedback (
         id              UUID         PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -2094,7 +2094,7 @@ export async function runMigrations(): Promise<void> {
       `);
     } catch (_e: any) {}
 
-    // ── Acciones sobre archivos que Vantia (el chat IA) propone pero NO
+    // ── Acciones sobre archivos que Dominica (el chat IA) propone pero NO
     // ejecuta sola -- borrar/renombrar/mover un documento de un expediente.
     // El tool-calling de Gemini solo puede crear una fila aquí ('pending');
     // la mutación real (Drive + BD) solo ocurre si el usuario la confirma
@@ -2136,7 +2136,7 @@ export async function runMigrations(): Promise<void> {
     } catch (_e: any) {}
 
     // Uso diario de la API de Gemini -- Google no expone un endpoint de
-    // "cuota restante" consultable con una API key normal, así que Vantia
+    // "cuota restante" consultable con una API key normal, así que Dominica
     // lleva su propia cuenta (peticiones y tokens de hoy) para poder
     // enseñarla en el menú de propiedades del modelo. Una fila por día;
     // la API key es única para todo el despacho, no por organización.
@@ -2457,7 +2457,7 @@ export async function runMigrations(): Promise<void> {
     } catch (_e: any) {}
 
     // Plantillas Word (15/10/2026): valores escritos a mano para campos que
-    // Vantia no guarda (WIZINK_*, CLÁUSULAS_*... de MN Program). Con
+    // Dominica no guarda (WIZINK_*, CLÁUSULAS_*... de MN Program). Con
     // expediente_id NULL valen para todo el despacho (los de Empresa).
     try {
       await client.query(`
@@ -2501,7 +2501,7 @@ export async function runMigrations(): Promise<void> {
       await client.query(`ALTER TABLE plantillas_variables ADD COLUMN IF NOT EXISTS formato JSONB`);
     } catch (e: any) { console.error('[migrations] plantillas_variables.formato:', e?.message); }
 
-    // Etiquetas de Vantia para el correo (27/11/2026): iguales para Gmail e IMAP,
+    // Etiquetas de Dominica para el correo (27/11/2026): iguales para Gmail e IMAP,
     // de cada persona en cada organización (controllers/correoEtiquetasController.ts).
     try {
       await client.query(`
@@ -2683,8 +2683,8 @@ export async function runMigrations(): Promise<void> {
     } catch (_e: any) {}
     // Cursor de la Google Drive Changes API -- permite detectar cambios
     // hechos DIRECTAMENTE en Drive (renombrar, borrar/mover a papelera) y
-    // reflejarlos en Vantia mediante un sondeo periódico (ver
-    // utils/googleDriveSync.ts), en vez de solo Vantia -> Drive.
+    // reflejarlos en Dominica mediante un sondeo periódico (ver
+    // utils/googleDriveSync.ts), en vez de solo Dominica -> Drive.
     try {
       await client.query(`ALTER TABLE organizaciones ADD COLUMN IF NOT EXISTS google_drive_changes_page_token TEXT;`);
     } catch (_e: any) {}
@@ -2705,7 +2705,7 @@ export async function runMigrations(): Promise<void> {
     // ── Dropbox: fase 2, guardar documentos de expedientes ahí ──────────────
     // El scope de la app en Dropbox es "App folder": todos los paths que se
     // usan aquí son relativos a esa carpeta propia dentro del Dropbox del
-    // usuario (no hace falta una carpeta raíz "Vantia - <org>" como en Drive,
+    // usuario (no hace falta una carpeta raíz "Dominica - <org>" como en Drive,
     // Dropbox ya aísla la app en su propia carpeta).
     try {
       await client.query(`ALTER TABLE expedientes ADD COLUMN IF NOT EXISTS dropbox_folder_path TEXT;`);
@@ -2738,7 +2738,7 @@ export async function runMigrations(): Promise<void> {
       await client.query(`ALTER TABLE client_files ADD COLUMN IF NOT EXISTS drive_file_id TEXT;`);
     } catch (_e: any) {}
 
-    // ── Historial de Vantia (chat IA): registra CADA herramienta que la IA
+    // ── Historial de Dominica (chat IA): registra CADA herramienta que la IA
     // ejecuta -- tanto las de solo lectura (buscar_clientes, listar_...) como
     // las que solo proponen una acción (preparar_...). Antes solo quedaba
     // rastro en activity_log, y solo para las acciones YA confirmadas por el
@@ -2766,7 +2766,7 @@ export async function runMigrations(): Promise<void> {
       try { await client.query(idx); } catch (_e: any) {}
     }
 
-    // Amplía los tipos de acción que Vantia puede proponer: crear/completar/
+    // Amplía los tipos de acción que Dominica puede proponer: crear/completar/
     // borrar una tarea, crear una cita de agenda. create_note ya admitía
     // cliente_id; ahora su payload puede llevar target_type:'expediente' para
     // crear la nota sobre un expediente en vez de un cliente (la tabla notes
@@ -3126,7 +3126,7 @@ export async function runMigrations(): Promise<void> {
       `ALTER TABLE email_accounts ADD COLUMN IF NOT EXISTS sync_warning TEXT`,
       `ALTER TABLE email_accounts ADD COLUMN IF NOT EXISTS sync_warning_at TIMESTAMPTZ`,
       // Último sondeo completo del buzón ("Diagnosticar buzón"): estructura de
-      // carpetas + estado de cada una frente a lo guardado en Vantia.
+      // carpetas + estado de cada una frente a lo guardado en Dominica.
       `ALTER TABLE email_accounts ADD COLUMN IF NOT EXISTS probe_report JSONB`,
       `ALTER TABLE email_accounts ADD COLUMN IF NOT EXISTS probe_at TIMESTAMPTZ`,
       // El servidor rechaza la contraseña (o Google retiró el permiso): se
@@ -3485,7 +3485,7 @@ export async function runMigrations(): Promise<void> {
     // API de Instagram con inicio de sesión de Instagram (graph.instagram.com):
     // una cuenta profesional por despacho, sus conversaciones de mensajes
     // directos (recibidas por webhook) y las publicaciones que se suben desde
-    // Vantia (el archivo se sirve en una URL pública temporal hasta que Meta
+    // Dominica (el archivo se sirve en una URL pública temporal hasta que Meta
     // lo descarga).
     try {
       await client.query(`
@@ -3565,7 +3565,7 @@ export async function runMigrations(): Promise<void> {
     }
 
     // ── Documentos (editor de texto) y skills de la IA (30/10/2026) ──
-    // documentos: textos del despacho escritos en el editor de Vantia (HTML
+    // documentos: textos del despacho escritos en el editor de Dominica (HTML
     // de TipTap), opcionalmente ligados a un expediente. ia_skills:
     // instrucciones reutilizables que la IA sigue al redactar (en el editor y
     // en Chat IA); cada despacho tiene las suyas, sembradas la primera vez.
@@ -4050,7 +4050,7 @@ export async function runMigrations(): Promise<void> {
       console.warn('⚠️  recibos en efectivo:', e?.message || e);
     }
 
-    // ── Movimientos bancarios en Vantia (09/12/2026) ─────────────────────
+    // ── Movimientos bancarios en Dominica (09/12/2026) ─────────────────────
     // Las cuentas son las de Tesorería (billing_bank_accounts). Los movimientos
     // entran importando el extracto (Norma 43 o Excel/CSV) y, más adelante,
     // por un agregador PSD2 (origen = 'psd2'). «huella» evita duplicados al
@@ -4113,7 +4113,7 @@ export async function runMigrations(): Promise<void> {
     // de siempre (expedientes.contrario, contrario_nif, abogado_contrario y
     // procurador_contrario) se mantienen al día desde aquí, porque los leen las
     // plantillas, Vistas, la IA, la búsqueda y la migración.
-    // expedientes.abogado_user_id: abogado responsable como usuario de Vantia
+    // expedientes.abogado_user_id: abogado responsable como usuario de Dominica
     // (abogado_propio sigue guardando el nombre, para las plantillas).
     // expediente_vistas_guardadas: filtros guardados de la lista de cada usuario.
     // resumen_semanal_envios: un resumen por persona y semana, nunca dos.

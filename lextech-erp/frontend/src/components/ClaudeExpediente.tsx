@@ -6,7 +6,7 @@ import { apiFetch } from "../lib/api";
 import { t, tn } from '../lib/i18n';
 
 // ── Preparar el expediente para un proyecto de Claude (22/10/2026) ───────────
-// Sin API ni conector: Vantia arma un dosier con todo el expediente (y el texto
+// Sin API ni conector: Dominica arma un dosier con todo el expediente (y el texto
 // de sus documentos) y las instrucciones del proyecto; la persona lo sube a un
 // proyecto de claude.ai con la suscripción del despacho. Backend:
 // controllers/dosierClaudeController.ts.
@@ -225,7 +225,7 @@ export default function ClaudeExpediente({ expedienteId, referencia }: { expedie
 
                   <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
                     <ShieldAlert size={16} className="mt-0.5 shrink-0" />
-                    <p>{t("Estás sacando datos de clientes de Vantia. Usa la cuenta de Claude del despacho y comprueba que en Claude → Ajustes → Privacidad está desactivado el uso de tus chats para mejorar Claude.")}</p>
+                    <p>{t("Estás sacando datos de clientes de Dominica. Usa la cuenta de Claude del despacho y comprueba que en Claude → Ajustes → Privacidad está desactivado el uso de tus chats para mejorar Claude.")}</p>
                   </div>
                 </>
               )}

@@ -231,7 +231,7 @@ export async function updateVistasConfig(req: any, res: Response) {
     if (!loaded) return fail(res, 'Organización no encontrada', 404);
     const { org, cfg: current } = loaded;
     const enabled = req.body?.enabled === true;
-    // La dirección desde la que se usa Vantia, para el enlace de los avisos
+    // La dirección desde la que se usa Dominica, para el enlace de los avisos
     // por correo (el backend no la conoce de otra forma).
     const origin = String(req.headers?.origin || '');
     const next = normalizeVistasConfig({ ...current, ...(req.body?.config || {}), ...(/^https?:\/\//.test(origin) ? { appUrl: origin } : {}) });
@@ -1283,7 +1283,7 @@ export async function cancelarVista(req: any, res: Response) {
 
 // ── POST /api/vistas/:id/aplicar-cancelacion ────────────────────────────────
 // Correo que comunica que se cancela/suspende una vista ya aceptada (mismos
-// autos y día): cancela esa vista en Vantia y guarda el correo y sus adjuntos
+// autos y día): cancela esa vista en Dominica y guarda el correo y sus adjuntos
 // en el expediente. Si la vista ya estaba cancelada, solo se guarda el correo.
 export async function aplicarCancelacionVista(req: any, res: Response) {
   try {

@@ -92,8 +92,8 @@ registrarEn({
   "Facturas vencidas": "Overdue invoices", "Cuando vence una factura sin cobrar, aviso a todo el despacho.": "When an invoice falls overdue unpaid, notify the whole firm.",
 
   // Manual
-  "En Ajustes → Automatizaciones están las que trae Vantia (vistas por correo, documentos de cada expediente, bienvenida al cliente y recordatorios a clientes) y las que cree el despacho. Cada una se abre en un lienzo donde se ve el flujo paso a paso.":
-    "Settings → Automations has the ones Vantia comes with (hearings by email, documents for each case, client welcome and client reminders) and the ones your firm creates. Each opens on a canvas showing the flow step by step.",
+  "En Ajustes → Automatizaciones están las que trae Dominica (vistas por correo, documentos de cada expediente, bienvenida al cliente y recordatorios a clientes) y las que cree el despacho. Cada una se abre en un lienzo donde se ve el flujo paso a paso.":
+    "Settings → Automations has the ones Dominica comes with (hearings by email, documents for each case, client welcome and client reminders) and the ones your firm creates. Each opens on a canvas showing the flow step by step.",
   "22.1 El lienzo": "22.1 The canvas",
   "Arrastre el fondo para moverse y use la rueda para acercar o alejar. Los pasos se colocan arrastrándolos.": "Drag the background to move around and use the wheel to zoom. Steps are placed by dragging them.",
   "Para unir dos pasos, arrastre desde el punto de abajo de uno al de arriba del otro. Las condiciones tienen dos salidas: verde («Sí») y roja («No»).": "To join two steps, drag from the bottom dot of one to the top dot of the other. Conditions have two outputs: green («Yes») and red («No»).",
@@ -114,8 +114,8 @@ registrarEn({
     "Built-in automations have an «On finish» point: whatever you connect there runs every time they finish (for example, when a hearing is accepted, notify the team and create a task). Their optional steps can be removed from the flow.",
   "Otra persona ha guardado cambios en esta automatización mientras la tenías abierta. Tus cambios no se han guardado: ciérrala y vuelve a abrirla para ver la versión actual.":
     "Someone else saved changes to this automation while you had it open. Your changes were not saved: close it and open it again to see the current version.",
-  "No se ha podido conectar con el servidor de Vantia. Si se está actualizando, vuelve a intentarlo en un minuto.":
-    "Could not connect to the Vantia server. If it is being updated, try again in a minute.",
+  "No se ha podido conectar con el servidor de Dominica. Si se está actualizando, vuelve a intentarlo en un minuto.":
+    "Could not connect to the Dominica server. If it is being updated, try again in a minute.",
   "Ha usado la skill «{nombre}».": "Used the «{nombre}» skill.",
   "Automática (la IA elige si alguna encaja)": "Automatic (the AI picks one if it fits)",
 });

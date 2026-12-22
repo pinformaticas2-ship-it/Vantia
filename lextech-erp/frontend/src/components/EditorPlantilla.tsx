@@ -52,7 +52,7 @@ function textoGeneral(c: Campo): string {
   if (c.imagen) return t("el logo de Mi Despacho");
   if (c.decide) return t("se elige al generar");
   if (c.enDatosExpediente && !c.conoceVantia) return t("se rellena en cada expediente");
-  return c.conoceVantia ? t("dato de Vantia") : t("se escribe al generar y se recuerda en el expediente");
+  return c.conoceVantia ? t("dato de Dominica") : t("se escribe al generar y se recuerda en el expediente");
 }
 
 export default function EditorPlantilla({ refInicial, onCerrar, onCambiada, onPedirPermiso }: {
@@ -193,7 +193,7 @@ export default function EditorPlantilla({ refInicial, onCerrar, onCambiada, onPe
     return [...m].sort((a, b) => Number(b[0] === 'Opciones del escrito') - Number(a[0] === 'Opciones del escrito'));
   }, [d]);
 
-  /** Variable que Vantia no sabe: pasa a pedirse en cada expediente (pestaña «Datos para documentos»). */
+  /** Variable que Dominica no sabe: pasa a pedirse en cada expediente (pestaña «Datos para documentos»). */
   const pedirEnExpediente = async (c: Campo) => {
     if (!d) return;
     setGuardando(c.clave);
@@ -222,8 +222,8 @@ export default function EditorPlantilla({ refInicial, onCerrar, onCambiada, onPe
           <div className="mx-4 mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 sm:mx-5">
             <AlertTriangle size={13} className="shrink-0" />
             <span className="min-w-0 flex-1">{d.motivo === 'integrada'
-              ? t("Es una plantilla integrada de Vantia (común a todos los despachos): puedes decir con qué se rellena cada variable, pero para cambiar dónde van, copia las plantillas a vuestra carpeta.")
-              : t("Vantia no tiene permiso para cambiar archivos en esta carpeta de Google Drive.")}</span>
+              ? t("Es una plantilla integrada de Dominica (común a todos los despachos): puedes decir con qué se rellena cada variable, pero para cambiar dónde van, copia las plantillas a vuestra carpeta.")
+              : t("Dominica no tiene permiso para cambiar archivos en esta carpeta de Google Drive.")}</span>
             {d.motivo === 'sin_permiso' && onPedirPermiso && (
               <button type="button" onClick={onPedirPermiso} className="rounded-md bg-amber-600 px-2.5 py-1 font-semibold text-white hover:bg-amber-700">{t("Dar permiso")}</button>
             )}
@@ -359,7 +359,7 @@ function trozos(texto: string): { texto: string; var?: string; control?: boolean
   return out;
 }
 
-/** Buscar una variable de Vantia / del despacho, o escribir una nueva. */
+/** Buscar una variable de Dominica / del despacho, o escribir una nueva. */
 function ElegirVariable({ catalogo, extra = [], sugerido, onElegir }: {
   catalogo: VarCatalogo[] | null; extra?: VarCatalogo[]; sugerido?: string; onElegir: (nombre: string) => void;
 }) {
@@ -367,7 +367,7 @@ function ElegirVariable({ catalogo, extra = [], sugerido, onElegir }: {
   const [nueva, setNueva] = useState(() => (sugerido || '').replace(/[^\p{L}\p{N} ]+/gu, ' ').trim().split(/\s+/).slice(0, 4).join('_'));
   const res = useMemo(() => {
     if (!catalogo) return [];
-    // Las de esta plantilla y las que rellena Vantia, delante.
+    // Las de esta plantilla y las que rellena Dominica, delante.
     const vistas = new Set<string>();
     const todas = [...extra, ...catalogo].filter((v) => { const k = claveDe(v.nombre); if (vistas.has(k)) return false; vistas.add(k); return true; });
     const peso = (v: VarCatalogo) => (v.aqui ? 2 : 0) + (v.automatica ? 1 : 0);
@@ -395,7 +395,7 @@ function ElegirVariable({ catalogo, extra = [], sugerido, onElegir }: {
           <button key={v.nombre} type="button" onClick={() => onElegir(v.nombre)}
             className="flex w-full items-baseline gap-2 rounded px-2 py-1 text-left hover:bg-slate-50">
             <span className="shrink-0 font-medium text-slate-800">{t(v.etiqueta)}</span>
-            {v.automatica && <span className="shrink-0 rounded bg-emerald-50 px-1 text-[10px] font-semibold text-emerald-700">{t("Vantia")}</span>}
+            {v.automatica && <span className="shrink-0 rounded bg-emerald-50 px-1 text-[10px] font-semibold text-emerald-700">{t("Dominica")}</span>}
             {v.aqui && <span className="shrink-0 rounded bg-violet-50 px-1 text-[10px] font-semibold text-violet-700">{t("en esta plantilla")}</span>}
             <span className="min-w-0 truncate text-[10px] text-slate-400">{nombreGrupo(v.grupo)} · «{v.nombre}»</span>
           </button>
@@ -416,7 +416,7 @@ function ElegirVariable({ catalogo, extra = [], sugerido, onElegir }: {
 
 const OPCIONES: [Estado | 'general', string][] = [
   ['general', 'Como en general'],
-  ['dato', 'Con otro dato de Vantia'],
+  ['dato', 'Con otro dato de Dominica'],
   ['fijo', 'Con un texto fijo'],
   ['formula', 'Con una fórmula'],
   ['off', 'No rellenar (se escribe al generar)'],
@@ -429,7 +429,7 @@ function FilaVariable({ c, activa, guardando, catalogo, extra, pedirCatalogo, on
   onVer: () => void; onAjustar: (estado: Estado | 'general', valor?: string) => void;
   onPedirEnExpediente: () => void;
 }) {
-  // Lo que Vantia no sabe y aún no es del despacho: se puede pedir en cada expediente.
+  // Lo que Dominica no sabe y aún no es del despacho: se puede pedir en cada expediente.
   const puedePedir = !c.conoceVantia && !c.general && !c.imagen && !c.enDatosExpediente && c.formato?.tipo !== 'lista';
   const actual: Estado | 'general' = c.enPlantilla?.estado || 'general';
   const [estado, setEstado] = useState<Estado | 'general' | 'expediente'>(actual);

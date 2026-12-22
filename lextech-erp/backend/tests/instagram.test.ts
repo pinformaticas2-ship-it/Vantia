@@ -99,7 +99,7 @@ test('instagram: los mensajes llegan al despacho de la cuenta, sin duplicar ecos
   assert.equal((await call(ig.listarConversaciones)).body.data[0].noLeidos, 0, 'abrir la marca como leída');
 });
 
-test('instagram: responder desde Vantia', { skip }, async () => {
+test('instagram: responder desde Dominica', { skip }, async () => {
   const realFetch = global.fetch;
   const llamadas: any[] = [];
   (global as any).fetch = async (url: string, init: any) => {
@@ -491,7 +491,7 @@ test('instagram: responder a un mensaje, reacciones del cliente y borrados (02/1
     hilo = (await call(ig.verConversacion, { params: { igsid: 'cliente_r' } })).body.data;
     assert.equal(hilo.mensajes.some((m: any) => m.texto === 'Llevo también la nómina'), false);
     assert.ok(hilo.mensajes.some((m: any) => m.texto === 'Gracias'));
-    // Lo enviado desde Vantia (no visto por la sincronización) no se toca aunque no esté en la respuesta.
+    // Lo enviado desde Dominica (no visto por la sincronización) no se toca aunque no esté en la respuesta.
     assert.ok(hilo.mensajes.some((m: any) => m.texto === 'El DNI y la carta'));
 
     // Si Meta no acepta reply_to/reactions, se sigue con los campos básicos.

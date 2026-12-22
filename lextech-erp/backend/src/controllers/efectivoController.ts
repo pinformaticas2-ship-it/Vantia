@@ -275,10 +275,10 @@ export async function generarPdf(d: {
   dato('Dirección IP', d.ip || '-');
   dato('Referencia', d.id);
 
-  page.drawText(limpio(font, 'Firma electrónica simple (art. 3.10 del Reglamento eIDAS) realizada de forma presencial. Documento generado por Vantia.'),
+  page.drawText(limpio(font, 'Firma electrónica simple (art. 3.10 del Reglamento eIDAS) realizada de forma presencial. Documento generado por Dominica.'),
     { x: X, y: 40, size: 7, font, color: gris });
   pdf.setTitle(limpio(font, `Recibo ${d.numero} - ${d.nombre}`));
-  pdf.setProducer('Vantia');
+  pdf.setProducer('Dominica');
   pdf.setCreationDate(new Date());
   return Buffer.from(await pdf.save());
 }

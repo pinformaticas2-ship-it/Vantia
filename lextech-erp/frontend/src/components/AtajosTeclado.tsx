@@ -96,7 +96,7 @@ export default function AtajosTeclado() {
   return ayuda ? <AyudaAtajos onClose={() => setAyuda(false)} /> : null;
 }
 
-/** Al entrar en Vantia (una vez por sesión del navegador), va a la página de
+/** Al entrar en Dominica (una vez por sesión del navegador), va a la página de
  *  inicio elegida en Ajustes → Preferencias de trabajo. */
 export function InicioPreferido() {
   const { prefs, cargado } = usePreferencias();

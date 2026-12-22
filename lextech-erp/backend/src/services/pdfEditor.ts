@@ -1,4 +1,4 @@
-// ── Editor de PDF dentro de Vantia (09/12/2026) ─────────────────────────────
+// ── Editor de PDF dentro de Dominica (09/12/2026) ─────────────────────────────
 // Para los despachos externos: abrir un PDF, anotarlo, rellenar sus campos,
 // firmarlo y girar/quitar páginas sin instalar nada (ningún navegador puede
 // abrir PDF Studio o Acrobat por su cuenta). El frontend (EditorPdf.tsx) manda
@@ -135,10 +135,10 @@ async function editar(req: any, res: Response, k: 'c' | 't', padre: string, file
     if (req.body?.copia && k === 'c') {
       const nombre = a.nombre.replace(/(\.pdf)?$/i, ' (editado).pdf');
       const fila = await saveExpedienteAttachmentFromBuffer(o.p, nuevo, nombre, 'application/pdf', o.u);
-      logActivityForReq(req, `PDF editado en Vantia (copia): ${nombre}`, 'CLIENT', o.p, nombre).catch(() => {});
+      logActivityForReq(req, `PDF editado en Dominica (copia): ${nombre}`, 'CLIENT', o.p, nombre).catch(() => {});
       return res.json({ success: true, copia: fila });
     }
-    const st = await guardar(o, nuevo, 'el editor de PDF de Vantia');
+    const st = await guardar(o, nuevo, 'el editor de PDF de Dominica');
     if (st !== 200) return res.status(st).json({ success: false, error: 'No se pudo guardar el PDF.' });
     res.json({ success: true, size_bytes: nuevo.length });
   } catch (e: any) {

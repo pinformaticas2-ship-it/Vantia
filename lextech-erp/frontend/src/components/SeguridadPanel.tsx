@@ -10,7 +10,7 @@ import { CabeceraAjuste, Tarjeta } from './AjustesPaneles';
 // ── Seguridad (12/11/2026) ────────────────────────────────────────────────
 // Antes era la pantalla completa de Clerk (UserProfile) metida en la página:
 // con su propio estilo y mezclando perfil y seguridad. Ahora, con el diseño de
-// Vantia y solo lo de seguridad: contraseña, verificación en dos pasos,
+// Dominica y solo lo de seguridad: contraseña, verificación en dos pasos,
 // sesiones abiertas y los últimos accesos. Todo va contra Clerk directamente
 // (con reverificación cuando Clerk la pide para acciones delicadas).
 
@@ -33,7 +33,7 @@ function mensajeClerk(e: any, porDefecto: string): string {
   };
   if (err?.code && codigos[err.code]) return codigos[err.code];
   if (err?.code === 'feature_not_enabled' || /not enabled|disabled for this instance/i.test(err?.longMessage || ''))
-    return t('La verificación en dos pasos no está activada para Vantia. Hay que activarla en el panel de Clerk (Multi-factor → Authenticator app).');
+    return t('La verificación en dos pasos no está activada para Dominica. Hay que activarla en el panel de Clerk (Multi-factor → Authenticator app).');
   return err?.longMessage || err?.message || e?.message || porDefecto;
 }
 
@@ -123,7 +123,7 @@ function TarjetaContrasena() {
 function CodigosRespaldo({ codigos, onListo }: { codigos: string[]; onListo: () => void }) {
   const texto = codigos.join('\n');
   const descargar = () => {
-    const url = URL.createObjectURL(new Blob([`${t('Códigos de respaldo de Vantia')}\n\n${texto}\n`], { type: 'text/plain' }));
+    const url = URL.createObjectURL(new Blob([`${t('Códigos de respaldo de Dominica')}\n\n${texto}\n`], { type: 'text/plain' }));
     const a = document.createElement('a'); a.href = url; a.download = 'vantia-codigos-respaldo.txt'; document.body.appendChild(a); a.click(); a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };

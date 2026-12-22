@@ -212,7 +212,7 @@ export default function TikTokPanel() {
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-800">{t("Conecta la cuenta de TikTok del despacho")}</h2>
-              <p className="mx-auto mt-2 max-w-md text-sm text-slate-500">{t("Podrás ver tus vídeos con sus visualizaciones, me gusta, comentarios y compartidos, y publicar vídeos nuevos desde Vantia.")}</p>
+              <p className="mx-auto mt-2 max-w-md text-sm text-slate-500">{t("Podrás ver tus vídeos con sus visualizaciones, me gusta, comentarios y compartidos, y publicar vídeos nuevos desde Dominica.")}</p>
             </div>
             {status && !status.configured ? (
               <p className="max-w-md rounded-2xl bg-amber-50 px-4 py-3 text-xs text-amber-700">{t("Falta configurar TikTok en el servidor (TIKTOK_CLIENT_KEY y TIKTOK_CLIENT_SECRET).")}</p>
@@ -327,7 +327,7 @@ function BandejaTikTok({
               <div>
                 <p className="text-sm font-semibold text-slate-600">{query.trim() ? t("Sin resultados") : t("Sin vídeos todavía")}</p>
                 <p className="mt-1 max-w-[220px] text-xs text-slate-400">
-                  {query.trim() ? t("Ningún vídeo coincide con la búsqueda.") : t("Los vídeos públicos de la cuenta aparecerán aquí. Publica el primero desde Vantia.")}
+                  {query.trim() ? t("Ningún vídeo coincide con la búsqueda.") : t("Los vídeos públicos de la cuenta aparecerán aquí. Publica el primero desde Dominica.")}
                 </p>
               </div>
             </div>
@@ -424,7 +424,7 @@ function BandejaTikTok({
                 <p className="mt-2 text-sm leading-6 text-slate-400">
                   {videos.length
                     ? t("Aquí verás el vídeo, sus visualizaciones, me gusta, comentarios y compartidos.")
-                    : t("Súbelo desde Vantia o mándalo a los borradores de la app para editarlo allí.")}
+                    : t("Súbelo desde Dominica o mándalo a los borradores de la app para editarlo allí.")}
                 </p>
                 {!videos.length && (
                   <button type="button" onClick={onPublish} className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-black px-4 py-2 text-sm font-semibold text-white hover:bg-neutral-800">
@@ -485,7 +485,7 @@ function BandejaTikTok({
                     </p>
                   </div>
                   <div className="space-y-3 bg-slate-50 px-4 py-6 text-center">
-                    <p className="text-sm font-semibold text-slate-600">{t("Leer y responder comentarios desde Vantia")}</p>
+                    <p className="text-sm font-semibold text-slate-600">{t("Leer y responder comentarios desde Dominica")}</p>
                     <p className="mx-auto max-w-md text-xs leading-5 text-slate-400">{t("TikTok solo da acceso a los comentarios a través de su API for Business, con una cuenta de empresa. En cuanto el despacho la active, aquí aparecerá el hilo de comentarios para contestar sin salir del ERP. Mientras tanto, puedes verlos en TikTok.")}</p>
                     {selected.share_url && (
                       <a href={selected.share_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">
@@ -546,7 +546,7 @@ function PublishModal({ api, getToken, onClose, onPublished }: {
   const [isAigc, setIsAigc] = useState(false);
   // Fotograma de portada (segundos); null = el que elija TikTok.
   const [coverSec, setCoverSec] = useState<number | null>(null);
-  // "directo": se publica ya desde Vantia. "borrador": va a los borradores de la
+  // "directo": se publica ya desde Dominica. "borrador": va a los borradores de la
   // app de TikTok para terminarlo allí (música, efectos, texto...).
   const [modo, setModo] = useState<"directo" | "borrador">("directo");
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -698,7 +698,7 @@ function PublishModal({ api, getToken, onClose, onPublished }: {
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
               {([
-                ["directo", "Publicar ahora", "Desde Vantia, con todas las opciones"],
+                ["directo", "Publicar ahora", "Desde Dominica, con todas las opciones"],
                 ["borrador", "Enviar a borradores", "Para añadir música o efectos en la app"],
               ] as const).map(([valor, titulo, ayuda]) => (
                 <button

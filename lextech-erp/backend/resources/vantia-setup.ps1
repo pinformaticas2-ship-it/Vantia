@@ -1,11 +1,11 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# Vantia - Conector de apertura directa de Office
+# Dominica - Conector de apertura directa de Office
 # Ejecutar UNA VEZ por equipo (doble clic → "Abrir con PowerShell").
 # No requiere permisos de administrador.
 # ─────────────────────────────────────────────────────────────────────────────
 $ErrorActionPreference = 'Stop'
 
-$vantiaDir  = Join-Path $env:APPDATA 'Vantia'
+$vantiaDir  = Join-Path $env:APPDATA 'Dominica'
 $helperPath = Join-Path $vantiaDir   'vantia-open.ps1'
 $launcherPath = Join-Path $vantiaDir 'vantia-open.vbs'
 
@@ -21,10 +21,10 @@ $payload = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64St
 function Show-VantiaError([string]$message) {
   try {
     Add-Type -AssemblyName PresentationFramework -ErrorAction Stop
-    [System.Windows.MessageBox]::Show($message, 'Vantia', 'OK', 'Error') | Out-Null
+    [System.Windows.MessageBox]::Show($message, 'Dominica', 'OK', 'Error') | Out-Null
   } catch {
     Add-Type -AssemblyName System.Windows.Forms -ErrorAction SilentlyContinue
-    [System.Windows.Forms.MessageBox]::Show($message, 'Vantia') | Out-Null
+    [System.Windows.Forms.MessageBox]::Show($message, 'Dominica') | Out-Null
   }
 }
 
@@ -86,7 +86,7 @@ try {
     $data = $payload | ConvertFrom-Json
     if (-not $data.url) { throw 'No se recibió una URL válida.' }
 
-    $tempRoot = Join-Path $env:LOCALAPPDATA 'Vantia\TempOpen'
+    $tempRoot = Join-Path $env:LOCALAPPDATA 'Dominica\TempOpen'
     if (!(Test-Path $tempRoot)) { New-Item -ItemType Directory -Path $tempRoot -Force | Out-Null }
 
     Get-ChildItem -Path $tempRoot -File -ErrorAction SilentlyContinue |
@@ -150,7 +150,7 @@ try {
 
   Start-Process $payload
 } catch {
-  Show-VantiaError("No se pudo abrir el archivo desde Vantia.`r`n`r`n" + $_.Exception.Message)
+  Show-VantiaError("No se pudo abrir el archivo desde Dominica.`r`n`r`n" + $_.Exception.Message)
   exit 1
 }
 '@
@@ -173,15 +173,15 @@ shell.Run command, 0, False
 
 $base = 'HKCU:\Software\Classes\vantia'
 New-Item -Path "$base\shell\open\command" -Force | Out-Null
-Set-ItemProperty -Path $base -Name '(Default)' -Value 'URL:Vantia Office Protocol'
+Set-ItemProperty -Path $base -Name '(Default)' -Value 'URL:Dominica Office Protocol'
 Set-ItemProperty -Path $base -Name 'URL Protocol' -Value ''
 Set-ItemProperty -Path "$base\shell\open\command" -Name '(Default)' `
   -Value "wscript.exe `"$launcherPath`" `"%1`""
 
 Write-Host ""
-Write-Host "  Conector Vantia instalado correctamente." -ForegroundColor Green
-Write-Host "  La proxima vez que abras un archivo Word/Excel desde Vantia," -ForegroundColor Green
-Write-Host "  Chrome preguntara 'Abrir Vantia?' una vez - marca 'Permitir siempre'." -ForegroundColor Green
-Write-Host "  Vantia descargara el archivo a una carpeta temporal y lo abrira automaticamente." -ForegroundColor Green
+Write-Host "  Conector Dominica instalado correctamente." -ForegroundColor Green
+Write-Host "  La proxima vez que abras un archivo Word/Excel desde Dominica," -ForegroundColor Green
+Write-Host "  Chrome preguntara 'Abrir Dominica?' una vez - marca 'Permitir siempre'." -ForegroundColor Green
+Write-Host "  Dominica descargara el archivo a una carpeta temporal y lo abrira automaticamente." -ForegroundColor Green
 Write-Host ""
 Read-Host "  Pulsa Enter para cerrar"

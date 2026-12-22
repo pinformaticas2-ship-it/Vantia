@@ -118,7 +118,7 @@ router.get('/drafts',             getDrafts);
 // ── Stats ────────────────────────────────────────────────────────────────────
 router.get('/stats',              getStats);
 router.get('/folder-counts',      getFolderCounts);
-// Etiquetas de Vantia (27/11/2026), iguales para Gmail e IMAP.
+// Etiquetas de Dominica (27/11/2026), iguales para Gmail e IMAP.
 router.get('/etiquetas',                    listarEtiquetas);
 router.get('/etiquetas/asignadas',          etiquetasDeCorreos);
 router.post('/etiquetas',                   crearEtiqueta);

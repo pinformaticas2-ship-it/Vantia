@@ -3,7 +3,7 @@ import { t } from "./i18n";
 // ══════════════════════════════════════════════════════════════════════════════
 // Registro de actividad en el idioma de la app (20/11/2026). El servidor guarda
 // cada acción como una frase en español («Documento creado: Contrato»); aquí se
-// traduce lo que es de Vantia (la frase o su prefijo) y se deja tal cual lo que
+// traduce lo que es de Dominica (la frase o su prefijo) y se deja tal cual lo que
 // es dato del despacho (el título, el nombre, la referencia…).
 // Las traducciones están en i18n/en/actividad.ts.
 // ══════════════════════════════════════════════════════════════════════════════

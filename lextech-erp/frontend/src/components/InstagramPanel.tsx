@@ -54,7 +54,7 @@ interface Mensaje {
   reaccionable?: boolean;
   /** La escribió el asistente con IA (03/12/2026). */
   automatico?: boolean;
-  /** A qué mensaje contesta (02/12/2026). id null: ese mensaje ya no está en Vantia. */
+  /** A qué mensaje contesta (02/12/2026). id null: ese mensaje ya no está en Dominica. */
   responde_a?: { id: string | null; direccion?: "entrante" | "saliente"; texto?: string | null; tipo?: string | null; anulado?: boolean } | null;
 }
 type Cita = NonNullable<Mensaje["responde_a"]>;
@@ -104,7 +104,7 @@ const hora = (iso?: string | null) => {
     : d.toLocaleDateString("es-ES", { day: "numeric", month: "short" });
 };
 const nombreDe = (c: Conversacion) => c.nombre || (c.username ? `@${c.username}` : "Usuario de Instagram");
-// Permisos de Meta que usa Vantia y para qué (se enseñan en «Permisos»).
+// Permisos de Meta que usa Dominica y para qué (se enseñan en «Permisos»).
 const PERMISOS: [string, string][] = [
   ["instagram_basic", "Ver el perfil de la cuenta y sus publicaciones"],
   ["instagram_manage_messages", "Recibir y contestar mensajes directos"],
@@ -177,7 +177,7 @@ export default function InstagramPanel() {
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-800">{t("Conecta el Instagram del despacho")}</h2>
-              <p className="mx-auto mt-2 max-w-md text-sm text-slate-500">{t("Recibe y contesta los mensajes directos, responde comentarios y publica reels, fotos e historias sin salir de Vantia.")}</p>
+              <p className="mx-auto mt-2 max-w-md text-sm text-slate-500">{t("Recibe y contesta los mensajes directos, responde comentarios y publica reels, fotos e historias sin salir de Dominica.")}</p>
             </div>
             {status && !status.configured ? (
               <p className="max-w-md rounded-2xl bg-amber-50 px-4 py-3 text-xs text-amber-700">{t("Falta configurar Instagram en el servidor (")}{(status.faltaConfig?.length ? status.faltaConfig : ["META_APP_ID", "META_APP_SECRET", "INSTAGRAM_CONFIG_ID"]).join(", ")}).
@@ -234,7 +234,7 @@ export default function InstagramPanel() {
   );
 }
 
-/** Qué permisos concedió la cuenta al conectar y para qué los usa Vantia. */
+/** Qué permisos concedió la cuenta al conectar y para qué los usa Dominica. */
 function PermisosMeta({ scopes }: { scopes: string[] }) {
   const [abierto, setAbierto] = useState(false);
   const caja = useRef<HTMLDivElement>(null);
@@ -246,13 +246,13 @@ function PermisosMeta({ scopes }: { scopes: string[] }) {
   }, [abierto]);
   return (
     <div ref={caja} className="relative">
-      <button type="button" onClick={() => setAbierto((v) => !v)} title={t("Permisos que la cuenta ha concedido a Vantia en Meta")}
+      <button type="button" onClick={() => setAbierto((v) => !v)} title={t("Permisos que la cuenta ha concedido a Dominica en Meta")}
         className="inline-flex items-center gap-1 rounded-full border border-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-500 hover:bg-slate-50">
         <ShieldCheck size={11} />{" "}{t("Permisos")}
       </button>
       {abierto && (
         <div className="absolute left-0 top-full z-30 mt-2 w-[340px] max-w-[85vw] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl">
-          <p className="text-xs font-bold text-slate-800">{t("Permisos concedidos a Vantia")}</p>
+          <p className="text-xs font-bold text-slate-800">{t("Permisos concedidos a Dominica")}</p>
           <p className="mt-0.5 text-[11px] text-slate-400">{t("Se eligieron al conectar la cuenta con Facebook. Para cambiarlos, vuelve a conectarla.")}</p>
           <ul className="mt-2 space-y-1.5">
             {PERMISOS.map(([p, uso]) => {
@@ -333,7 +333,7 @@ function AvisoWebhook({ status, api, onListo }: { status: Status; api: (p: strin
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-      <p className="font-semibold">{t("Los mensajes nuevos todavía no llegan a Vantia.")}</p>
+      <p className="font-semibold">{t("Los mensajes nuevos todavía no llegan a Dominica.")}</p>
       <p className="mt-1">{t("En Meta (tu app → Instagram → configuración de la API con inicio de sesión de Instagram → webhooks) pon la URL")}{" "}
         <code className="rounded bg-white px-1">{status.webhookUrl}</code>{" "}
         <button type="button" onClick={() => navigator.clipboard.writeText(status.webhookUrl)} className="inline-flex items-center gap-0.5 font-semibold underline"><Copy size={10} />{" "}{t("copiar")}</button>{t(", el token de verificación del servidor")}{status.verifyTokenConfigurado ? "" : t(" (falta INSTAGRAM_WEBHOOK_VERIFY_TOKEN)")}{" "}{t("y suscríbete a")}{" "}<b>{t("messages")}</b> y <b>{t("comments")}</b>{t(". Después pulsa reintentar.")}</p>
@@ -1308,7 +1308,7 @@ function ModalPublicar({ api, onCerrar, onPublicado }: { api: (p: string, i?: Re
             <label className="flex items-center gap-2 text-sm text-slate-600">
               <input type="checkbox" checked={enFeed} onChange={(e) => setEnFeed(e.target.checked)} className="h-4 w-4" />{" "}{t("Mostrar también en el perfil (feed)")}</label>
           )}
-          <p className="text-[11px] leading-relaxed text-slate-400">{t("Instagram descarga el archivo desde Vantia y lo procesa; puede tardar unos minutos. Música, filtros y efectos solo se pueden añadir desde la app de Instagram.")}</p>
+          <p className="text-[11px] leading-relaxed text-slate-400">{t("Instagram descarga el archivo desde Dominica y lo procesa; puede tardar unos minutos. Música, filtros y efectos solo se pueden añadir desde la app de Instagram.")}</p>
           {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         </div>
       </div>

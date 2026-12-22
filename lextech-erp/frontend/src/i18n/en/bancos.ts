@@ -24,8 +24,8 @@ registrarEn({
   "Ej: Honorarios, Suministros…": "E.g. Fees, Utilities…", "Última gestión: {p}, {f}": "Last handled: {p}, {f}",
   "Volver a por revisar": "Back to review", "Borrar movimiento": "Delete transaction",
   "¿Borrar este movimiento?": "Delete this transaction?",
-  "Solo desaparece de Vantia, no del banco. Si vuelves a importar el extracto, volverá a aparecer.":
-    "It is only removed from Vantia, not from the bank. If you import the statement again, it will reappear.",
+  "Solo desaparece de Dominica, no del banco. Si vuelves a importar el extracto, volverá a aparecer.":
+    "It is only removed from Dominica, not from the bank. If you import the statement again, it will reappear.",
   "Movimiento guardado": "Transaction saved", "Movimiento guardado: {x}": "Transaction saved: {x}",
   "factura marcada como cobrada": "invoice marked as paid", "anotado en el expediente": "recorded in the case",
   "No se pudo guardar el movimiento.": "Could not save the transaction.", "No se pudo borrar el movimiento.": "Could not delete the transaction.",

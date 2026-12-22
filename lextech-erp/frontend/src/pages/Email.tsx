@@ -196,7 +196,7 @@ interface ImapAccount {
   sync_warning?: string | null;
   /** Lo enviado puede ir a spam: dominio sin verificar en Brevo (ver avisoEnvioDominio). */
   envio_warning?: string | null;
-  /** El servidor rechaza la contraseña: Vantia deja de intentarlo hasta que se actualice. */
+  /** El servidor rechaza la contraseña: Dominica deja de intentarlo hasta que se actualice. */
   auth_error?: string | null;
 }
 
@@ -1734,7 +1734,7 @@ function Sidebar({
 
               {savedGmailProfiles.map(profile => {
                 const isActive = gmailConnected && gmailProfile?.emailAddress === profile.email && !selectedImapAccountId;
-                // Vantia renueva el acceso sola: solo hace falta reconectar si
+                // Dominica renueva el acceso sola: solo hace falta reconectar si
                 // Google retiró el permiso o la cuenta se conectó sin renovación.
                 const needsReauth = Boolean(profile.auth_error) || profile.renovable === false;
                 return (
@@ -1877,7 +1877,7 @@ function Sidebar({
           );
         })}
 
-        {/* Etiquetas de Vantia: las mismas para Gmail e IMAP (27/11/2026) */}
+        {/* Etiquetas de Dominica: las mismas para Gmail e IMAP (27/11/2026) */}
         {(isGmailActive || selectedImapAccountId) && (
           <SeccionEtiquetas
             seleccionada={selectedFolder}
@@ -4581,7 +4581,7 @@ export default function Email() {
       }
 
       if (esCarpetaEtiqueta(selectedFolder)) {
-        // Sin perfil guardado los correos no están en Vantia: no hay etiquetados.
+        // Sin perfil guardado los correos no están en Dominica: no hay etiquetados.
         setEmails([]);
         setNextPageToken(undefined);
         return;
@@ -5326,7 +5326,7 @@ export default function Email() {
     if (activeProvider === 'gmail') {
       // Antes «vaciaba» mandando a la papelera lo que ya estaba en ella: no
       // hacía nada y todo volvía al recargar. Borrar para siempre en Gmail
-      // necesita un permiso que Vantia no pide.
+      // necesita un permiso que Dominica no pide.
       aviso.info(t("Gmail vacía la papelera solo a los 30 días. Para vaciarla ya, hazlo desde Gmail."), { duracion: 9000 });
       return;
     }
@@ -5977,7 +5977,7 @@ ${email.bodyHtml || `<pre>${email.bodyText}</pre>`}`;
             return (
               <div className="mx-3 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 text-[11.5px] text-red-800">
                 <AlertCircle size={13} className="shrink-0 text-red-600" />
-                <span className="min-w-0 flex-1 basis-[13rem] leading-snug">{t(texto)}{currentImapAccount ? ` ${t("Vantia ha dejado de intentarlo para que el proveedor no bloquee la cuenta.")}` : ''}</span>
+                <span className="min-w-0 flex-1 basis-[13rem] leading-snug">{t(texto)}{currentImapAccount ? ` ${t("Dominica ha dejado de intentarlo para que el proveedor no bloquee la cuenta.")}` : ''}</span>
                 <button type="button"
                   onClick={() => currentImapAccount ? abrirEditarImap(currentImapAccount) : connectGoogle(gmailProfile?.emailAddress)}
                   className="ml-auto shrink-0 rounded-full bg-[#ab0433] px-3 py-1 font-semibold text-white hover:bg-[#8f022a]">
@@ -6043,7 +6043,7 @@ ${email.bodyHtml || `<pre>${email.bodyText}</pre>`}`;
                 </svg>
                 <div>
                   <p className="text-sm font-semibold text-slate-700">{t("Hay que volver a conectar Gmail")}</p>
-                  <p className="mt-1 text-xs text-slate-500">{t("Google ya no da permiso a Vantia para leer esta cuenta (se retiró el acceso o cambió la contraseña). Vuelve a conectarla para seguir viendo tus correos.")}</p>
+                  <p className="mt-1 text-xs text-slate-500">{t("Google ya no da permiso a Dominica para leer esta cuenta (se retiró el acceso o cambió la contraseña). Vuelve a conectarla para seguir viendo tus correos.")}</p>
                 </div>
                 <button
                   onClick={() => connectGoogle()}
@@ -6378,7 +6378,7 @@ ${email.bodyHtml || `<pre>${email.bodyText}</pre>`}`;
                 </div>
                 <div className="min-w-0">
                   <h3 className="text-lg font-semibold text-slate-900">{t("Desconectar cuenta de correo")}</h3>
-                  <p className="text-sm text-slate-500">{t("Vantia dejará de leer y enviar con esta cuenta.")}</p>
+                  <p className="text-sm text-slate-500">{t("Dominica dejará de leer y enviar con esta cuenta.")}</p>
                 </div>
               </div>
             </div>
@@ -6398,10 +6398,10 @@ ${email.bodyHtml || `<pre>${email.bodyText}</pre>`}`;
                       ? t("Se conservan los {n} correos vinculados a expedientes, clientes o vistas, con su texto.", { n: pendingDeleteAccount.impacto.vinculados })
                       : t("No hay correos vinculados a expedientes ni a clientes.")}</span></li>
                   <li className="flex gap-2"><Trash2 size={13} className="mt-px shrink-0 text-slate-400" />
-                    <span>{t("Se quita de Vantia la copia del resto ({n} correos). En el servidor de correo no se borra nada.", { n: Math.max(0, pendingDeleteAccount.impacto.total - pendingDeleteAccount.impacto.vinculados) })}</span></li>
+                    <span>{t("Se quita de Dominica la copia del resto ({n} correos). En el servidor de correo no se borra nada.", { n: Math.max(0, pendingDeleteAccount.impacto.total - pendingDeleteAccount.impacto.vinculados) })}</span></li>
                   {pendingDeleteAccount.tipo === 'gmail' && (
                     <li className="flex gap-2"><Shield size={13} className="mt-px shrink-0 text-slate-400" />
-                      <span>{t("Se retira el permiso que diste a Vantia en tu cuenta de Google.")}</span></li>
+                      <span>{t("Se retira el permiso que diste a Dominica en tu cuenta de Google.")}</span></li>
                   )}
                   {pendingDeleteAccount.impacto.usadaEnVistas && (
                     <li className="flex gap-2 font-medium text-amber-700"><AlertTriangle size={13} className="mt-px shrink-0" />

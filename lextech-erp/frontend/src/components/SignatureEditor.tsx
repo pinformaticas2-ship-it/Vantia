@@ -10,7 +10,7 @@ import { t } from '../lib/i18n';
 //    que es lo único que respetan Outlook, Gmail, Apple Mail...
 //  · Imagen: la firma entera es una imagen (se ve idéntica en todas partes).
 //  · Pegar / HTML: pegar una firma copiada de Outlook o de una web, o el código.
-// Las imágenes se suben a Vantia (routes/firmaImagenes.ts) para que quien
+// Las imágenes se suben a Dominica (routes/firmaImagenes.ts) para que quien
 // recibe el correo pueda verlas.
 
 export interface FirmaDiseno {
@@ -136,7 +136,7 @@ export function ImagenesNoAccesibles({ html, onChange }: { html: string; onChang
   return (
     <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
       <p className="mb-1.5 flex items-center gap-1.5 font-semibold"><AlertTriangle size={13} /> {rotas.length === 1 ? t("Hay una imagen") : t("Hay {length} imágenes", { length: rotas.length })}{" "}{t("que solo existe")}{rotas.length === 1 ? "" : "n"}{" "}{t("en tu ordenador")}</p>
-      <p className="mb-2 text-amber-800">{t("Vienen de la firma de Outlook o de una carpeta local: ni Vantia ni quien reciba el correo pueden verlas. Sube el archivo de cada una para que se vea en todas partes.")}</p>
+      <p className="mb-2 text-amber-800">{t("Vienen de la firma de Outlook o de una carpeta local: ni Dominica ni quien reciba el correo pueden verlas. Sube el archivo de cada una para que se vea en todas partes.")}</p>
       <ul className="space-y-1">
         {rotas.map((src) => (
           <li key={src} className="flex items-center gap-2">
@@ -332,7 +332,7 @@ export default function SignatureEditor({ initial, onSave, onCancel }: {
                   className="min-h-[180px] overflow-auto rounded-lg border border-gray-200 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300" />
               )}
               <ImagenesNoAccesibles html={html} onChange={(h) => { setHtml(h); if (editableRef.current) editableRef.current.innerHTML = h; }} />
-              <p className="text-[11px] text-gray-400">{t("Las imágenes pegadas se suben a Vantia al guardar, para que el destinatario las vea.")}</p>
+              <p className="text-[11px] text-gray-400">{t("Las imágenes pegadas se suben a Dominica al guardar, para que el destinatario las vea.")}</p>
             </div>
           )}
         </div>

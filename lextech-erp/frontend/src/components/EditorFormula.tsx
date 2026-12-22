@@ -44,7 +44,7 @@ export default function EditorFormula({ valor, onChange, nombre, plantilla, auto
   const [panel, setPanel] = useState<'datos' | 'funciones' | 'recetas' | 'ayuda' | null>(null);
   const [vars, setVars] = useState<VarCat[] | null>(null);
   const [q, setQ] = useState('');
-  // Dentro de «Insertar dato»: los datos de Vantia/del despacho o las variables calculadas con fórmula.
+  // Dentro de «Insertar dato»: los datos de Dominica/del despacho o las variables calculadas con fórmula.
   const [clase, setClase] = useState<'datos' | 'formulas'>('datos');
   const [cat, setCat] = useState<CategoriaFuncion>('Texto');
   const [prueba, setPrueba] = useState<Prueba | null>(null);
@@ -247,7 +247,7 @@ export default function EditorFormula({ valor, onChange, nombre, plantilla, auto
         {prueba && !prueba.error && prueba.variables.length > 0 && (
           <div className="flex flex-wrap gap-1">
             {prueba.variables.map((v) => (
-              <span key={v.nombre} title={v.conocida ? (v.valor || t('vacía')) : t("Vantia no conoce esta variable: revisa el nombre")}
+              <span key={v.nombre} title={v.conocida ? (v.valor || t('vacía')) : t("Dominica no conoce esta variable: revisa el nombre")}
                 className={`inline-flex max-w-full items-center gap-1 rounded border px-1.5 py-px text-[10px] ${v.conocida ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-amber-300 bg-amber-50 text-amber-800'}`}>
                 {v.conocida ? <CheckCircle2 size={9} className="shrink-0" /> : <AlertTriangle size={9} className="shrink-0" />}
                 <span className="font-mono truncate">{v.nombre}</span>
@@ -281,7 +281,7 @@ function AyudaSintaxis() {
           <p className="text-slate-600">{t(d)}</p>
         </div>
       ))}
-      <p className="px-1 text-[11px] text-slate-500">{t("Si una variable usa su propio nombre dentro de la fórmula, vale lo que traería Vantia sin la fórmula. Una fórmula puede usar otras variables con fórmula (si se usan en círculo, salen vacías).")}</p>
+      <p className="px-1 text-[11px] text-slate-500">{t("Si una variable usa su propio nombre dentro de la fórmula, vale lo que traería Dominica sin la fórmula. Una fórmula puede usar otras variables con fórmula (si se usan en círculo, salen vacías).")}</p>
       <p className="px-1 text-[11px] text-slate-500">{t("Las funciones se pueden escribir en castellano o en inglés (SI o IF, MAYUSCULAS o UPPER).")}</p>
     </div>
   );

@@ -3537,7 +3537,7 @@ export default function Agenda() {
           const msg = String(syncError?.message || "");
           // Ya no estaba en Google (404/410): se puede quitar del ERP sin más.
           if (!/\b(404|410)\b|not found|deleted/i.test(msg)) {
-            setErrorMsg(t("No se pudo borrar en Google Calendar, así que se deja también en Vantia (si no, volvería a aparecer). {motivo}", { motivo: msg }).trim());
+            setErrorMsg(t("No se pudo borrar en Google Calendar, así que se deja también en Dominica (si no, volvería a aparecer). {motivo}", { motivo: msg }).trim());
             return;
           }
         }
@@ -3553,7 +3553,7 @@ export default function Agenda() {
 
       if (deGoogle) {
         if (gcalEnabled && gcalToken) setGcalNotice(t("Evento eliminado en el ERP y en Google Calendar."));
-        else setGcalError(t("El evento se ha quitado de Vantia, pero sigue en Google Calendar: conecta Google en la Agenda o bórralo allí, o volverá a aparecer al sincronizar."));
+        else setGcalError(t("El evento se ha quitado de Dominica, pero sigue en Google Calendar: conecta Google en la Agenda o bórralo allí, o volverá a aparecer al sincronizar."));
       }
 
       setShowModal(false);

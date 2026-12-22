@@ -365,7 +365,7 @@ function CalculadoraRapida() {
 
 function imprimirTexto(titulo: string, texto: string) {
   const w = window.open("", "_blank", "width=820,height=900");
-  if (!w) { aviso.error(t("El navegador ha bloqueado la ventana. Permite las ventanas emergentes para Vantia.")); return; }
+  if (!w) { aviso.error(t("El navegador ha bloqueado la ventana. Permite las ventanas emergentes para Dominica.")); return; }
   const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!));
   w.document.open();
   w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>${esc(titulo)}</title>

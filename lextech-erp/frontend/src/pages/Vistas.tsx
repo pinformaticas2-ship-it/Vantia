@@ -219,7 +219,7 @@ function AvisoNotificaciones() {
   return (
     <div className="px-6 lg:px-8 py-2 bg-red-50 border-b border-red-100 text-xs text-red-900 flex flex-wrap items-center gap-x-3 gap-y-1">
       <Bell size={14} className="shrink-0" />
-      <span className="flex-1 min-w-[200px]">{t("Activa las notificaciones para enterarte")}{" "}<b>{t("al momento")}</b>{" "}{t("de cada vista nueva, cambio o cancelación, aunque no tengas Vantia abierta.")}</span>
+      <span className="flex-1 min-w-[200px]">{t("Activa las notificaciones para enterarte")}{" "}<b>{t("al momento")}</b>{" "}{t("de cada vista nueva, cambio o cancelación, aunque no tengas Dominica abierta.")}</span>
       {fallo && <span className="peligro text-red-700">{t("No se pudo activar. Revisa el permiso del navegador.")}</span>}
       <button type="button" disabled={push.busy}
         onClick={async () => { const ok = await push.subscribe(); setHecho(ok); setFallo(!ok); }}
@@ -759,7 +759,7 @@ function VistaDetalle({ id, onClose, onChanged }: { id: string; onClose: () => v
           <p className="text-xs text-slate-500 mt-1 inline-flex flex-wrap items-center gap-x-1.5">
             <Mail size={12} className="text-slate-400" />
             <span>{t("Correo recibido el")}{" "}<strong className="font-semibold text-slate-700">{fmtFecha(d.received_at || d.created_at)}</strong></span>
-            {/* Solo si Vantia lo procesó bastante después (p. ej. el buzón estuvo sin sincronizar) */}
+            {/* Solo si Dominica lo procesó bastante después (p. ej. el buzón estuvo sin sincronizar) */}
             {d.received_at && new Date(d.created_at).getTime() - new Date(d.received_at).getTime() > 10 * 60000 && (
               <span className="text-slate-400">{t("· procesado")}{" "}{fmtCorto(d.created_at)}</span>
             )}
@@ -895,7 +895,7 @@ function VistaDetalle({ id, onClose, onChanged }: { id: string; onClose: () => v
               <button onClick={() => void run("aplicar-cancelacion")} disabled={!!busy}
                 title={t("La deja tachada como cancelada en la agenda, lo anota en el expediente y guarda este correo")}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-rose-600 text-white text-sm font-bold hover:bg-rose-700 disabled:opacity-50">
-                {busy === "aplicar-cancelacion" ? <Loader2 size={15} className="animate-spin" /> : <XCircle size={15} />}{" "}{t("Cancelar la vista en Vantia")}</button>
+                {busy === "aplicar-cancelacion" ? <Loader2 size={15} className="animate-spin" /> : <XCircle size={15} />}{" "}{t("Cancelar la vista en Dominica")}</button>
             )}
             {d.tipo === "cambio" && d.relacion.vista && (
               <button onClick={() => void run("modificar")} disabled={!!busy}
@@ -961,7 +961,7 @@ function VistaDetalle({ id, onClose, onChanged }: { id: string; onClose: () => v
 
           {/* 2 · Qué pasará */}
           <section className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5">
-            <h3 className="text-sm font-bold text-slate-800">{t("Si aceptas, Vantia hará esto:")}</h3>
+            <h3 className="text-sm font-bold text-slate-800">{t("Si aceptas, Dominica hará esto:")}</h3>
             <ol className="mt-2 space-y-1.5 text-sm text-slate-700">
               <li className="flex items-start gap-2"><Mail size={15} className="mt-0.5 shrink-0 text-emerald-600" /><span className="min-w-0 break-words">{enviarCorreo ? <>{t("Responder a")}{" "}<b>{d.from_email}</b>{" "}{t("confirmando la asistencia")}</> : <span className="text-slate-500">{t("No se enviará ninguna respuesta")}</span>}</span></li>
               <li className="flex items-start gap-2"><FileText size={15} className="mt-0.5 shrink-0 text-emerald-600" /><span className="min-w-0 break-words">{expModo === "existente" && expedienteElegido ? <>{t("Vincularla al expediente")}{" "}<b>{expedienteElegido}</b></> : <>{t("Crear un")}{" "}<b>{t("expediente nuevo")}</b>{" "}{t("con estos datos")}{cliente && !d.expediente_id ? <>{" "}{t("para@@cliente")}{" "}<b>{cliente.nombre}</b></> : null}</>}</span></li>

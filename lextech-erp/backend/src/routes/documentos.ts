@@ -8,7 +8,7 @@ import {
   exportarDocx, guardarEnExpediente, generarConIa, listarFuentes,
 } from '../controllers/documentosController';
 
-// Documentos (editor de texto de Vantia). Mismo permiso que el módulo
+// Documentos (editor de texto de Dominica). Mismo permiso que el módulo
 // Documental: ver = lectura, crear/editar = edición.
 const router = Router();
 router.use(requireAuth, requireModulePermission('documental'));

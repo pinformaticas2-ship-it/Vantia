@@ -64,7 +64,7 @@ export const camposPlantilla = async (req: any, res: Response) => {
         };
       }
       // Ver resolverValor: valor fijo del despacho, desactivada, lo escrito a
-      // mano (salvo lo que ya está en Mi Despacho) y si no, lo de Vantia.
+      // mano (salvo lo que ya está en Mi Despacho) y si no, lo de Dominica.
       const cfg = config.get(clave);
       const r = resolverValor(nombre, ctx, guardados, config);
       return {
@@ -119,11 +119,11 @@ export const generarPlantilla = async (req: any, res: Response) => {
       if (esCampoLogo(nombre)) { if (logo) imagenes[clave] = logo; continue; }
       const enviado = enviadosPorClave.get(clave);
       const { valor, deVantia } = resolverValor(nombre, ctx, guardados, config, enviado);
-      // Lo que sale vacío (Vantia no lo tiene, sin elegir...) no se rellena: la
+      // Lo que sale vacío (Dominica no lo tiene, sin elegir...) no se rellena: la
       // variable se queda tal cual en el documento, sin dejar un hueco. Solo se
       // deja en blanco si se ha enviado vacío a propósito (sin «Dejar marcados»).
       if (valor !== undefined && (valor.trim() !== '' || enviado !== undefined)) valores[clave] = valor;
-      // Se recuerda lo que difiere de lo que Vantia ya sabe (o lo que Vantia no sabe).
+      // Se recuerda lo que difiere de lo que Dominica ya sabe (o lo que Dominica no sabe).
       // Las de valor fijo no: ese valor se cambia en Variables de documentos.
       const cfg = config.get(clave);
       if (cfg?.activa && (cfg.modo === 'fijo' || cfg.modo === 'formula' || cfg.modo === 'dato')) continue;
@@ -133,7 +133,7 @@ export const generarPlantilla = async (req: any, res: Response) => {
         if (sin.origen === 'defecto' && sin.valor === enviado) continue;
       }
       if (enviado !== undefined && enviado !== (deVantia ?? '')) aGuardar[nombre] = enviado;
-      else if (enviado !== undefined && guardados.has(clave) && enviado === (deVantia ?? '')) aGuardar[nombre] = ''; // vuelve a lo de Vantia
+      else if (enviado !== undefined && guardados.has(clave) && enviado === (deVantia ?? '')) aGuardar[nombre] = ''; // vuelve a lo de Dominica
     }
     if (Object.keys(aGuardar).length) await guardarValores(req.organizacionId, expedienteId, req.auth?.userId || '', aGuardar);
 
@@ -155,7 +155,7 @@ export const generarPlantilla = async (req: any, res: Response) => {
 
 // ── Rellenar con IA (03/12/2026) ────────────────────────────────────────────
 // POST /api/files/templates/ia  { path, expedienteId, valores }
-// Lo que Vantia no tiene en sus fichas (hechos, situación de la persona,
+// Lo que Dominica no tiene en sus fichas (hechos, situación de la persona,
 // resolución anterior...) se busca en el propio expediente: datos, actuaciones,
 // notas y el texto de sus documentos (el mismo dosier que «Llévalo a Claude»).
 // Devuelve propuestas para los campos vacíos; nada se genera sin que se revise.
@@ -185,7 +185,7 @@ export const rellenarConIA = async (req: any, res: Response) => {
   if (!ruta) return res.status(404).json({ success: false, error: 'Plantilla no encontrada.' });
   const expedienteId = await expedienteDeLaOrg(req);
   if (!expedienteId) return res.status(400).json({ success: false, error: 'La IA rellena a partir de un expediente: abre la plantilla desde el expediente.' });
-  if (!iaDisponible()) return res.status(503).json({ success: false, error: 'La IA de Vantia no está configurada en el servidor.' });
+  if (!iaDisponible()) return res.status(503).json({ success: false, error: 'La IA de Dominica no está configurada en el servidor.' });
   try {
     const { prepararDosier } = await import('./dosierClaudeController');
     const dosier = await prepararDosier(expedienteId, req.organizacionId);

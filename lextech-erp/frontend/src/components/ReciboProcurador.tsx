@@ -161,7 +161,7 @@ declara haber recibido de <strong>${esc(despacho)}</strong>, <strong>en efectivo
 <p style="text-align:center;margin-top:40px"><button onclick="print()" style="font:inherit;padding:8px 20px;cursor:pointer">Imprimir</button></p>
 </body></html>`;
   const w = window.open("", "_blank", "width=800,height=900");
-  if (!w) { aviso.error(t("El navegador ha bloqueado la ventana del recibo. Permite las ventanas emergentes para Vantia.")); return; }
+  if (!w) { aviso.error(t("El navegador ha bloqueado la ventana del recibo. Permite las ventanas emergentes para Dominica.")); return; }
   w.document.open();
   w.document.write(html);
   w.document.close();

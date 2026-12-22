@@ -25,7 +25,7 @@ import { AtajosWord, atajoGlobal, teclaDe, RESERVADAS_NAVEGADOR, type Accion, ty
 import { useAuth } from "@clerk/clerk-react";
 import { asegurarFuentes, cargarCatalogo } from "../lib/fuentesWeb";
 
-// Editor de texto de Vantia (Documentos). TipTap guarda y devuelve HTML con
+// Editor de texto de Dominica (Documentos). TipTap guarda y devuelve HTML con
 // estilos en línea (fuente, tamaño, color, interlineado, sangrías…), que es
 // lo que el backend exporta a Word (htmlADocx) y lo que la IA devuelve al
 // redactar. Desde el 20/11/2026 con las opciones habituales de Word.

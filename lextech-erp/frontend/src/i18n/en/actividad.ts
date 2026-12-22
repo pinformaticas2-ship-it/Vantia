@@ -12,7 +12,7 @@ registrarEn({
   "Configuración Quipu guardada": "Quipu settings saved",
   "Datos del cliente actualizados": "Client details updated",
   "Descarga de sus datos personales": "Downloaded their personal data",
-  "Eliminó su cuenta de Vantia": "Deleted their Vantia account",
+  "Eliminó su cuenta de Dominica": "Deleted their Dominica account",
   "Evento Google importado a agenda": "Google event imported to the calendar",
   "Evento agenda creado": "Calendar event created",
   "Evento agenda eliminado": "Calendar event deleted",

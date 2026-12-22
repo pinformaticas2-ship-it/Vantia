@@ -92,7 +92,7 @@ function normalizeExpedienteRelationPair(a: string, b: string): [string, string]
 }
 
 /**
- * Abogado responsable como usuario de Vantia (15/12/2026). Solo un miembro de la
+ * Abogado responsable como usuario de Dominica (15/12/2026). Solo un miembro de la
  * organización; abogado_propio guarda su nombre, que es lo que usan las
  * plantillas y los escritos. Quitarlo (null) no borra el nombre escrito.
  */
@@ -1505,7 +1505,7 @@ export const verCronologia = async (req: any, res: Response) => {
     await Promise.all(ids.map(async (id) => { nombres.set(id, (await resolveUserName(id).catch(() => null)) || id); }));
     const sistema = new Set(['SYSTEM', 'buzon', 'sistema']);
     res.json({
-      data: items.map((x) => ({ ...x, autor: x.autor && sistema.has(x.autor) ? 'Vantia' : x.autor ? nombres.get(x.autor) || x.autor : null })),
+      data: items.map((x) => ({ ...x, autor: x.autor && sistema.has(x.autor) ? 'Dominica' : x.autor ? nombres.get(x.autor) || x.autor : null })),
     });
   } catch (e: any) {
     res.status(500).json({ error: e.message });

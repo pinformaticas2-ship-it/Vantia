@@ -199,33 +199,33 @@ const NAV_GROUPS = [
   },
 ];
 
-// ── Contexto Vantia por módulo ───────────────────────────────────────────────
+// ── Contexto Dominica por módulo ───────────────────────────────────────────────
 function getVantiaContext(pathname: string): string {
   const base = getVantiaContextoEs(pathname);
   return idioma() === "en" ? `${base}\n\nThe user is using the app in English: always answer in English.` : base;
 }
 function getVantiaContextoEs(pathname: string): string {
   if (pathname.startsWith("/dashboard/clientes"))
-    return "Eres Vantia, especializado en gestión de clientes para despachos de abogados. Ayudas con altas de clientes, consultas de datos, LOPD, NIF/CIF, tipos de documentos y todo lo relacionado con la base de clientes del despacho. Responde siempre en español.";
+    return "Eres Dominica, especializado en gestión de clientes para despachos de abogados. Ayudas con altas de clientes, consultas de datos, LOPD, NIF/CIF, tipos de documentos y todo lo relacionado con la base de clientes del despacho. Responde siempre en español.";
   if (pathname.startsWith("/dashboard/expedientes"))
-    return "Eres Vantia, especializado en gestión de expedientes judiciales. Conoces el flujo de un expediente legal, plazos procesales, tipos de procedimientos y cómo gestionar casos en un despacho. Responde siempre en español.";
+    return "Eres Dominica, especializado en gestión de expedientes judiciales. Conoces el flujo de un expediente legal, plazos procesales, tipos de procedimientos y cómo gestionar casos en un despacho. Responde siempre en español.";
   if (pathname.startsWith("/dashboard/agenda"))
-    return "Eres Vantia, especializado en gestión de agenda y citas para un despacho legal. Ayudas con vistas, reuniones, plazos judiciales, y organización del tiempo. Responde siempre en español.";
+    return "Eres Dominica, especializado en gestión de agenda y citas para un despacho legal. Ayudas con vistas, reuniones, plazos judiciales, y organización del tiempo. Responde siempre en español.";
   if (pathname.startsWith("/dashboard/chat-ia"))
-    return "Eres Vantia, asistente IA avanzado del despacho. Ayudas con consultas complejas, uso de herramientas, recuperación de historial y apoyo transversal a todos los módulos. Responde siempre en español.";
+    return "Eres Dominica, asistente IA avanzado del despacho. Ayudas con consultas complejas, uso de herramientas, recuperación de historial y apoyo transversal a todos los módulos. Responde siempre en español.";
   if (pathname.startsWith("/dashboard/chat"))
-    return "Eres Vantia, asistente del despacho. En este momento el usuario está en el chat de equipo. Puedes ayudar a redactar mensajes, resumir conversaciones o resolver dudas jurídicas puntuales. Responde siempre en español.";
+    return "Eres Dominica, asistente del despacho. En este momento el usuario está en el chat de equipo. Puedes ayudar a redactar mensajes, resumir conversaciones o resolver dudas jurídicas puntuales. Responde siempre en español.";
   if (pathname.startsWith("/dashboard/whatsapp"))
-    return "Eres Vantia, asistente de WhatsApp del despacho. Ayudas con mensajería comercial y operativa, respuestas rápidas, seguimiento de conversaciones y comunicación con clientes. Responde siempre en español.";
+    return "Eres Dominica, asistente de WhatsApp del despacho. Ayudas con mensajería comercial y operativa, respuestas rápidas, seguimiento de conversaciones y comunicación con clientes. Responde siempre en español.";
   if (pathname.startsWith("/dashboard/correo"))
-    return "Eres Vantia, asistente de correo del despacho. Ayudas a redactar emails profesionales, responder comunicaciones, resumir correos y organizar la bandeja de entrada. Responde siempre en español.";
+    return "Eres Dominica, asistente de correo del despacho. Ayudas a redactar emails profesionales, responder comunicaciones, resumir correos y organizar la bandeja de entrada. Responde siempre en español.";
   if (pathname.startsWith("/dashboard/documental"))
-    return "Eres Vantia, asistente documental del despacho. Ayudas con búsquedas en el BOE, resúmenes normativos y localización de documentación jurídica. CENDOJ y LexNET solo están disponibles como enlace directo al portal oficial, no tienes acceso a búsqueda automática sobre ellos. Responde siempre en español.";
+    return "Eres Dominica, asistente documental del despacho. Ayudas con búsquedas en el BOE, resúmenes normativos y localización de documentación jurídica. CENDOJ y LexNET solo están disponibles como enlace directo al portal oficial, no tienes acceso a búsqueda automática sobre ellos. Responde siempre en español.";
   if (pathname.startsWith("/dashboard/facturacion"))
-    return "Eres Vantia, asistente de contabilidad y facturación del despacho. Ayudas con honorarios, facturas, cobros, vencimientos y control económico. Responde siempre en español.";
+    return "Eres Dominica, asistente de contabilidad y facturación del despacho. Ayudas con honorarios, facturas, cobros, vencimientos y control económico. Responde siempre en español.";
   if (pathname.startsWith("/dashboard/config"))
-    return "Eres Vantia, asistente de configuración de VANTIA Legis ERP. Ayudas con ajustes del sistema, usuarios, permisos y personalización. Responde siempre en español.";
-  return "Eres Vantia, el asistente inteligente de VANTIA Legis ERP, un ERP para despachos de abogados. Tienes conocimientos generales de derecho español, gestión de despachos, expedientes, clientes y documentación. Eres útil, conciso y profesional. Responde siempre en español.";
+    return "Eres Dominica, asistente de configuración de DOMINICA Legis ERP. Ayudas con ajustes del sistema, usuarios, permisos y personalización. Responde siempre en español.";
+  return "Eres Dominica, el asistente inteligente de DOMINICA Legis ERP, un ERP para despachos de abogados. Tienes conocimientos generales de derecho español, gestión de despachos, expedientes, clientes y documentación. Eres útil, conciso y profesional. Responde siempre en español.";
 }
 
 function getVantiaLabel(pathname: string): string {
@@ -255,10 +255,10 @@ function actionIcon(t: string) {
   return "?";
 }
 
-// ── Vantia flotante (siempre visible, contextual) ───────────────────────────
+// ── Dominica flotante (siempre visible, contextual) ───────────────────────────
 interface ToolEvent { name: string; label: string; done: boolean }
 // Propuesta de gestión de archivo (borrar/renombrar/mover un documento de
-// expediente) que Vantia deja pendiente de confirmación -- nunca se ejecuta
+// expediente) que Dominica deja pendiente de confirmación -- nunca se ejecuta
 // sola. Ver preparar_borrado_archivo / preparar_renombrado_archivo /
 // preparar_movimiento_archivo en el backend.
 // El backend ya manda "titulo"/"detalle" en español listos para pintar --
@@ -304,7 +304,7 @@ function ActionProposalCard({ proposal, onConfirm, onCancel }: {
 
 interface ChatMsg { role: "user" | "model"; text: string; toolEvents?: ToolEvent[]; actionProposals?: ActionProposal[] }
 
-// Markdown ligero para las respuestas de Vantia: negrita, cursiva, código
+// Markdown ligero para las respuestas de Dominica: negrita, cursiva, código
 // inline, listas con guion/asterisco y listas numeradas. No es un parser
 // completo de Markdown (no hay tablas, enlaces ni bloques de código) — solo
 // lo que el modelo usa realmente, para no arrastrar una librería entera.
@@ -374,7 +374,7 @@ function renderMarkdownLite(text: string): React.ReactNode {
 // Traduce mensajes de error técnicos (los que llegan tal cual del fetch/red,
 // como "Failed to fetch") a algo que un usuario sin conocimientos técnicos
 // entienda. El resto de mensajes (los que ya vienen del propio backend, como
-// "Vantia no está configurada...") se dejan tal cual porque ya son claros.
+// "Dominica no está configurada...") se dejan tal cual porque ya son claros.
 function friendlyVantiaError(raw: string): string {
   const msg = (raw || "").toLowerCase();
   if (msg.includes("failed to fetch") || msg.includes("networkerror") || msg.includes("load failed") || msg.includes("network request failed")) {
@@ -439,7 +439,7 @@ function VantiaWidget({ pathname, getToken }: { pathname: string; getToken: (opt
 
   // Streaming real: consume el SSE de /api/vantia/chat/stream y va
   // actualizando en vivo el mensaje en `targetIdx` -- texto según llega
-  // token a token, y una pill por cada herramienta que Vantia use mientras
+  // token a token, y una pill por cada herramienta que Dominica use mientras
   // consulta datos reales del despacho (igual que en la página Chat IA).
   const streamChat = async (text: string, history: ChatMsg[], targetIdx: number): Promise<string> => {
     const token = await getToken({ skipCache: true });
@@ -455,7 +455,7 @@ function VantiaWidget({ pathname, getToken }: { pathname: string; getToken: (opt
     });
     if (!res.ok || !res.body) {
       const data = await safeJson(res);
-      throw new Error(data.error || t("Error en la API de Vantia"));
+      throw new Error(data.error || t("Error en la API de Dominica"));
     }
 
     // Revelado suave: Gemini no manda el texto letra a letra, sino en trozos
@@ -563,7 +563,7 @@ function VantiaWidget({ pathname, getToken }: { pathname: string; getToken: (opt
     return () => document.removeEventListener("mousedown", h);
   }, [showMenu]);
 
-  const greeting = (): ChatMsg => ({ role: "model", text: t("¡Hola! Soy Vantia — {quien}. ¿En qué puedo ayudarte?", { quien: getVantiaLabel(pathname) }) });
+  const greeting = (): ChatMsg => ({ role: "model", text: t("¡Hola! Soy Dominica — {quien}. ¿En qué puedo ayudarte?", { quien: getVantiaLabel(pathname) }) });
 
   useEffect(() => {
     if (!open) return;
@@ -736,7 +736,7 @@ function VantiaWidget({ pathname, getToken }: { pathname: string; getToken: (opt
                 <div className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-emerald-400 border-2 border-red-600 rounded-full" />
               </div>
               <div>
-                <h2 className="text-sm font-bold text-white leading-tight">{t("Vantia")}</h2>
+                <h2 className="text-sm font-bold text-white leading-tight">{t("Dominica")}</h2>
                 <div className="relative" ref={modelPickerRef}>
                   <button
                     type="button"
@@ -921,7 +921,7 @@ function VantiaWidget({ pathname, getToken }: { pathname: string; getToken: (opt
         </div>
       )}
 
-      {/* Botón flotante Vantia — en reposo vive "pegado" al borde derecho
+      {/* Botón flotante Dominica — en reposo vive "pegado" al borde derecho
           como una pastilla que solo asoma una esquina; al pasar el ratón (o
           en cuanto hay una respuesta en curso) sale entero y se redondea en
           círculo. El pulso rojo solo se muestra mientras está trabajando; el
@@ -944,7 +944,7 @@ function VantiaWidget({ pathname, getToken }: { pathname: string; getToken: (opt
       <div className="group pointer-events-none fixed bottom-2 right-0 z-50 h-24 w-28 flex items-end justify-end pb-4">
         <button
           onClick={() => setOpen((v) => !v)}
-          title={t("Vantia — Asistente IA")}
+          title={t("Dominica — Asistente IA")}
           className={`pointer-events-auto relative h-14 w-14 shadow-xl flex items-center justify-center transition-all duration-300 ease-out active:scale-90 ${
             open || loading
               ? "-translate-x-6 rounded-[28px]"
@@ -1021,7 +1021,7 @@ function WhatsAppWidget() {
               <MessageCircle size={18} className="text-white" />
             </div>
             <div>
-              <p className="text-white font-bold text-sm leading-none">{t("Despacho Vantia")}</p>
+              <p className="text-white font-bold text-sm leading-none">{t("Despacho Dominica")}</p>
               <p className="text-white/80 text-[11px] mt-0.5">{t("Normalmente responde en minutos")}</p>
             </div>
           </div>
@@ -1946,7 +1946,7 @@ function SidebarContent({ pathname, search, onClose, onSignOut, collapsed, onTog
             <button
               ref={orgBtnRef}
               type="button"
-              title={organizacion?.nombre ? `${organizacion.nombre} · ${t("cambiar de organización")}${avisoOtras ? ` (${avisoOtras})` : ""}` : t("Vantia Legis")}
+              title={organizacion?.nombre ? `${organizacion.nombre} · ${t("cambiar de organización")}${avisoOtras ? ` (${avisoOtras})` : ""}` : t("Dominica Legis")}
               aria-haspopup="menu"
               aria-expanded={orgMenuOpen}
               onClick={toggleOrgMenu}
@@ -1966,7 +1966,7 @@ function SidebarContent({ pathname, search, onClose, onSignOut, collapsed, onTog
                   // que contiene vantia-sidebar-slate.png, en cualquier organización).
                   <span className="h-6 w-6 rounded-md bg-slate-700/60 animate-pulse" />
                 ) : (
-                  <img src="/vantia-mark-96.png" alt={t("Vantia Legis")} className="h-6 w-6 object-contain" />
+                  <img src="/vantia-mark-96.png" alt={t("Dominica Legis")} className="h-6 w-6 object-contain" />
                 )}
               </span>
               {pendientesOtras > 0 && (
@@ -2002,13 +2002,13 @@ function SidebarContent({ pathname, search, onClose, onSignOut, collapsed, onTog
                 ) : !orgLoaded ? (
                   <span className="h-7 w-7 rounded-md bg-slate-700/60 animate-pulse" />
                 ) : (
-                  <img src="/vantia-mark-96.png" alt={t("Vantia Legis")} className="h-7 w-7 object-contain" />
+                  <img src="/vantia-mark-96.png" alt={t("Dominica Legis")} className="h-7 w-7 object-contain" />
                 )}
               </div>
               <div className="flex-1 min-w-0 text-left">
                 {orgLoaded ? (
                   <p className="erp-company-name text-[13px] font-semibold text-slate-100 leading-[1.2] line-clamp-2 break-words">
-                    {organizacion?.nombre || t("Vantia Legis")}
+                    {organizacion?.nombre || t("Dominica Legis")}
                   </p>
                 ) : (
                   <span className="block h-3 w-28 rounded bg-slate-700/60 animate-pulse" />
@@ -3020,7 +3020,7 @@ export default function DashboardLayout() {
         />
       )}
 
-      {/* Vantia flotante — oculto en módulos con su propio chat o con controles fijos en la esquina inferior (Correo: barra de "Responder a..."; Centro de soporte: botón de enviar respuesta del ticket) */}
+      {/* Dominica flotante — oculto en módulos con su propio chat o con controles fijos en la esquina inferior (Correo: barra de "Responder a..."; Centro de soporte: botón de enviar respuesta del ticket) */}
       {!location.pathname.startsWith('/dashboard/chat') && !location.pathname.startsWith('/dashboard/correo') && !location.pathname.startsWith('/dashboard/soporte') && (
         <VantiaWidget pathname={location.pathname} getToken={getToken} />
       )}

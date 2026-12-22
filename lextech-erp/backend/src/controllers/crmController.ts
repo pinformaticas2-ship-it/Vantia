@@ -926,7 +926,7 @@ export async function moverOportunidadAEtapa(org: string, id: string, etapaId: s
   if (o.etapa_id === etapa.id) return { antes: anterior?.nombre || '', despues: etapa.nombre };
   const nueva = await guardarCambios(org, id, alEntrarEn(etapa), { etapa_id: o.etapa_id, estado: o.estado });
   if (!nueva) return { antes: anterior?.nombre || '', despues: etapa.nombre }; // alguien la movió a la vez: manda su cambio
-  await apuntar(org, id, 'etapa', `Automatización: ${anterior?.nombre || 'Sin etapa'} → ${etapa.nombre}`, { userId: null, nombre: 'Vantia' });
+  await apuntar(org, id, 'etapa', `Automatización: ${anterior?.nombre || 'Sin etapa'} → ${etapa.nombre}`, { userId: null, nombre: 'Dominica' });
   avisarResponsable(nueva, etapa);
   emitirOportunidad(org, 'crm.etapa', nueva, etapa.nombre, anterior?.nombre || null, null, profundidad + 1);
   return { antes: anterior?.nombre || '', despues: etapa.nombre };
@@ -956,7 +956,7 @@ export async function oportunidadDesdeReserva(org: string, r: {
       const actual = etapas.find((e: any) => e.id === o.etapa_id);
       const reunion = etapas.find((e: any) => ES_ETAPA_REUNION.test(e.nombre));
       await db.query(
-        `INSERT INTO crm_actividades (oportunidad_id, organizacion_id, tipo, texto, user_id, user_name) VALUES ($1,$2,'reunion',$3,NULL,'Vantia')`,
+        `INSERT INTO crm_actividades (oportunidad_id, organizacion_id, tipo, texto, user_id, user_name) VALUES ($1,$2,'reunion',$3,NULL,'Dominica')`,
         [o.id, org, `Ha reservado una cita: ${r.cuando}.${r.notas ? `\n${r.notas}` : ''}`],
       );
       // Solo hacia delante: si ya estaba más avanzada, no se le hace retroceder.
@@ -968,7 +968,7 @@ export async function oportunidadDesdeReserva(org: string, r: {
           [o.id, ...cols.map((c) => cambios[c])],
         )).rows[0];
         await db.query(
-          `INSERT INTO crm_actividades (oportunidad_id, organizacion_id, tipo, texto, user_id, user_name) VALUES ($1,$2,'etapa',$3,NULL,'Vantia')`,
+          `INSERT INTO crm_actividades (oportunidad_id, organizacion_id, tipo, texto, user_id, user_name) VALUES ($1,$2,'etapa',$3,NULL,'Dominica')`,
           [o.id, org, `${actual?.nombre || 'Sin etapa'} → ${reunion.nombre}`],
         );
         resultado = { o: nueva, etapa: reunion, anterior: actual?.nombre || null, nueva: false };
@@ -993,7 +993,7 @@ export async function oportunidadDesdeReserva(org: string, r: {
           auto.proxima_accion || null, auto.proxima_accion_at || null, etapa.embudo_id, etapa.id],
       )).rows[0];
       await db.query(
-        `INSERT INTO crm_actividades (oportunidad_id, organizacion_id, tipo, texto, user_id, user_name) VALUES ($1,$2,'etapa',$3,NULL,'Vantia')`,
+        `INSERT INTO crm_actividades (oportunidad_id, organizacion_id, tipo, texto, user_id, user_name) VALUES ($1,$2,'etapa',$3,NULL,'Dominica')`,
         [o.id, org, `Oportunidad creada al reservar una cita (${r.cuando}) en «${etapa.nombre}».`],
       );
       resultado = { o, etapa, anterior: null, nueva: true };
@@ -1038,7 +1038,7 @@ export async function aplicarReglasDeTiempo(): Promise<number> {
       [o.id, o.organizacion_id, o.etapa_id, ...cols.map((c) => cambios[c])],
     )).rows[0];
     if (!nueva) continue;
-    await apuntar(o.organizacion_id, o.id, 'etapa', `Automático: sin cambios en «${o.etapa_nombre}» → ${destino.nombre}`, { userId: null, nombre: 'Vantia' });
+    await apuntar(o.organizacion_id, o.id, 'etapa', `Automático: sin cambios en «${o.etapa_nombre}» → ${destino.nombre}`, { userId: null, nombre: 'Dominica' });
     avisarResponsable(nueva, destino);
     emitirOportunidad(o.organizacion_id, 'crm.etapa', nueva, destino.nombre, o.etapa_nombre, null);
     movidas++;

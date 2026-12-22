@@ -307,7 +307,7 @@ export async function enviarWhatsAppTexto(org: string, telefono: string, texto: 
     });
     await pool.query(
       `INSERT INTO whatsapp_messages (wa_message_id, client_id, direction, message_type, to_phone, body, status, sent_by_user_id, sent_by_user_name, organizacion_id, channel)
-       VALUES ($1,$2,'outbound','text',$3,$4,'sent','vantia-automatizaciones','Vantia · Automatización',$5,'whatsapp')`,
+       VALUES ($1,$2,'outbound','text',$3,$4,'sent','vantia-automatizaciones','Dominica · Automatización',$5,'whatsapp')`,
       [provider?.messages?.[0]?.id || null, clientId || null, to, texto, org],
     ).catch(() => {});
     return to;

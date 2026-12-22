@@ -601,7 +601,7 @@ export async function addOrganizacionMiembro(req: Request, res: Response) {
     const clerk = getClerk();
     const { data: users } = await clerk.users.getUserList({ emailAddress: [email] });
     if (!users || users.length === 0) {
-      return err(res, 'No existe ningún usuario con ese email. Debe haber iniciado sesión al menos una vez en Vantia antes de poder añadirlo.', 404);
+      return err(res, 'No existe ningún usuario con ese email. Debe haber iniciado sesión al menos una vez en Dominica antes de poder añadirlo.', 404);
     }
     const targetUserId = users[0].id;
 

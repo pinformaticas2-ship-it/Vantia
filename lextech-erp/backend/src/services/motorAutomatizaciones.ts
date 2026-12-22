@@ -15,7 +15,7 @@ import crypto from 'crypto';
 // de acción, unidos por conexiones. Lo edita el lienzo de Ajustes →
 // Automatizaciones.
 //
-// Disparadores por evento: el resto de Vantia llama a emitirEvento(org, …).
+// Disparadores por evento: el resto de Dominica llama a emitirEvento(org, …).
 // Disparadores que se buscan (plazos, facturas vencidas, correo recibido):
 // el programador los revisa cada pocos minutos; cada cosa dispara una vez.
 // «Esperar» guarda dónde se quedó y el programador lo reanuda a su hora.
@@ -336,7 +336,7 @@ async function ejecutarNodo(org: string, flujoId: string, n: Nodo, ctx: any, pru
       if (prueba) return R('Se avisaría a {n} persona(s): «{titulo}»', { n: ids.length, titulo });
       const cuerpo = rellenar(c.mensaje || '', ctx);
       const url = /^\/[a-z]/i.test(String(c.enlace || '')) ? String(c.enlace) : '/dashboard';
-      // En la campana de Vantia siempre; además, push a quien lo tenga activado.
+      // En la campana de Dominica siempre; además, push a quien lo tenga activado.
       await pool.query(
         `INSERT INTO avisos_internos (organizacion_id, user_id, titulo, cuerpo, url) SELECT $1, u, $3, $4, $5 FROM unnest($2::text[]) AS u`,
         [org, ids, titulo.slice(0, 300), cuerpo.slice(0, 2000) || null, url],
@@ -393,7 +393,7 @@ async function ejecutarNodo(org: string, flujoId: string, n: Nodo, ctx: any, pru
       if (!rows.length) throw F('El canal del chat ya no existe.');
       const texto = rellenar(c.texto, ctx).slice(0, 4000);
       if (prueba) return R('Se escribiría en #{canal}: «{texto}»', { canal: rows[0].nombre, texto: texto.slice(0, 80) });
-      await pool.query(`INSERT INTO chat_mensajes (canal_id, user_id, user_name, contenido) VALUES ($1, 'vantia-automatizaciones', 'Vantia · Automatización', $2)`, [rows[0].id, texto]);
+      await pool.query(`INSERT INTO chat_mensajes (canal_id, user_id, user_name, contenido) VALUES ($1, 'vantia-automatizaciones', 'Dominica · Automatización', $2)`, [rows[0].id, texto]);
       return R('Mensaje en #{canal}', { canal: rows[0].nombre });
     }
     case 'enviar_whatsapp': {
@@ -434,7 +434,7 @@ async function ejecutarNodo(org: string, flujoId: string, n: Nodo, ctx: any, pru
       const host = new URL(url).host;
       if (prueba) return R('Se enviarían los datos a {host}', { host });
       const r = await fetch(url, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': 'Vantia-Automatizaciones' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': 'Dominica-Automatizaciones' },
         body: JSON.stringify({ evento: ctx?._evento, datos: Object.fromEntries(Object.entries(ctx || {}).filter(([k]) => !k.startsWith('_'))) }),
         signal: AbortSignal.timeout(8000), redirect: 'error',
       });
@@ -452,7 +452,7 @@ async function ejecutarNodo(org: string, flujoId: string, n: Nodo, ctx: any, pru
         : c.formato === 'opciones' ? `Responde SOLO con una de estas opciones, escrita igual: ${String(c.opciones || '').split(',').map((x: string) => x.trim()).filter(Boolean).join(' | ')}.`
         : 'Responde solo con el resultado pedido, sin saludos ni explicaciones.';
       const datos = JSON.stringify(Object.fromEntries(Object.entries(ctx || {}).filter(([k]) => !k.startsWith('_'))), null, 1).slice(0, 6000);
-      const sistema = `Eres Vantia, la IA del despacho «${valorDe(ctx, 'despacho.nombre')}». Trabajas dentro de una automatización: tu respuesta se usará tal cual en los pasos siguientes. ${formato} Responde en español salvo que te pidan otro idioma.${skill ? `\n\nInstrucciones del despacho:\n${skill}` : ''}`;
+      const sistema = `Eres Dominica, la IA del despacho «${valorDe(ctx, 'despacho.nombre')}». Trabajas dentro de una automatización: tu respuesta se usará tal cual en los pasos siguientes. ${formato} Responde en español salvo que te pidan otro idioma.${skill ? `\n\nInstrucciones del despacho:\n${skill}` : ''}`;
       const prompt = `${rellenar(c.instrucciones, ctx)}\n\nDatos de lo que ha pasado (JSON):\n${datos}`;
       let autor: string | null = null;
       if (c.conDatos) { const { rows } = await pool.query(`SELECT created_by FROM automatizaciones_flujos WHERE id = $1`, [flujoId]).catch(() => ({ rows: [] as any[] })); autor = rows[0]?.created_by || null; }
@@ -668,7 +668,7 @@ export async function probarFlujo(org: string, flujo: Flujo, muestraId?: string 
 }
 
 /**
- * Lo llama el resto de Vantia cuando pasa algo. Nunca lanza ni hace esperar:
+ * Lo llama el resto de Dominica cuando pasa algo. Nunca lanza ni hace esperar:
  * las automatizaciones no pueden romper lo que las dispara.
  */
 export function emitirEvento(org: string | null | undefined, evento: string, datos: any, actorId?: string | null): void {
@@ -780,7 +780,7 @@ function colocar(flujo: Flujo): Flujo {
 
 export async function generarFlujoConIA(org: string, descripcion: string, opts: { modelo?: string; actual?: Flujo | null; eventoFijo?: string | null; extra?: { miembros: any[]; canales: any[]; etapas: any[] } }): Promise<{ nombre: string; descripcion: string; flujo: Flujo; avisos: string[] }> {
   const disp = Object.entries(DISPARADORES).map(([k, d]) => `- ${k}: ${d.etiqueta}. Datos: ${d.variables.map((v) => '{' + v.clave + '}').join(' ')}`).join('\n');
-  const sistema = `Diseñas automatizaciones para Vantia, el programa de gestión de un despacho de abogados español. Devuelves SOLO un JSON:
+  const sistema = `Diseñas automatizaciones para Dominica, el programa de gestión de un despacho de abogados español. Devuelves SOLO un JSON:
 { "nombre": "...", "descripcion": "...", "nodos": [{ "id": "corto", "tipo": "...", "config": {...} }], "aristas": [{ "de": "id", "a": "id", "rama": "si"|"no"|null }] }
 Reglas: exactamente un nodo "disparador" (el primero); nada apunta al disparador; ids cortos y únicos; textos en español, claros y profesionales; en los textos puedes usar los datos del disparador entre llaves, solo los de su lista; no inventes ids de personas, canales ni etapas: usa solo los de las listas de abajo (si falta uno, deja ese campo vacío).
 

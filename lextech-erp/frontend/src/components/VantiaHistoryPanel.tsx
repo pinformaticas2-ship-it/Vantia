@@ -25,7 +25,7 @@ const STATUS_LABEL: Record<string, { label: string; cls: string }> = {
   expired:   { label: 'caducada',               cls: 'bg-slate-100 text-slate-400' },
 };
 
-// Trazabilidad de la IA: cada herramienta que Vantia ejecuta (lectura o
+// Trazabilidad de la IA: cada herramienta que Dominica ejecuta (lectura o
 // propuesta) se registra en vantia_tool_log en el backend; este modal es el
 // único lugar donde el despacho puede verlo -- antes solo quedaba rastro de
 // las acciones YA confirmadas, en activity_log/Trazabilidad, no de lo que la
@@ -63,7 +63,7 @@ export function VantiaHistoryModal({ getToken, onClose }: {
       >
         <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">{t("Historial de Vantia")}</h3>
+            <h3 className="text-sm font-bold text-slate-900">{t("Historial de Dominica")}</h3>
             <p className="text-xs text-slate-400">{t("Todo lo que la IA ha consultado o propuesto en este despacho.")}</p>
           </div>
           <div className="flex items-center gap-2">

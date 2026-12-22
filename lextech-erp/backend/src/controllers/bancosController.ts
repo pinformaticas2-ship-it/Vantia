@@ -1,4 +1,4 @@
-// ── Movimientos bancarios en Vantia (09/12/2026) ─────────────────────────────
+// ── Movimientos bancarios en Dominica (09/12/2026) ─────────────────────────────
 // Tesorería → Cuentas bancarias. Los movimientos de las cuentas del despacho
 // se importan del extracto del banco (Norma 43 o Excel/CSV) y se gestionan
 // aquí: se asignan a un expediente o a una factura (que queda cobrada), se

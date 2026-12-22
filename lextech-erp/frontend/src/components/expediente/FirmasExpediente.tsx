@@ -7,7 +7,7 @@ import { aviso, confirmar } from "../../lib/avisos";
 import { t } from "../../lib/i18n";
 
 // ── Firma de documentos del expediente (01/12/2026) ─────────────────────────
-// Se elige un documento del expediente (Word o PDF) y a quién se manda. Vantia
+// Se elige un documento del expediente (Word o PDF) y a quién se manda. Dominica
 // genera un enlace personal (y lo envía por correo con la cuenta del despacho
 // si se pide); quien firma lo lee y firma con el dedo o el ratón, y el PDF
 // firmado —con su hoja de evidencias— aparece solo en los adjuntos.

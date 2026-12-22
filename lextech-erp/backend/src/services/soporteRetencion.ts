@@ -79,7 +79,7 @@ async function avisarPendientes(): Promise<void> {
          El recuento mensual de tickets cerrados se conserva aunque se borren los tickets.
          Si alguno no debe borrarse, reábrelo antes de esa fecha.
        </p>`,
-      'También puedes descargar el CSV desde Vantia → Centro de soporte.',
+      'También puedes descargar el CSV desde Dominica → Centro de soporte.',
     );
     const csv = await buildTicketsCsv(tickets);
     const hoy = new Date().toISOString().slice(0, 10);

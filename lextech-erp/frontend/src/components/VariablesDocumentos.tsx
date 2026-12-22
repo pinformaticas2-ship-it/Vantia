@@ -10,7 +10,7 @@ import { refVariable, traducirErrorFormula } from '../lib/formulasVariables';
 
 // ── Ajustes → Mi Despacho → Variables de documentos (25/11/2026) ─────────────
 // Las variables son los «Campos» de las plantillas Word («Empresa_Nombre»,
-// «Contrarios_Nombre»...). Aquí se ve de dónde saca Vantia cada una y el
+// «Contrarios_Nombre»...). Aquí se ve de dónde saca Dominica cada una y el
 // despacho puede desactivarla, darle un valor fijo o crear las suyas.
 // Backend: routes/plantillas.ts (/api/plantillas/variables) y resolverValor.
 
@@ -39,7 +39,7 @@ const cambiada = (v: Variable) => v.tipo === 'propia' || !v.activa || v.modo !==
 
 /** De dónde sale hoy la variable, en una frase. */
 function origen(v: Variable): { texto: string; valor?: string; tono: string } {
-  if (!v.activa) return { texto: t('Desactivada: Vantia no la rellena'), tono: 'text-slate-400' };
+  if (!v.activa) return { texto: t('Desactivada: Dominica no la rellena'), tono: 'text-slate-400' };
   if (v.modo === 'fijo') return { texto: t('Valor fijo:'), valor: v.valor || t('(vacío)'), tono: 'text-sky-700' };
   if (v.modo === 'formula') return { texto: t('Fórmula:'), valor: v.valor, tono: 'text-fuchsia-700' };
   if (v.modo === 'expediente') {
@@ -122,9 +122,9 @@ export default function VariablesDocumentos() {
     const propia = v.tipo === 'propia';
     setNueva({
       etiqueta: t('{nombre} (copia)', { nombre: v.etiqueta }),
-      // "Copia_…" nunca choca con los nombres de Vantia/MN (Empresa_, Clientes_…).
+      // "Copia_…" nunca choca con los nombres de Dominica/MN (Empresa_, Clientes_…).
       nombre: `Copia_${v.nombre}`.replace(/[^\p{L}\p{N}_ºª]+/gu, '_').replace(/_+/g, '_').replace(/_$/, '').slice(0, 80),
-      // Las de Vantia se copian como fórmula que las usa: así se pueden transformar.
+      // Las de Dominica se copian como fórmula que las usa: así se pueden transformar.
       modo: propia ? (v.modo as Inicial['modo']) : v.modo === 'fijo' ? 'fijo' : 'formula',
       valor: propia || v.modo === 'fijo' || v.modo === 'formula' ? v.valor : `{${refVariable(v.nombre)}}`,
       formato: v.formato || null,
@@ -257,7 +257,7 @@ function Fila({ v, puede, ocupado, editando, onEditar, onGuardar, onActiva, onBo
 
   const opciones: [Modo, string][] = propia
     ? [['fijo', 'Valor fijo para todos los documentos'], ['expediente', 'Se rellena en cada expediente'], ['formula', 'Calculada con una fórmula (a partir de otros datos)']]
-    : [['auto', v.automatica || v.despacho ? 'Automático (de Vantia)' : 'Normal (se escribe en cada expediente)'], ['fijo', 'Valor fijo para todos los documentos'], ['formula', 'Calculada con una fórmula (a partir de otros datos)']];
+    : [['auto', v.automatica || v.despacho ? 'Automático (de Dominica)' : 'Normal (se escribe en cada expediente)'], ['fijo', 'Valor fijo para todos los documentos'], ['formula', 'Calculada con una fórmula (a partir de otros datos)']];
 
   return (
     <div className={`px-3 py-2.5 ${v.activa ? '' : 'bg-slate-50/60'}`}>
@@ -316,11 +316,11 @@ function Fila({ v, puede, ocupado, editando, onEditar, onGuardar, onActiva, onBo
               className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-red-300" />
           )}
           {modo === 'fijo' && !propia && (v.automatica || v.despacho) && (
-            <p className="text-xs text-slate-500">{t('Este valor manda sobre lo que tenga Vantia en sus fichas, en todos los expedientes.')}</p>
+            <p className="text-xs text-slate-500">{t('Este valor manda sobre lo que tenga Dominica en sus fichas, en todos los expedientes.')}</p>
           )}
           {modo === 'formula' && <EditorFormula valor={formula} onChange={setFormula} nombre={v.nombre} />}
           {modo === 'formula' && !propia && (
-            <p className="text-xs text-slate-500">{t('Dentro de la fórmula, «{nombre}» es lo que traería Vantia sin la fórmula.', { nombre: v.nombre })}</p>
+            <p className="text-xs text-slate-500">{t('Dentro de la fórmula, «{nombre}» es lo que traería Dominica sin la fórmula.', { nombre: v.nombre })}</p>
           )}
           {modo === 'expediente' && propia && <EditorFormato formato={formato} onChange={setFormato} />}
           <div className="flex flex-wrap items-center gap-2">
@@ -386,7 +386,7 @@ function NuevaVariable({ inicial, onCerrar, onCreada }: { inicial: Partial<Inici
         <div className="flex items-start justify-between gap-3">
           <div>
             <h4 className="text-base font-bold text-slate-800">{t('Nueva variable')}</h4>
-            <p className="text-xs text-slate-500 mt-0.5">{t('Para datos que Vantia no guarda: un horario, una cláusula que repetís, el nombre del juez…')}</p>
+            <p className="text-xs text-slate-500 mt-0.5">{t('Para datos que Dominica no guarda: un horario, una cláusula que repetís, el nombre del juez…')}</p>
           </div>
           <button type="button" onClick={onCerrar} className="h-8 w-8 shrink-0 rounded-lg text-slate-400 hover:bg-slate-100 flex items-center justify-center"><X size={16} /></button>
         </div>

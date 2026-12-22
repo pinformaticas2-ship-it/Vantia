@@ -40,7 +40,7 @@ export default function ElegirCarpetaDrive({ onElegir, onCerrar }: {
         <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-slate-100">
           <div>
             <p className="text-base font-bold text-slate-900">{t("Elige la carpeta de plantillas")}</p>
-            <p className="text-xs text-slate-500">{t("Vantia leerá las plantillas de Word de esa carpeta y sus subcarpetas.")}</p>
+            <p className="text-xs text-slate-500">{t("Dominica leerá las plantillas de Word de esa carpeta y sus subcarpetas.")}</p>
           </div>
           <button type="button" onClick={onCerrar} aria-label={t("Cerrar")} className="h-8 w-8 rounded-lg text-slate-400 hover:text-slate-700 flex items-center justify-center"><X size={16} /></button>
         </div>

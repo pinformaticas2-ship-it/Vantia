@@ -179,7 +179,7 @@ async function getGmailAccessTokenInfo(profileId: string, uid: string, organizac
       return { token: tokenData.access_token, expiry };
     } catch (e: any) {
       if (e?.googleError === 'invalid_grant' || e?.googleError === 'unauthorized_client') {
-        const msg = 'Google ya no da permiso a Vantia para leer este Gmail (se retiró el acceso o cambió la contraseña). Vuelve a conectar la cuenta.';
+        const msg = 'Google ya no da permiso a Dominica para leer este Gmail (se retiró el acceso o cambió la contraseña). Vuelve a conectar la cuenta.';
         await pool.query(`UPDATE email_oauth_profiles SET auth_error=$2, auth_error_at=NOW() WHERE id=$1`, [profileId, msg]).catch(() => {});
         throw Object.assign(new Error(msg), { code: 401, reconectar: true });
       }
@@ -209,7 +209,7 @@ export async function renovarTokenGmail(req: Request, res: Response) {
     await pool.query(`UPDATE email_oauth_profiles SET last_used_at=NOW() WHERE id=$1`, [req.params.id]).catch(() => {});
     return ok(res, { access_token: token, expires_in: Math.max(60, Math.floor((expiry.getTime() - Date.now()) / 1000)) });
   } catch (e: any) {
-    // 409 y no 401: el 401 lo reintenta el navegador como sesión de Vantia caducada.
+    // 409 y no 401: el 401 lo reintenta el navegador como sesión de Dominica caducada.
     return res.status(e?.code === 404 ? 404 : e?.code === 503 ? 503 : 409)
       .json({ success: false, error: e.message, reconectar: Boolean(e?.reconectar) });
   }
@@ -610,7 +610,7 @@ async function guardarTextoDeConservados(opts: { accountId?: string; acc?: any; 
   }
 }
 
-/** Revoca el permiso en Google, salvo que otro usuario de Vantia tenga
+/** Revoca el permiso en Google, salvo que otro usuario de Dominica tenga
  *  conectado ese mismo Gmail: el permiso es de la cuenta de Google y
  *  revocarlo le desconectaría también a él. */
 async function revocarPermisoGoogle(email: string, refreshTokenEnc: string | null, accessTokenEnc: string | null) {
@@ -653,7 +653,7 @@ export async function deleteOAuthProfile(req: Request, res: Response) {
     } finally {
       client.release();
     }
-    // Después de quitarlo de Vantia (si Google no responde, la cuenta ya está fuera igualmente).
+    // Después de quitarlo de Dominica (si Google no responde, la cuenta ya está fuera igualmente).
     void revocarPermisoGoogle(perfil.email, perfil.refresh_token_enc, perfil.access_token_enc);
     return ok(res, { id, conservados });
   } catch (e: any) {
@@ -1172,7 +1172,7 @@ async function loadKnownImapUids(accountId: string, folder: string): Promise<Set
   return new Set<number>(rows.map((r: any) => Number(r.uid)));
 }
 
-/** Quita de Vantia los correos de una carpeta que ya no están en el servidor
+/** Quita de Dominica los correos de una carpeta que ya no están en el servidor
  *  (borrados o movidos a otra carpeta, que entrarán por esa otra), como hace
  *  Thunderbird. Solo con la lista completa y coherente de UID del servidor;
  *  nunca borra un correo vinculado a un expediente o a un cliente. */
@@ -1321,7 +1321,7 @@ async function recordSyncWarning(acc: any, warnings: string[]) {
 
 // ── Sondeo completo del buzón ("Diagnosticar buzón") ─────────────────────────
 // Recorre todas las carpetas del servidor, compara cada una con lo guardado en
-// Vantia, repara al momento las que estén atrasadas (descarga por tandas hasta
+// Dominica, repara al momento las que estén atrasadas (descarga por tandas hasta
 // tener su último mensaje) y guarda el informe en email_accounts.probe_report.
 // Se lanza al añadir una cuenta, al arrancar el servidor si no hay sondeo
 // reciente, y a mano desde Correo.
@@ -1341,7 +1341,7 @@ export async function probeImapAccount(acc: any, opts: { repair?: boolean } = {}
     const { capabilities, folders } = await withTimeout(client.probeAll(imapSyncSince()), 5 * 60_000, 'sondeo de carpetas')
       .catch((e) => { client.forceClose(); throw e; });
     report.capabilities = capabilities;
-    // Carpetas que Vantia muestra/sincroniza (suscritas + sistema).
+    // Carpetas que Dominica muestra/sincroniza (suscritas + sistema).
     const visibles = new Set((await withTimeout(client.listFolders(), LIST_TIMEOUT_MS, 'listar carpetas')).map((f) => f.path));
 
     for (const f of folders) {
@@ -1582,7 +1582,7 @@ export async function getMessages(req: Request, res: Response) {
     }
 
     if (folder.startsWith('ETQ:')) {
-      // Etiqueta de Vantia (27/11/2026): los correos de este buzón que la llevan.
+      // Etiqueta de Dominica (27/11/2026): los correos de este buzón que la llevan.
       // Solo etiquetas de esta persona y organización.
       params.push(folder.slice(4));
       conditions.push(`e.id IN (SELECT x.email_id FROM correo_etiquetas_emails x JOIN correo_etiquetas ce ON ce.id = x.etiqueta_id
@@ -1888,12 +1888,12 @@ export async function deleteMessage(req: Request, res: Response) {
     const row = rows[0];
 
     // ── Borrar primero en el servidor de correo (17/12/2026) ──
-    // Antes se marcaba como borrado en Vantia y el servidor se intentaba "si
+    // Antes se marcaba como borrado en Dominica y el servidor se intentaba "si
     // se podía", callando el fallo: el correo seguía en la bandeja del
     // servidor y la siguiente sincronización lo volvía a traer. Además se
     // movía a una carpeta «Trash» fija que en muchos buzones no existe
     // («INBOX.Papelera», «Deleted Items»…). Ahora, si el servidor no lo borra,
-    // Vantia tampoco y se dice por qué.
+    // Dominica tampoco y se dice por qué.
     if (row.gmail_profile_id && row.gmail_message_id) {
       try {
         const accessToken = await getGmailAccessToken(row.gmail_profile_id, uid, (req as any).organizacionId);
@@ -1977,7 +1977,7 @@ export async function deleteMessage(req: Request, res: Response) {
       return ok(res, { id, deleted: true, permanent, folder: permanent ? null : papelera });
     }
 
-    // Copia interna sin servidor detrás (p. ej. enviado guardado solo en Vantia).
+    // Copia interna sin servidor detrás (p. ej. enviado guardado solo en Dominica).
     if (permanent) await pool.query(`DELETE FROM emails WHERE id=$1 AND user_id=$2`, [id, uid]);
     else await pool.query(`UPDATE emails SET folder='Trash' WHERE id=$1 AND user_id=$2`, [id, uid]);
     return ok(res, { id, deleted: true, permanent });
@@ -1999,10 +1999,10 @@ export async function emptyTrash(req: Request, res: Response) {
       return err(res, 'El servidor de correo rechazó la contraseña de esta cuenta. Actualízala en Correo para poder vaciar la papelera.', 409);
     }
 
-    // Antes solo se borraba en Vantia: la papelera del servidor seguía llena y
+    // Antes solo se borraba en Dominica: la papelera del servidor seguía llena y
     // la siguiente sincronización la volvía a traer entera. Ahora se vacía en
     // el servidor, salvo los correos vinculados a un expediente, cliente o
-    // vista, que se conservan (en Vantia y en el servidor).
+    // vista, que se conservan (en Dominica y en el servidor).
     const client = new ImapClient({
       host: acc.imap_host, port: acc.imap_port, secure: acc.imap_secure,
       user: acc.username, password: decryptPassword(acc.password_enc),
@@ -2075,9 +2075,9 @@ async function guardarEnEnviadosImap(acc: any, raw: Buffer): Promise<string | nu
 }
 
 /** Copia de lo enviado (13/10/2026): en la carpeta "Enviados" REAL del buzón
- *  (antes solo en una carpeta interna de Vantia: desde Outlook/webmail no se
+ *  (antes solo en una carpeta interna de Dominica: desde Outlook/webmail no se
  *  veía lo enviado). Luego se sincroniza esa carpeta para que aparezca ya en
- *  Vantia con su UID real, sin duplicados. Si no se puede (sin carpeta de
+ *  Dominica con su UID real, sin duplicados. Si no se puede (sin carpeta de
  *  enviados, servidor caído...), se guarda la copia interna como antes:
  *  nunca se pierde. */
 async function guardarCopiaEnviada(acc: any, uid: string, m: {

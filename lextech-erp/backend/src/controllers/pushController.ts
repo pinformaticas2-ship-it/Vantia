@@ -118,7 +118,7 @@ export async function testPush(req: Request, res: Response) {
     if (!rows[0].n) return res.status(400).json({ error: 'No tienes ningún dispositivo con los avisos activados.' });
     await sendPushToUser(userId, {
       title: 'Aviso de prueba',
-      body: 'Si ves esto, los avisos de Vantia te llegan a este dispositivo.',
+      body: 'Si ves esto, los avisos de Dominica te llegan a este dispositivo.',
       url: '/dashboard/config?section=notificaciones',
       tag: `prueba-${Date.now()}`,
     });
