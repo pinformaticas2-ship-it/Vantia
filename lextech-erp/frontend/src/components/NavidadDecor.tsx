@@ -1,12 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import ElfoRegalo from "./ElfoRegalo";
+import { useAuth, useUser } from "@clerk/clerk-react";
+import { apiFetch } from "../lib/api";
+import { t } from "../lib/i18n";
 
 // Decoración de Navidad del dashboard (2 dic → 6 ene, cada año, en hora de Madrid):
 //  · 2–23 dic   Navidad: nieve, guirnalda de luces, gorro de Papá Noel en el
 //               asistente y cuenta atrás para Nochebuena. Una vez al día entra un
 //               elfo corriendo con un regalo (components/ElfoRegalo.tsx), hasta el 30 dic.
-//  · 22 dic     Lotería de Navidad: además, un bombo girando y bolas rodando.
+//  · 22 dic     Lotería de Navidad: además, un bombo girando y bolas rodando. Al hacer
+//               clic gira rápido y suelta tu número de la suerte (fijo para cada
+//               persona ese año), que se puede compartir en el chat para la porra.
+//               El cartel va en directo durante el sorteo (9:00–14:00) con enlace a RTVE.
 //  · 24 dic     Nochebuena: además, el trineo de Papá Noel cruza la cabecera.
 //  · 25 dic     Navidad (día): como Nochebuena, con "¡Feliz Navidad!".
 //  · 26–30 dic  Entre fiestas: nieve, luces y cuenta atrás para Nochevieja.
@@ -132,6 +138,10 @@ const ESTILOS = `
   }
   .vn-girar    { animation: vn-girar 4s linear infinite; transform-origin: center; transform-box: fill-box; }
   .vn-rodar    { animation: vn-girar 1.4s linear infinite reverse; }
+  @keyframes vn-bola-cae { 0% { transform: translateY(0) scale(.6); opacity: 0; } 25% { opacity: 1; } 70% { transform: translateY(34px) scale(1); } 85% { transform: translateY(26px); } 100% { transform: translateY(34px); } }
+  .vn-bola-cae { animation: vn-bola-cae .8s ease-in forwards; }
+  @keyframes vn-decimo { from { transform: translate(-50%, -6px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+  .vn-decimo { animation: vn-decimo .25s ease-out; }
   .vn-despegar { animation: vn-despegar 1.1s ease-in forwards; }
   /* Balanceo del elfo colgado (mismas clases que la araña de Halloween) */
   @keyframes vantia-spider-drop {
@@ -451,26 +461,103 @@ function Bola({ n, tam }: { n: string; tam: number }) {
   );
 }
 
+// Número de la suerte de cada persona: 5 cifras, siempre el mismo para esa
+// persona ese año (sale de su id), así cada uno tiene "su" número para la porra.
+function numeroDeLaSuerte(userId: string, y: number): string {
+  let h = 2166136261;
+  for (const ch of `${userId}|${y}|loteria`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return String((h >>> 0) % 100000).padStart(5, "0");
+}
+
 function Loteria() {
+  const { user } = useUser();
+  const { getToken } = useAuth();
+  const y = hoyMadrid().y;
+  const numero = useMemo(() => numeroDeLaSuerte(user?.id || "anonimo", y), [user?.id, y]);
+  const [fase, setFase] = useState<"quieto" | "girando" | "cayendo" | "visto">("quieto");
+  const [canales, setCanales] = useState<{ id: string; nombre: string }[] | null>(null);
+  const [enviado, setEnviado] = useState<string>("");
+  const [error, setError] = useState("");
+
+  const girar = () => {
+    if (fase === "girando" || fase === "cayendo") return;
+    setEnviado(""); setError(""); setCanales(null);
+    setFase("girando");
+    setTimeout(() => setFase("cayendo"), 1700);
+    setTimeout(() => setFase("visto"), 2500);
+  };
+  const elegirCanal = async () => {
+    setError("");
+    const r = await apiFetch("/api/chat/canales", { getToken }).catch(() => null);
+    const lista: any[] = Array.isArray(r) ? r : Array.isArray(r?.data) ? r.data : [];
+    setCanales(lista
+      .map((c) => ({ id: c.id, nombre: c.tipo === "directo" ? (c.dm_target_user_name || c.nombre) : `# ${c.nombre}`, dm: c.tipo === "directo" }))
+      .sort((a, b) => Number(a.dm) - Number(b.dm))
+      .slice(0, 12));
+  };
+  const compartir = async (c: { id: string; nombre: string }) => {
+    setError("");
+    const r = await apiFetch(`/api/chat/canales/${c.id}/mensajes`, {
+      getToken, method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ contenido: t("Mi número para la porra de la Lotería de Navidad es el {n}. ¡Suerte a todos!", { n: numero }) }),
+    }).catch(() => null);
+    if (r && r.success !== false && !r.error) { setEnviado(c.nombre); setCanales(null); }
+    else setError(r?.error || t("No se pudo enviar el mensaje."));
+  };
+
   return (
     <>
-      <div aria-hidden="true" style={{ marginTop: 0 }} className="pointer-events-none absolute left-[52%] top-7 z-10 select-none">
-        <svg width="62" height="66" viewBox="0 0 62 66">
-          {/* Soporte */}
-          <path d="M14 62 L31 34 L48 62" stroke="#a16207" strokeWidth="3" fill="none" strokeLinecap="round" />
-          <path d="M8 63 L54 63" stroke="#a16207" strokeWidth="3" strokeLinecap="round" />
-          {/* Bombo dorado girando, con bolas dentro */}
-          <g className="vn-girar">
-            <circle cx="31" cy="30" r="22" fill="#fef3c7" fillOpacity=".5" stroke="#d4a017" strokeWidth="2.5" />
-            {[0, 30, 60, 90, 120, 150].map((a) => (
-              <line key={a} x1="31" y1="8" x2="31" y2="52" stroke="#d4a017" strokeWidth="1.1" transform={`rotate(${a} 31 30)`} />
-            ))}
-            {[[24, 36], [36, 40], [30, 22], [40, 28], [22, 26]].map(([x, y], i) => (
-              <circle key={i} cx={x} cy={y} r="3.2" fill="#fff" stroke="#d4a017" strokeWidth=".8" />
-            ))}
-          </g>
-          <circle cx="31" cy="30" r="3" fill="#a16207" />
-        </svg>
+      <div style={{ marginTop: 0 }} className="absolute left-[52%] top-7 z-20 select-none">
+        <button type="button" onClick={girar} title={t("Gira el bombo")} aria-label={t("Gira el bombo y descubre tu número de la suerte")}
+          className="group relative block cursor-pointer rounded-full outline-none focus-visible:ring-2 focus-visible:ring-amber-400">
+          <svg width="62" height="66" viewBox="0 0 62 66" className="transition-transform group-hover:scale-105">
+            {/* Soporte */}
+            <path d="M14 62 L31 34 L48 62" stroke="#a16207" strokeWidth="3" fill="none" strokeLinecap="round" />
+            <path d="M8 63 L54 63" stroke="#a16207" strokeWidth="3" strokeLinecap="round" />
+            {/* Bombo dorado girando, con bolas dentro (rápido al hacer clic) */}
+            <g className="vn-girar" style={fase === "girando" ? { animationDuration: ".35s" } : undefined}>
+              <circle cx="31" cy="30" r="22" fill="#fef3c7" fillOpacity=".5" stroke="#d4a017" strokeWidth="2.5" />
+              {[0, 30, 60, 90, 120, 150].map((a) => (
+                <line key={a} x1="31" y1="8" x2="31" y2="52" stroke="#d4a017" strokeWidth="1.1" transform={`rotate(${a} 31 30)`} />
+              ))}
+              {[[24, 36], [36, 40], [30, 22], [40, 28], [22, 26]].map(([x, yy], i) => (
+                <circle key={i} cx={x} cy={yy} r="3.2" fill="#fff" stroke="#d4a017" strokeWidth=".8" />
+              ))}
+            </g>
+            <circle cx="31" cy="30" r="3" fill="#a16207" />
+          </svg>
+          {fase === "quieto" && (
+            <span className="pointer-events-none absolute left-1/2 top-full mt-1 -translate-x-1/2 whitespace-nowrap rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 opacity-0 ring-1 ring-amber-200 transition-opacity group-hover:opacity-100">
+              {t("¡Gíralo!")}
+            </span>
+          )}
+        </button>
+        {fase === "cayendo" && (
+          <div className="vn-bola-cae pointer-events-none absolute left-[19px] top-[40px]"><Bola n="" tam={24} /></div>
+        )}
+        {fase === "visto" && (
+          <div className="vn-decimo absolute left-1/2 top-[74px] w-64 -translate-x-1/2 rounded-xl border border-amber-300 bg-[#fffaf0] p-3 text-center shadow-lg">
+            <button type="button" onClick={() => setFase("quieto")} className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-700" aria-label={t("Cerrar")}>×</button>
+            <p className="text-[11px] font-medium text-amber-700">{t("Tu número de la suerte")}</p>
+            <p className="my-1 font-mono text-3xl font-bold tracking-[0.18em] text-amber-900">{numero}</p>
+            <p className="text-[11px] leading-snug text-slate-500">{t("Es tuyo todo el año: el mismo cada vez que gires el bombo.")}</p>
+            {enviado ? (
+              <p className="mt-2 text-xs font-medium text-emerald-700">{t("Enviado a {c}", { c: enviado })}</p>
+            ) : canales ? (
+              <div className="mt-2 max-h-40 overflow-y-auto rounded-lg border border-amber-200 bg-white text-left">
+                {canales.length === 0 && <p className="px-3 py-2 text-xs text-slate-500">{t("No tienes conversaciones en el chat.")}</p>}
+                {canales.map((c) => (
+                  <button key={c.id} type="button" onClick={() => void compartir(c)} className="block w-full truncate px-3 py-1.5 text-left text-xs text-slate-700 hover:bg-amber-50">{c.nombre}</button>
+                ))}
+              </div>
+            ) : (
+              <button type="button" onClick={() => void elegirCanal()} className="mt-2 inline-flex items-center rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600">
+                {t("Compartir en el chat para la porra")}
+              </button>
+            )}
+            {error && <p className="peligro mt-1 text-xs text-red-600">{error}</p>}
+          </div>
+        )}
       </div>
       <div aria-hidden="true" style={{ marginTop: 0 }} className="vn-animado pointer-events-none absolute inset-x-0 top-0 z-10 h-32 select-none overflow-hidden">
         <div className="vn-cruzar absolute left-full top-[74px] flex items-end gap-6" style={{ animationDuration: "24s", animationDelay: "-20s" }}>
@@ -480,6 +567,35 @@ function Loteria() {
         </div>
       </div>
     </>
+  );
+}
+
+// Cartel del 22 de diciembre según la hora: antes, durante y después del sorteo.
+function CartelLoteria({ base }: { base: string }) {
+  const s = segundosMadrid();
+  if (s < 9 * 3600) {
+    return (
+      <a href="https://www.rtve.es/play/videos/directo/canales-lineales/la-1/" target="_blank" rel="noopener noreferrer"
+        className={`${base} bg-amber-50 text-amber-800 ring-1 ring-amber-300 hover:bg-amber-100`}>
+        {t("Hoy a las 9:00, el Sorteo de Navidad")}
+      </a>
+    );
+  }
+  if (s < 14 * 3600) {
+    return (
+      <a href="https://www.rtve.es/play/videos/directo/canales-lineales/la-1/" target="_blank" rel="noopener noreferrer"
+        className={`${base} bg-white text-slate-800 ring-1 ring-red-200 hover:bg-red-50`}>
+        <span className="relative flex h-2.5 w-2.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-60" /><span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-600" /></span>
+        <span className="text-red-600">{t("En directo")}</span>
+        <span className="font-normal text-slate-600">{t("Sorteo de Navidad · verlo en RTVE")}</span>
+      </a>
+    );
+  }
+  return (
+    <a href="https://www.rtve.es/loterias/loteria-navidad/" target="_blank" rel="noopener noreferrer"
+      className={`${base} bg-gradient-to-r from-amber-100 to-yellow-50 text-amber-800 ring-1 ring-amber-300 hover:from-amber-200`}>
+      {t("Ya ha salido el Gordo: ¿te ha tocado?")}
+    </a>
   );
 }
 
@@ -563,6 +679,7 @@ export function FiestaCartel() {
   const [, refrescar] = useState(0);
   useEffect(() => {
     // Cada segundo en Nochevieja y el 1 de enero, por la cuenta atrás y las uvas
+    if (fiesta === "loteria") { const t2 = setInterval(() => refrescar((n) => n + 1), 30000); return () => clearInterval(t2); }
     if (fiesta !== "nochevieja" && !(fiesta === "anonuevo" && hoy.d === 1)) return;
     const t = setInterval(() => refrescar((n) => n + 1), 1000);
     return () => clearInterval(t);
@@ -581,11 +698,7 @@ export function FiestaCartel() {
       );
     }
     case "loteria":
-      return (
-        <div className={`${base} bg-gradient-to-r from-amber-100 to-yellow-50 text-amber-800 ring-1 ring-amber-300`}>
-          <span className="text-base leading-none">🎱</span> ¡Que te toque el Gordo!
-        </div>
-      );
+      return <CartelLoteria base={base} />;
     case "inocentes":
       return (
         <div className={`${base} bg-sky-50 text-sky-700 ring-1 ring-sky-200`}>
