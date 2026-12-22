@@ -720,4 +720,6 @@ registrarEn({
   "Más": "More",
   "Ir al cliente": "Go to client",
   "Nueva tarea o plazo": "New task or deadline",
+  "Quitar todos los criterios de búsqueda": "Remove all search criteria",
+  "Marcar varios (para hacer algo con todos a la vez)": "Select several (to act on all of them at once)",
 });

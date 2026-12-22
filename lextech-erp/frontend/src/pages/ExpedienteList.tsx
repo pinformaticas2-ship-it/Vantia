@@ -4,7 +4,7 @@
 import { Spinner } from "../components/Spinner";
 import { ConnectionErrorBanner } from "../components/ConnectionErrorBanner";
 import { createPortal } from "react-dom";
-import { useAuth } from "@clerk/clerk-react";
+import { useAuth, useUser } from "@clerk/clerk-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   FolderOpen, Plus, Loader2, AlertCircle, RefreshCw,
@@ -556,9 +556,20 @@ const VISTAS_RAPIDAS = [
   { k: "cobrar", l: "Pendiente de cobrar" },
 ] as const;
 type VistaRapida = typeof VISTAS_RAPIDAS[number]["k"];
-function cumpleVista(e: any, vista: VistaRapida, yo: string | null | undefined): boolean {
+// «Mis expedientes»: los que me tienen como abogado responsable. Si el expediente
+// no tiene usuario asignado (lo normal en los importados de MN), vale el nombre
+// escrito en «Abogado propio» cuando lleva todas las palabras de mi nombre.
+const normNombre = (v: any) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9ñ\s]/g, " ").split(/\s+/).filter(Boolean);
+function esMio(e: any, yo: string | null | undefined, yoNombre?: string | null): boolean {
+  if (e.abogado_user_id) return !!yo && e.abogado_user_id === yo;
+  const mio = normNombre(yoNombre);
+  if (mio.length < 2) return false;
+  const suyo = new Set(normNombre(e.abogado_propio));
+  return mio.every((w) => suyo.has(w));
+}
+function cumpleVista(e: any, vista: VistaRapida, yo: string | null | undefined, yoNombre?: string | null): boolean {
   switch (vista) {
-    case "mios": return !!yo && e.abogado_user_id === yo;
+    case "mios": return esMio(e, yo, yoNombre);
     case "plazo_semana": { if (!e.proximo_plazo) return false; const d = diasHasta(String(e.proximo_plazo)); return d >= 0 && d <= 7; }
     case "vencidos": return !!e.proximo_plazo && diasHasta(String(e.proximo_plazo)) < 0;
     case "dormidos": return e.estado === "abierto" && Number(e.dias_sin_movimiento) >= 60;
@@ -4641,6 +4652,8 @@ function CounterConfigModal({ onClose, getToken }: { onClose: () => void; getTok
 // ── Componente principal ───────────────────────────────────────
 export default function ExpedienteList() {
   const { getToken, userId: authUserId } = useAuth();
+  const { user: clerkUser } = useUser();
+  const miNombre = clerkUser?.fullName || [clerkUser?.firstName, clerkUser?.lastName].filter(Boolean).join(" ") || null;
   const { setProcessing: setDocumentProcessingIndicator } = useDocumentProcessing();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -6052,13 +6065,13 @@ export default function ExpedienteList() {
     [expedientes, indicadores],
   );
   const contarVista = useCallback(
-    (v: VistaRapida) => conIndicadores.filter((e) => e.estado !== "archivado" && cumpleVista(e, v, authUserId)).length,
-    [conIndicadores, authUserId],
+    (v: VistaRapida) => conIndicadores.filter((e) => e.estado !== "archivado" && cumpleVista(e, v, authUserId, miNombre)).length,
+    [conIndicadores, authUserId, miNombre],
   );
   const filtered = useMemo(() => {
     let rows = conIndicadores.filter(e => filters.every(f => matchesFilter(e, f.field, f.value)));
     if (!showingArchived) rows = rows.filter(e => e.estado !== "archivado");
-    if (vistaRapida !== "todos") rows = rows.filter((e) => cumpleVista(e, vistaRapida, authUserId));
+    if (vistaRapida !== "todos") rows = rows.filter((e) => cumpleVista(e, vistaRapida, authUserId, miNombre));
     rows = [...rows].sort((a, b) => {
       let av: any = a[sort] ?? ""; let bv: any = b[sort] ?? "";
       if (sort === "num_exp" || sort === "anio" || sort === "saldo") { av = Number(av) || 0; bv = Number(bv) || 0; }
@@ -6069,7 +6082,7 @@ export default function ExpedienteList() {
       return 0;
     });
     return rows;
-  }, [conIndicadores, filters, sort, dir, showingArchived, vistaRapida, authUserId]);
+  }, [conIndicadores, filters, sort, dir, showingArchived, vistaRapida, authUserId, miNombre]);
 
   // Si el expediente seleccionado deja de verse (filtro, búsqueda, «Ver
   // archivados»…), se quita la selección: antes la barra seguía activa y
@@ -7435,10 +7448,6 @@ export default function ExpedienteList() {
             <FolderOpen size={20} className="text-red-600" />
             <h1 className="text-xl font-bold text-slate-800">{t("Gestión de Expedientes")}</h1>
           </div>
-          <button onClick={() => fetchExpedientes(true)} title={t("Refrescar")}
-            className="p-1 rounded hover:bg-slate-50 text-slate-400 hover:text-slate-600 transition-colors">
-            <RefreshCw size={14} className={refreshSpin ? "animate-spin" : ""} />
-          </button>
         </div>
 
         <div className="bg-white flex flex-col overflow-hidden flex-1 min-h-0">
@@ -7632,7 +7641,7 @@ export default function ExpedienteList() {
                   }}>×</button>
               </span>
             ))}
-            {nombreVista === null ? (
+            {nombreVista === null ? ((vistaRapida !== "todos" || hasActiveFilters) &&
               <button type="button" title={t("Guarda los filtros y la vista de ahora con un nombre")} onClick={() => setNombreVista("")}
                 className="shrink-0 rounded-full border border-dashed border-slate-300 px-3 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-50">{t("+ Guardar vista")}</button>
             ) : (
@@ -7678,10 +7687,12 @@ export default function ExpedienteList() {
                 className="flex items-center justify-center w-8 h-8 rounded-lg border border-slate-200 text-slate-500 bg-white hover:bg-slate-50 shadow-sm transition-colors">
                 <Plus size={13} />
               </button>
-              <button onClick={clearAllFilters} title={t("Limpiar filtros")}
-                className={`flex items-center justify-center w-8 h-8 rounded-lg border bg-white shadow-sm transition-colors ${hasActiveFilters || filters.length > 1 ? "border-red-300 text-red-500 hover:bg-red-50" : "border-slate-200 text-slate-300"}`}>
-                <ListFilter size={12} />
-              </button>
+              {(hasActiveFilters || filters.length > 1) && (
+                <button onClick={clearAllFilters} title={t("Quitar todos los criterios de búsqueda")}
+                  className="flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800">
+                  <X size={12} />{t("Limpiar")}
+                </button>
+              )}
               <div className="w-px h-5 bg-slate-200" />
               <button onClick={toggleShowArchived} title={t("Los expedientes dados de baja se archivan, no se borran -- aquí se ven")}
                 className={`flex items-center gap-1.5 h-8 px-3 rounded-lg border text-xs font-semibold shadow-sm transition-colors ${
@@ -7692,7 +7703,7 @@ export default function ExpedienteList() {
               </button>
             </div>
             <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-              <span className="inline-flex h-8 items-center whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-500">
+              <span className="inline-flex h-8 items-center whitespace-nowrap px-1 text-xs font-medium text-slate-500">
                 {filtered.length !== expedientes.length
                   ? <span className="text-amber-600 font-semibold">{filtered.length}{" "}{t("de")}{" "}{expedientes.length}</span>
                   : <span className="text-slate-600">{expedientes.length} {expedientes.length === 1 ? t("registro") : t("registros")}</span>}
@@ -7708,7 +7719,7 @@ export default function ExpedienteList() {
                   className={`flex h-7 w-7 items-center justify-center rounded-md transition-all ${viewMode === "detail" ? "bg-red-50 text-red-600" : "text-slate-400 hover:text-slate-600 hover:bg-slate-50"}`}>
                   <LayoutList size={12} />
                 </button>
-                <button onClick={() => switchView("multiselect")} title={t("Selección múltiple")}
+                <button onClick={() => switchView("multiselect")} title={t("Marcar varios (para hacer algo con todos a la vez)")}
                   className={`flex h-7 w-7 items-center justify-center rounded-md transition-all ${viewMode === "multiselect" ? "bg-red-50 text-red-600" : "text-slate-400 hover:text-slate-600 hover:bg-slate-50"}`}>
                   <ListChecks size={12} />
                 </button>
