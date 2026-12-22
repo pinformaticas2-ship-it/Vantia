@@ -722,4 +722,12 @@ registrarEn({
   "Nueva tarea o plazo": "New task or deadline",
   "Quitar todos los criterios de búsqueda": "Remove all search criteria",
   "Marcar varios (para hacer algo con todos a la vez)": "Select several (to act on all of them at once)",
+  // Barra de Clientes (22/12/2026)
+  "¿Dar de baja a {n}?": "Deactivate {n}?",
+  "Sigue en Vantia con sus expedientes y documentos; se puede reactivar cuando quieras.": "They stay in Vantia with their matters and documents; you can reactivate them at any time.",
+  "No se pudo dar de baja": "Could not deactivate",
+  "Reactivar": "Reactivate",
+  "Ver sus expedientes": "See their matters",
+  "El cliente no tiene teléfono": "The client has no phone number",
+  "Ver sus tareas": "See their tasks",
 });

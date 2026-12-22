@@ -31,7 +31,7 @@ import { EtapaSelect } from "../components/EtapaSelect";
 import ColumnVisibilityModal from "../components/ColumnVisibilityModal";
 import { UndoToast } from "../components/UndoToast";
 import { useUndoDelete, sinBorrandose, comprobarBorrado } from "../lib/useUndoDelete";
-import { aviso, proximamente } from "../lib/avisos";
+import { aviso, confirmar } from "../lib/avisos";
 import { t } from '../lib/i18n';
 import { estadoCliente } from '../lib/estadoCliente';
 
@@ -565,6 +565,19 @@ function ToolBtn({
   );
 }
 
+// Línea del menú «Más».
+function MenuItem({ icon: Icon, label, onClick, disabled, danger, title }: {
+  icon: any; label: string; onClick: () => void; disabled?: boolean; danger?: boolean; title?: string;
+}) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} title={title}
+      className={`w-full flex items-center gap-2.5 px-3.5 py-2 text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${danger ? "peligro text-red-600 hover:bg-red-50" : "text-slate-700 hover:bg-red-50 hover:text-red-700"}`}>
+      <Icon size={12} className={danger ? "text-red-500" : "text-slate-400"} />{label}
+    </button>
+  );
+}
+
+
 // ── Botón con dropdown ─────────────────────────────────────────
 function DropdownBtn({
   icon: Icon, label, items, disabled = false,
@@ -630,7 +643,7 @@ function DropdownBtn({
                 className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-slate-700 hover:bg-red-50 hover:text-red-700 transition-colors text-left"
               >
                 {item.icon && <item.icon size={12} className="shrink-0 text-slate-400" />}
-                {item.label}
+                {t(item.label)}
               </button>
             )
           )}
@@ -1700,6 +1713,34 @@ export default function ClientList() {
   };
 
   // ── Dar de alta (reactivar) ─────────────────────────────────
+  // Dar de baja: el cliente queda con estado «Baja» (se puede reactivar). No se borra.
+  const handleDarDeBaja = async () => {
+    if (!selected || !selectedClient) return;
+    const nombre = [selectedClient.first_name, selectedClient.last_name].filter(Boolean).join(" ") || selectedClient.commercial_name || "";
+    if (!(await confirmar({ titulo: t("¿Dar de baja a {n}?", { n: nombre }), mensaje: t("Sigue en Vantia con sus expedientes y documentos; se puede reactivar cuando quieras."), confirmar: t("Dar de baja") }))) return;
+    try {
+      const token = await getToken({ skipCache: true });
+      const today = new Date().toISOString().split("T")[0];
+      const res = await fetch(`/api/entities/${selected}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ client_status: "Baja", date_baja: today }),
+      });
+      const result = await safeJson(res);
+      if (res.ok) setClients(prev => prev.map(c => c.id === selected ? { ...c, ...result.data } : c));
+      else aviso(result.error || t("No se pudo dar de baja"));
+    } catch (err: any) {
+      aviso(err.message);
+    }
+  };
+
+  // Correo nuevo en el correo de Vantia, con el cliente como destinatario.
+  const abrirCorreo = (extra: Record<string, string> = {}) => {
+    if (!selected) return;
+    const params = new URLSearchParams({ compose: "1", ...(selectedClient?.email ? { to: selectedClient.email } : {}), ...extra });
+    navigate(`/dashboard/correo?${params.toString()}`);
+  };
+
   const handleAlta = async () => {
     if (!selected) return;
     try {
@@ -2363,130 +2404,56 @@ export default function ClientList() {
             onCsv={() => navigate("/dashboard/clientes/importar-csv")}
           />
 
-          {/* ─ Baja (eliminar) ─ */}
+          {/* ─ Abrir, Modificar, Baja/Reactivar ─ */}
           <ToolBtn
-            icon={UserMinus} label={t("Baja@@cliente")}
+            icon={ExternalLink} label={t("Abrir")}
             disabled={!selected}
-            danger
-            onClick={() => setBajaConfirm(true)}
+            onClick={() => selected && navigate(`/dashboard/clientes/${selected}`)}
           />
-
-          {/* ─ Modificar ─ */}
           <ToolBtn
             icon={Edit3} label={t("Modificar")}
             disabled={!selected}
             onClick={() => selected && navigate(`/dashboard/clientes/${selected}?edit=1`)}
           />
+          {/* «Baja» marca al cliente como dado de baja (lo que cuenta la cabecera), no lo borra.
+              Borrarlo de verdad está en «Más → Eliminar cliente». */}
+          {selectedClient?.client_status === "Baja" ? (
+            <ToolBtn icon={RotateCcw} label={t("Reactivar")} disabled={!selected} onClick={handleAlta} />
+          ) : (
+            <ToolBtn icon={UserMinus} label={t("Baja@@cliente")} disabled={!selected} danger onClick={() => void handleDarDeBaja()} />
+          )}
 
           <div className="w-px h-5 bg-slate-200 mx-1" />
 
-          {/* ─ Enviar Correo ─ */}
+          {/* ─ Correo (en el correo de Vantia, no en el programa del ordenador) ─ */}
           <DropdownBtn
-            icon={Mail} label={t("Enviar Correo")}
+            icon={Mail} label={t("Correo")}
             disabled={!selected}
             items={[
-              {
-                label: "Nuevo",
-                icon: Mail,
-                onClick: () => selectedClient?.email && window.open(`mailto:${selectedClient.email}`),
-              },
-              {
-                label: "Con Plantilla",
-                icon: FileSpreadsheet,
-                onClick: () => selectedClient?.email && window.open(`mailto:${selectedClient.email}`),
-              },
-              { divider: true, label: "", onClick: () => {} },
-              {
-                label: "Con Adjuntos",
-                icon: Paperclip,
-                onClick: () => selectedClient?.email && window.open(`mailto:${selectedClient.email}`),
-              },
-              {
-                label: "Correo Corporativo",
-                icon: ExternalLink,
-                onClick: () => selectedClient?.email && window.open(`https://mail.google.com/mail/?view=cm&to=${selectedClient.email}`),
-              },
-              {
-                label: "Mensaje Interno",
-                icon: MessageSquare,
-                onClick: () => selected && navigate(`/dashboard/clientes/${selected}#notas`),
-              },
-              {
-                label: "Sign",
-                icon: PenLine,
-                onClick: () => selected && navigate(`/dashboard/clientes/${selected}#firma`),
-              },
+              { label: "Nuevo", icon: Mail, onClick: () => abrirCorreo() },
+              { label: "Con Plantilla", icon: FileText, onClick: () => abrirCorreo({ open_templates: "1" }) },
+              { label: "Con Adjuntos", icon: Paperclip, onClick: () => abrirCorreo({ open_attachments: "1" }) },
             ]}
           />
 
-          {/* ─ Enviar WhatsApp ─ */}
-          <DropdownBtn
-            icon={MessageCircle} label={t("Enviar WhatsApp")}
-            disabled={!selected}
-            items={[
-              {
-                label: "Nuevo",
-                icon: MessageCircle,
-                onClick: () => {
-                  if (!selected) return;
-                  navigate(`/dashboard/whatsapp?clientId=${selected}&mode=new`);
-                },
-              },
-              {
-                label: "Con Plantilla",
-                icon: FileSpreadsheet,
-                onClick: () => {
-                  if (!selected) return;
-                  navigate(`/dashboard/whatsapp?clientId=${selected}&mode=template`);
-                },
-              },
-              {
-                label: "Programar WhatsApp",
-                icon: Bell,
-                onClick: () => {
-                  if (!selected) return;
-                  navigate(`/dashboard/whatsapp?clientId=${selected}&mode=schedule`);
-                },
-              },
-              {
-                label: "Sign",
-                icon: PenLine,
-                onClick: () => selected && navigate(`/dashboard/clientes/${selected}#firma`),
-              },
-              {
-                label: "Ver Conversación",
-                icon: ExternalLink,
-                onClick: () => {
-                  if (!selected) return;
-                  navigate(`/dashboard/whatsapp?clientId=${selected}&mode=thread`);
-                },
-              },
-            ]}
-          />
-
-          <div className="w-px h-5 bg-slate-200 mx-1" />
-
-          {/* ─ Sign ─ */}
+          {/* ─ WhatsApp: abre la conversación del cliente ─ */}
           <ToolBtn
-            icon={PenLine} label={t("Sign")}
+            icon={MessageCircle} label={t("WhatsApp")}
             disabled={!selected}
-            onClick={() => selected && navigate(`/dashboard/clientes/${selected}#firma`)}
+            onClick={() => selected && navigate(`/dashboard/whatsapp?clientId=${selected}`)}
           />
+
+          <div className="w-px h-5 bg-slate-200 mx-1" />
 
           {/* ─ Tareas ─ */}
           <DropdownBtn
             icon={ClipboardList} label={t("Tareas")}
             disabled={!selected}
             items={[
-              { label: "Nueva actuación", icon: Activity, onClick: () => selected && navigate(`/dashboard/clientes/${selected}#notas`) },
-              { label: "Crear obligaciones", icon: ClipboardList, onClick: openQuickTaskModal },
-              { label: "Ver historial", icon: History, onClick: () => selected && navigate(`/dashboard/clientes/${selected}`) },
-              { divider: true, label: "", onClick: () => {} },
-              { label: "Reactivar cliente (Alta)", icon: Plus, onClick: handleAlta },
+              { label: "Nueva tarea o plazo", icon: Plus, onClick: openQuickTaskModal },
+              { label: "Ver sus tareas", icon: ClipboardList, onClick: () => selected && navigate(`/dashboard/clientes/${selected}?tab=tareas`) },
             ]}
           />
-
-          <div className="w-px h-5 bg-slate-200 mx-1" />
 
           {/* ─ Adjuntos ─ */}
           <ToolBtn
@@ -2495,21 +2462,15 @@ export default function ClientList() {
             onClick={() => selected && setShowAdjuntos(true)}
           />
 
+          <div className="w-px h-5 bg-slate-200 mx-1" />
+
           {/* ─ Excel ─ */}
           <ToolBtn icon={FileSpreadsheet} label={t("Excel")} onClick={openExportModal} />
-
-          {/* ─ Informes/Dashboard ─ */}
-          <ToolBtn
-            icon={BarChart2} label={t("Informes")}
-            onClick={() => navigate("/dashboard")}
-          />
-
-          <div className="w-px h-5 bg-slate-200 mx-1" />
 
           {/* ─ Atajos ─ */}
           <AtajosButton modulo="Clientes" />
 
-          {/* ─ Opciones ─ */}
+          {/* ─ Más ─ */}
           <div className="relative" ref={opcionesRef}>
             <button
               onClick={() => {
@@ -2521,69 +2482,24 @@ export default function ClientList() {
                 setShowOpciones(v => !v);
               }}
               className={`inline-flex items-center gap-1.5 whitespace-nowrap px-3 py-2 rounded-lg text-xs font-semibold transition-all border active:scale-[0.97] ${showOpciones ? "bg-red-50 border-red-300 text-red-700" : "text-slate-600 hover:bg-slate-50 hover:border-slate-300 border-slate-200 bg-white"}`}>
-              <MoreHorizontal size={13} /> <span className="hidden sm:inline">{t("Opciones")}</span> <ChevronDown size={10} />
+              <MoreHorizontal size={13} /> <span className="hidden sm:inline">{t("Más")}</span> <ChevronDown size={10} />
             </button>
             {showOpciones && createPortal(
-              <div ref={opcionesMenuRef} style={{ top: opcionesPos.top, right: opcionesPos.right }} className="fixed z-[9999] w-[290px] bg-white border border-slate-200 rounded-2xl shadow-[0_24px_60px_rgba(15,23,42,0.18)] py-1.5 overflow-visible">
-
-                {/* Grupo 1 */}
-                <button onClick={() => { proximamente(t("Seleccionar opciones favoritas")); setShowOpciones(false); }}
-                  className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:bg-red-50 hover:text-red-700 transition-colors">
-                  <Star size={12} className="text-slate-400" />{" "}{t("Seleccionar Opciones Favoritas")}</button>
-                <div className="relative">
-                  <button
-                    onClick={() => {
-                      setShowColumnModal(true);
-                      setShowOpciones(false);
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:bg-red-50 hover:text-red-700 transition-colors"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <LayoutList size={12} className="text-slate-400" />{" "}{t("Elegir columnas")}</span>
-                  </button>
-                </div>
-                <div className="relative">
-                  <button
-                    onClick={() => {
-                      setShowCounterModal(true);
-                      setShowOpciones(false);
-                    }}
-                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:bg-red-50 hover:text-red-700 transition-colors"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Hash size={12} className="text-slate-400" />{" "}{t("Configurar numeración")}</span>
-                  </button>
-                </div>
+              <div ref={opcionesMenuRef} data-opciones-menu style={{ top: opcionesPos.top, right: opcionesPos.right }} className="fixed z-[9999] w-[260px] bg-white border border-slate-200 rounded-2xl shadow-[0_24px_60px_rgba(15,23,42,0.18)] py-1.5 overflow-visible">
+                <MenuItem icon={LayoutList} label={t("Elegir columnas")} onClick={() => { setShowColumnModal(true); setShowOpciones(false); }} />
+                <MenuItem icon={Hash} label={t("Configurar numeración")} onClick={() => { setShowCounterModal(true); setShowOpciones(false); }} />
 
                 <div className="h-px bg-slate-100 my-1.5" />
 
-                {/* Ir a → submenú */}
-                <div className="relative">
-                  <button
-                    onClick={() => setOpcionesSubMenu(s => s === "ira" ? null : "ira")}
-                    className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2 text-xs transition-colors ${opcionesSubMenu === "ira" ? "bg-red-50 text-red-700" : "text-slate-700 hover:bg-red-50 hover:text-red-700"}`}>
-                    <span className="flex items-center gap-2.5"><ExternalLink size={12} className="text-slate-400" />{" "}{t("Ir a")}</span>
-                    <ChevronRight size={11} className={`text-slate-300 transition-transform ${opcionesSubMenu === "ira" ? "rotate-90" : ""}`} />
-                  </button>
-                  {opcionesSubMenu === "ira" && (
-                    <div className="border-t border-slate-100 bg-slate-50/60 py-0.5">
-                      <button onClick={() => { selected && navigate(`/dashboard/clientes/${selected}`); setShowOpciones(false); setOpcionesSubMenu(null); }}
-                        className="w-full flex items-center gap-2.5 pl-8 pr-3.5 py-2 text-xs text-slate-700 hover:bg-red-50 hover:text-red-700 transition-colors">
-                        <Users size={12} className="text-slate-400" />{" "}{t("Ir a Ficha Cliente")}</button>
-                      <button onClick={() => { selected && navigate(`/dashboard/clientes/${selected}#expedientes`); setShowOpciones(false); setOpcionesSubMenu(null); }}
-                        className="w-full flex items-center gap-2.5 pl-8 pr-3.5 py-2 text-xs text-slate-700 hover:bg-red-50 hover:text-red-700 transition-colors">
-                        <ClipboardList size={12} className="text-slate-400" />{" "}{t("Ir a Expedientes")}</button>
-                      <button onClick={() => { selected && navigate(`/dashboard/clientes/${selected}#notas`); setShowOpciones(false); setOpcionesSubMenu(null); }}
-                        className="w-full flex items-center gap-2.5 pl-8 pr-3.5 py-2 text-xs text-slate-700 hover:bg-red-50 hover:text-red-700 transition-colors">
-                        <Paperclip size={12} className="text-slate-400" />{" "}{t("Ir a Notas")}</button>
-                    </div>
-                  )}
-                </div>
+                <MenuItem icon={Briefcase} label={t("Ver sus expedientes")} disabled={!selected} onClick={() => { selected && navigate(`/dashboard/clientes/${selected}?tab=expedientes`); setShowOpciones(false); }} />
+                <MenuItem icon={MessageSquare} label={t("Notas")} disabled={!selected} onClick={() => { selected && navigate(`/dashboard/clientes/${selected}?tab=notas`); setShowOpciones(false); }} />
+                <MenuItem icon={History} label={t("Registro de cambios")} disabled={!selected} onClick={() => { selected && navigate(`/dashboard/clientes/${selected}?tab=historial`); setShowOpciones(false); }} />
 
                 <div className="relative">
                   <button
+                    disabled={!selected}
                     onClick={() => setOpcionesSubMenu(s => s === "color" ? null : "color")}
-                    className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2 text-xs transition-colors ${opcionesSubMenu === "color" ? "bg-red-50 text-red-700" : "text-slate-700 hover:bg-red-50 hover:text-red-700"}`}>
+                    className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2 text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${opcionesSubMenu === "color" ? "bg-red-50 text-red-700" : "text-slate-700 hover:bg-red-50 hover:text-red-700"}`}>
                     <span className="flex items-center gap-2.5">
                       <Palette size={12} className="text-slate-400" />{" "}{t("Asignar Color")}</span>
                     <ChevronRight size={11} className={`text-slate-300 transition-transform ${opcionesSubMenu === "color" ? "rotate-90" : ""}`} />
@@ -2607,7 +2523,7 @@ export default function ClientList() {
                         >
                           <span className="flex items-center gap-2.5">
                             <span className={`h-2.5 w-2.5 rounded-full ${option.dot}`} />
-                            {option.label}
+                            {t(option.label)}
                           </span>
                           {(selectedClient?.color || "ninguno") === option.value && <Check size={11} className="text-red-500" />}
                         </button>
@@ -2618,51 +2534,14 @@ export default function ClientList() {
 
                 <div className="h-px bg-slate-100 my-1.5" />
 
-                {/* Grupo 3 */}
-                <button onClick={() => { selected && navigate(`/dashboard/clientes/${selected}#notas`); setShowOpciones(false); }}
-                  className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:bg-red-50 hover:text-red-700 transition-colors">
-                  <Zap size={12} className="text-slate-400" />{" "}{t("Alta Acción")}</button>
-                <button onClick={() => { proximamente(t("Crear Recall")); setShowOpciones(false); }}
-                  className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:bg-red-50 hover:text-red-700 transition-colors">
-                  <Bell size={12} className="text-slate-400" />{" "}{t("Crear Recall")}</button>
+                <MenuItem icon={Copy} label={t("Duplicar")} disabled={!selected} onClick={() => { handleDuplicar(); setShowOpciones(false); }} />
+                <MenuItem icon={Smartphone} label={t("Enviar SMS")} disabled={!(selectedClient?.phone_mobile || selectedClient?.phone_1)}
+                  title={selected && !(selectedClient?.phone_mobile || selectedClient?.phone_1) ? t("El cliente no tiene teléfono") : undefined}
+                  onClick={() => { handleSMS(); setShowOpciones(false); }} />
 
                 <div className="h-px bg-slate-100 my-1.5" />
 
-                {/* Grupo 4 */}
-                <button onClick={() => { handleDuplicar(); setShowOpciones(false); }}
-                  className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:bg-red-50 hover:text-red-700 transition-colors">
-                  <Copy size={12} className="text-slate-400" />{" "}{t("Duplicar")}</button>
-                <button onClick={() => { proximamente(t("Fusionar clientes")); setShowOpciones(false); }}
-                  className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:bg-red-50 hover:text-red-700 transition-colors">
-                  <GitMerge size={12} className="text-slate-400" />{" "}{t("Fusionar")}</button>
-
-                <div className="h-px bg-slate-100 my-1.5" />
-
-                {/* Grupo 5 */}
-                <button onClick={() => { handleSMS(); setShowOpciones(false); }}
-                  className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs text-slate-700 hover:bg-red-50 hover:text-red-700 transition-colors">
-                  <Smartphone size={12} className="text-slate-400" />{" "}{t("Enviar SMS")}</button>
-
-                {/* Versión Antigua → submenú */}
-                <div className="relative">
-                  <button
-                    onClick={() => setOpcionesSubMenu(s => s === "ver" ? null : "ver")}
-                    className={`w-full flex items-center justify-between gap-2.5 px-3.5 py-2 text-xs transition-colors ${opcionesSubMenu === "ver" ? "bg-red-50 text-red-700" : "text-slate-700 hover:bg-red-50 hover:text-red-700"}`}>
-                    <span className="flex items-center gap-2.5"><History size={12} className="text-slate-400" />{" "}{t("Versión Antigua")}</span>
-                    <ChevronRight size={11} className={`text-slate-300 transition-transform ${opcionesSubMenu === "ver" ? "rotate-90" : ""}`} />
-                  </button>
-                  {opcionesSubMenu === "ver" && (
-                    <div className="border-t border-slate-100 bg-slate-50/60 py-0.5">
-                      <button onClick={() => { proximamente(t("Ver historial de versiones")); setOpcionesSubMenu(null); }}
-                        className="w-full flex items-center gap-2.5 pl-8 pr-3.5 py-2 text-xs text-slate-700 hover:bg-red-50 hover:text-red-700 transition-colors">
-                        <History size={12} className="text-slate-400" />{" "}{t("Ver historial versiones")}</button>
-                      <button onClick={() => { proximamente(t("Comparar versión")); setOpcionesSubMenu(null); }}
-                        className="w-full flex items-center gap-2.5 pl-8 pr-3.5 py-2 text-xs text-slate-700 hover:bg-red-50 hover:text-red-700 transition-colors">
-                        <RefreshCw size={12} className="text-slate-400" />{" "}{t("Comparar versión")}</button>
-                    </div>
-                  )}
-                </div>
-
+                <MenuItem icon={Trash2} label={t("Eliminar cliente")} danger disabled={!selected} onClick={() => { setBajaConfirm(true); setShowOpciones(false); }} />
               </div>,
               document.body
             )}
@@ -2708,18 +2587,16 @@ export default function ClientList() {
                       </button>
                     )}
 
-                    {/* Limpiar todos los filtros */}
-                    <button
-                      onClick={clearAllFilters}
-                      title={t("Quitar todos los filtros")}
-                      className={`peligro flex items-center justify-center w-6 h-6 rounded-md border transition-colors
-                        ${hasActiveFilters || filters.length > 1
-                          ? "border-red-300 text-red-500 hover:bg-red-50 hover:border-red-400"
-                          : "border-slate-200 text-slate-300 cursor-default"
-                        }`}
-                    >
-                      <ListFilter size={12} />
-                    </button>
+                    {/* Limpiar todos los filtros: solo si hay algo que limpiar */}
+                    {(hasActiveFilters || filters.length > 1) && (
+                      <button
+                        onClick={clearAllFilters}
+                        title={t("Quitar todos los criterios de búsqueda")}
+                        className="flex h-6 items-center gap-1 rounded-md px-1.5 text-xs font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"
+                      >
+                        <X size={12} />{t("Limpiar")}
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -2761,7 +2638,7 @@ export default function ClientList() {
                       {/* Vista multiselección */}
                       <button
                         onClick={() => switchView("multiselect")}
-                        title={t("Selección múltiple")}
+                        title={t("Marcar varios (para hacer algo con todos a la vez)")}
                         className={`p-1.5 rounded-md transition-all ${viewMode === "multiselect" ? "bg-white shadow-sm text-red-600" : "text-slate-400 hover:text-slate-600"}`}
                       >
                         <ListChecks size={13} />
