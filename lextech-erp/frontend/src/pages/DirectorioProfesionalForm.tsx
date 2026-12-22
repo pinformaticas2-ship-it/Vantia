@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import React, { useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "@clerk/clerk-react";
 import {
   ChevronLeft, Scale, Gavel, UserX, X, CheckCircle2, AlertTriangle, Loader2, Save,
-  BadgeCheck, Building2, Phone, StickyNote,
+  BadgeCheck, Building2, Phone, StickyNote, FolderOpen,
 } from "lucide-react";
 import { Spinner } from "../components/Spinner";
 import { safeJson } from "../lib/api";
@@ -13,6 +13,11 @@ import type { ColegioAbogadosProvinciaData } from "../lib/colegiosAbogadosData";
 import { loadColegiosProcuradores } from "../lib/colegiosProcuradores";
 import { t } from '../lib/i18n';
 import { AvisoChoqueFicha, juntar, type Choque, type Valores } from "../components/AvisoChoqueFicha";
+import ExpedientesDeFicha from "../components/directorio/ExpedientesDeFicha";
+import { formatearIban, ibanValido } from "../lib/iban";
+
+// Para comparar nombres: sin tildes, mayúsculas ni espacios de más
+const clave = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[.,;]+/g, " ").replace(/\s+/g, " ").trim();
 
 const EMPTY_FORM = {
   first_name: "", last_name: "", nif_cif: "", estado: "Alta",
@@ -168,7 +173,12 @@ export default function DirectorioProfesionalForm({ tipo, singular }: {
   const esContrario = tipo === "CONTRARIO";
   const backTo = `/dashboard/${base}`;
 
-  const [form, setForm]           = useState(EMPTY_FORM);
+  // «Duplicar» en la lista: nueva ficha con el despacho, la dirección y el contacto de otra
+  const location = useLocation();
+  const copiaDe = !isEdit ? (location.state as any)?.copiaDe : null;
+  const [form, setForm]           = useState(() => copiaDe
+    ? { ...aFormulario(copiaDe), first_name: "", last_name: "", nif_cif: "", num_colegiado: "", codigo_repre: "", notes: "", estado: "Alta", mobile: "" }
+    : EMPTY_FORM);
   const [loadingData, setLoadingData] = useState(isEdit);
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving]       = useState(false);
@@ -205,6 +215,32 @@ export default function DirectorioProfesionalForm({ tipo, singular }: {
     })();
     return () => { cancelled = true; };
   }, [id, isEdit, getToken]);
+
+  // Fichas que ya existen, para avisar si se va a crear una repetida
+  const [otras, setOtras] = useState<any[]>([]);
+  useEffect(() => {
+    let cancelado = false;
+    (async () => {
+      try {
+        const token = await getToken({ skipCache: true });
+        const res = await fetch(`/api/directorio?tipo=${tipo}`, { headers: { Authorization: `Bearer ${token}` } });
+        const d = await safeJson(res);
+        if (res.ok && !cancelado) setOtras((d.data || []).filter((p: any) => p.id !== id));
+      } catch { /* sin aviso de repetidas */ }
+    })();
+    return () => { cancelado = true; };
+  }, [getToken, tipo, id]);
+  const repetida = useMemo(() => {
+    const n = clave(`${form.first_name} ${form.last_name}`);
+    const col = form.num_colegiado.trim();
+    const nif = form.nif_cif.trim().toUpperCase();
+    return otras.find(p =>
+      (n.length > 3 && clave(`${p.first_name || ""} ${p.last_name || ""}`) === n)
+      || (col && p.num_colegiado && String(p.num_colegiado).trim() === col && clave(p.colegio || "") === clave(form.colegio || ""))
+      || (nif.length > 5 && String(p.nif_cif || "").trim().toUpperCase() === nif)) || null;
+  }, [otras, form.first_name, form.last_name, form.num_colegiado, form.colegio, form.nif_cif]);
+  const ibanOk = ibanValido(form.cuenta_consignaciones);
+  const [nExp, setNExp] = useState<number | null>(null);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -294,7 +330,7 @@ export default function DirectorioProfesionalForm({ tipo, singular }: {
               {isEdit ? t("Editar {toLowerCase}", { toLowerCase: t(singular).toLowerCase() }) : (esContrario ? t("Nueva {x}", { x: t(singular).toLowerCase() }) : t("Nuevo {x}", { x: t(singular).toLowerCase() }))}
             </h1>
             <p className="text-[11px] font-medium text-slate-500">
-              {isEdit ? t("Modifica los datos y pulsa Guardar cambios") : (esContrario ? t("Rellena la ficha de alta de la {x}", { x: t(singular).toLowerCase() }) : t("Rellena la ficha de alta del {x}", { x: t(singular).toLowerCase() }))}
+              {copiaDe ? t("Copia del despacho y el contacto de {n}: escribe el nombre y revisa el resto", { n: `${copiaDe.first_name || ""} ${copiaDe.last_name || ""}`.trim() }) : isEdit ? t("Modifica los datos y pulsa Guardar cambios") : (esContrario ? t("Rellena la ficha de alta de la {x}", { x: t(singular).toLowerCase() }) : t("Rellena la ficha de alta del {x}", { x: t(singular).toLowerCase() }))}
             </p>
           </div>
         </div>
@@ -351,6 +387,14 @@ export default function DirectorioProfesionalForm({ tipo, singular }: {
                 </select>
               </div>
             </div>
+            {repetida && (
+              <p className="mt-4 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2 flex items-center gap-2">
+                <AlertTriangle size={13} className="shrink-0" />
+                <span>{t("Ya hay una ficha que parece la misma:")}{" "}<strong>{`${repetida.first_name || ""} ${repetida.last_name || ""}`.trim()}</strong>
+                  {repetida.num_colegiado ? ` · ${t("Nº")} ${repetida.num_colegiado}` : ""}{repetida.estado === "Baja" ? ` (${t("Baja")})` : ""}.</span>
+                <Link to={`/dashboard/${base}/${repetida.id}/edit`} className="ml-auto font-semibold underline whitespace-nowrap">{t("Abrir esa ficha")}</Link>
+              </p>
+            )}
           </div>
 
           {/* COLEGIACIÓN */}
@@ -385,7 +429,12 @@ export default function DirectorioProfesionalForm({ tipo, singular }: {
               {tipo === "PROCURADOR" ? (
                 <div className="flex flex-col gap-2 md:col-span-3">
                   <label className={lbl}>{t("Cuenta de consignaciones (IBAN)")}</label>
-                  <input name="cuenta_consignaciones" value={form.cuenta_consignaciones} onChange={handleChange} placeholder={t("ES00 0000 0000 0000 0000 0000")} className={`${inputCls} font-mono`} />
+                  <input name="cuenta_consignaciones" value={form.cuenta_consignaciones} onChange={handleChange}
+                    onBlur={() => { if (ibanOk) setForm(prev => ({ ...prev, cuenta_consignaciones: formatearIban(prev.cuenta_consignaciones) })); }}
+                    placeholder={t("ES00 0000 0000 0000 0000 0000")}
+                    className={`${inputCls} font-mono ${ibanOk === false ? "border-amber-400 focus:border-amber-500 focus:ring-amber-400" : ""}`} />
+                  {ibanOk === false && <p className="text-[11px] text-amber-700">{t("El IBAN no parece correcto: revisa los dígitos.")}</p>}
+                  {ibanOk === true && <p className="text-[11px] text-emerald-700">{t("IBAN correcto")}</p>}
                 </div>
               ) : (
                 <div className="flex items-center gap-2 md:col-span-3 pt-1">
@@ -482,6 +531,16 @@ export default function DirectorioProfesionalForm({ tipo, singular }: {
               <textarea name="notes" value={form.notes} onChange={handleChange} rows={3} className={inputCls} />
             </div>
           </div>
+
+          {/* EXPEDIENTES DONDE APARECE */}
+          {isEdit && id && (
+            <div className="pt-8 border-t border-slate-100">
+              <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider mb-2 flex items-center gap-2">
+                <FolderOpen size={16} className="text-slate-400" />{" "}{t("Expedientes")}{nExp ? <span className="text-slate-400 font-semibold normal-case tracking-normal">· {nExp}</span> : null}</h3>
+              <p className="text-[11px] text-slate-400 mb-4">{t("Expedientes en los que aparece con este nombre, y con qué papel.")}</p>
+              <ExpedientesDeFicha fichaId={id} onCargados={setNExp} />
+            </div>
+          )}
 
         </div>
       </main>

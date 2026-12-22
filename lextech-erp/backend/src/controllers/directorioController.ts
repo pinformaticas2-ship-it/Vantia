@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import pool from '../config/database';
 import { logActivityForReq } from './activityController';
+import { normalizarNombre } from './directorioUsoController';
 
 const pgErr = (e: any) => `${e?.message || String(e)}${e?.code ? ' | code: ' + e.code : ''}`;
 
@@ -142,16 +143,37 @@ export const createProfesional = async (req: any, res: Response) => {
     ...TEXT_FIELDS.map(f => fields[f])];
   const placeholders = cols.map((_, i) => `$${i + 1}`).join(',');
 
+  // evitarDuplicado: alta rápida desde «nombres sin ficha». Si dos personas
+  // pulsan a la vez, el candado hace que la segunda encuentre la ficha de la
+  // primera en vez de crear otra igual.
+  const evitarDuplicado = req.body?.evitarDuplicado === true;
+  const cx = await pool.connect();
   try {
-    const { rows } = await pool.query(
+    await cx.query('BEGIN');
+    if (evitarDuplicado) {
+      const clave = normalizarNombre(`${firstName} ${fields.last_name || ''}`);
+      await cx.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`directorio:${req.organizacionId}:${tipo}:${clave}`]);
+      const { rows: ya } = await cx.query(
+        `SELECT * FROM directorio_profesionales WHERE organizacion_id = $1 AND tipo = $2 AND deleted_at IS NULL`, [req.organizacionId, tipo]);
+      const igual = ya.find((r: any) => normalizarNombre(`${r.first_name || ''} ${r.last_name || ''}`) === clave);
+      if (igual) {
+        await cx.query('ROLLBACK');
+        return res.status(409).json({ success: false, duplicado: true, data: igual, error: 'Ya hay una ficha con ese nombre' });
+      }
+    }
+    const { rows } = await cx.query(
       `INSERT INTO directorio_profesionales (${cols.join(', ')}) VALUES (${placeholders}) RETURNING *`,
       vals
     );
+    await cx.query('COMMIT');
     const p = rows[0];
     logActivityForReq(req, `${etiqueta(tipo)} creado: ${p.first_name} ${p.last_name || ''}`.trim(), 'DIRECTORIO', p.id, undefined, 'CREATE');
     res.status(201).json({ success: true, data: p });
   } catch (e: any) {
+    await cx.query('ROLLBACK').catch(() => {});
     res.status(500).json({ success: false, error: pgErr(e) });
+  } finally {
+    cx.release();
   }
 };
 

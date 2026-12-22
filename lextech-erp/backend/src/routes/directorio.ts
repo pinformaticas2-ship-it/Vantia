@@ -13,6 +13,7 @@ import {
   borrarDefinitivo,
   importarFichas,
 } from '../controllers/directorioController';
+import { usoDirectorio, expedientesDeFicha, cambiarEstadoFicha } from '../controllers/directorioUsoController';
 import { requireModulePermission } from '../middleware/requireModulePermission';
 
 const router = Router();
@@ -24,10 +25,13 @@ router.post('/',      requireAuth, createProfesional);
 router.get('/resumen',   requireAuth, resumenBaseDatos);
 router.get('/buscar',    requireAuth, buscarFicha);
 router.get('/papelera',  requireAuth, listarPapelera);
+router.get('/uso',       requireAuth, usoDirectorio);
 router.post('/importar', requireAuth, importarFichas);
 router.get('/:id',    requireAuth, getProfesionalById);
 router.put('/:id',    requireAuth, updateProfesional);
 router.delete('/:id', requireAuth, deleteProfesional);
+router.get('/:id/expedientes', requireAuth, expedientesDeFicha);
+router.put('/:id/estado',     requireAuth, cambiarEstadoFicha);
 router.post('/:id/restaurar',     requireAuth, restaurarFicha);
 router.delete('/:id/definitivo',  requireAuth, borrarDefinitivo);
 
