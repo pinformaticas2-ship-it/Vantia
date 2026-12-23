@@ -282,8 +282,8 @@ export default function Soporte() {
             <div className="flex items-center bg-white p-0.5 rounded-lg border border-slate-200">
               {([["tickets", "Tickets", MessageSquare], ["estadisticas", "Estadísticas", BarChart3], ["config", "Correos de soporte", Settings]] as const).map(([id, label, Icon]) => (
                 <button key={id} onClick={() => setTab(id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs rounded-md transition-all ${
-                    tab === id ? "font-bold text-white bg-slate-800" : "font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50"
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md transition-colors ${
+                    tab === id ? "text-white bg-slate-800" : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
                   }`}>
                   <Icon size={12} /> {label}
                 </button>

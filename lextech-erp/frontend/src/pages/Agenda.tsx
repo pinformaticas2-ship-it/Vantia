@@ -3894,15 +3894,15 @@ export default function Agenda() {
         <div className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200/60 shadow-inner">
           <button
             onClick={() => setView("month")}
-            className={`px-3 sm:px-4 py-1.5 text-xs rounded-md transition-all duration-200 ${view === "month" ? "font-bold text-slate-800 bg-white shadow-sm border border-slate-200/50" : "font-medium text-slate-600 hover:text-slate-900"}`}
+            className={`px-3 sm:px-4 py-1.5 text-xs font-semibold rounded-md border transition-colors duration-200 ${view === "month" ? "text-slate-800 bg-white shadow-sm border-slate-200/50" : "border-transparent text-slate-600 hover:text-slate-900"}`}
           >{t("Mes")}</button>
           <button
             onClick={() => setView("week")}
-            className={`px-3 sm:px-4 py-1.5 text-xs rounded-md transition-all duration-200 ${view === "week" ? "font-bold text-slate-800 bg-white shadow-sm border border-slate-200/50" : "font-medium text-slate-600 hover:text-slate-900"}`}
+            className={`px-3 sm:px-4 py-1.5 text-xs font-semibold rounded-md border transition-colors duration-200 ${view === "week" ? "text-slate-800 bg-white shadow-sm border-slate-200/50" : "border-transparent text-slate-600 hover:text-slate-900"}`}
           >{t("Semana")}</button>
           <button
             onClick={() => setView("day")}
-            className={`px-3 sm:px-4 py-1.5 text-xs rounded-md transition-all duration-200 ${view === "day" ? "font-bold text-slate-800 bg-white shadow-sm border border-slate-200/50" : "font-medium text-slate-600 hover:text-slate-900"}`}
+            className={`px-3 sm:px-4 py-1.5 text-xs font-semibold rounded-md border transition-colors duration-200 ${view === "day" ? "text-slate-800 bg-white shadow-sm border-slate-200/50" : "border-transparent text-slate-600 hover:text-slate-900"}`}
           >{t("Día")}</button>
         </div>
 
