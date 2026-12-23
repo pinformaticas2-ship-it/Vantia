@@ -18,8 +18,12 @@ const boton = 'inline-flex items-center gap-2 rounded-lg border border-slate-200
 const botonPrincipal = 'inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60';
 const campo = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-red-400 focus:ring-2 focus:ring-red-600/15';
 
-/** Mensaje claro a partir de un error de Clerk. */
+/** Mensaje claro a partir de un error de Clerk. Devuelve '' cuando no hay que
+ *  enseñar nada (la persona cerró la ventana de confirmar identidad). */
 function mensajeClerk(e: any, porDefecto: string): string {
+  // 23/12/2026: al cancelar la reverificación salía «Clerk: User cancelled
+  // attempted verification (code="reverification_cancelled")» en inglés.
+  if (e?.code === 'reverification_cancelled' || /reverification_cancelled/.test(String(e?.message || ''))) return '';
   const err = e?.errors?.[0];
   const codigos: Record<string, string> = {
     form_password_incorrect: t('La contraseña actual no es correcta.'),
@@ -34,7 +38,10 @@ function mensajeClerk(e: any, porDefecto: string): string {
   if (err?.code && codigos[err.code]) return codigos[err.code];
   if (err?.code === 'feature_not_enabled' || /not enabled|disabled for this instance/i.test(err?.longMessage || ''))
     return t('La verificación en dos pasos no está activada para Dominica. Hay que activarla en el panel de Clerk (Multi-factor → Authenticator app).');
-  return err?.longMessage || err?.message || e?.message || porDefecto;
+  // Lo que no está traducido arriba viene de Clerk en inglés: se enseña el
+  // mensaje de la acción y el detalle queda en la consola.
+  console.warn('[Seguridad] Clerk:', err?.code || e?.code, err?.longMessage || err?.message || e?.message);
+  return porDefecto;
 }
 
 function navegadorDe(ua?: string | null): string {
