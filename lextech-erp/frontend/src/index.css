@@ -48,7 +48,7 @@
   --accent-to: #2563eb;
   --accent-glow: 37, 99, 235;
 }
-[data-theme="azul"] input:focus, [data-theme="azul"] textarea:focus, [data-theme="azul"] select:focus {
+:is([data-theme="azul"] input, [data-theme="azul"] textarea, [data-theme="azul"] select):focus:where(:not(.bg-transparent):not(.shadow-none):not(.focus\:shadow-none):not(.border-0):not(.border-none):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"])) {
   box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.08) !important;
 }
 /* Los tonos 50-400 se dejan FUERA a propósito: en el resto de la app se
@@ -189,7 +189,7 @@
   --accent-to: #059669;
   --accent-glow: 5, 150, 105;
 }
-[data-theme="verde"] input:focus, [data-theme="verde"] textarea:focus, [data-theme="verde"] select:focus {
+:is([data-theme="verde"] input, [data-theme="verde"] textarea, [data-theme="verde"] select):focus:where(:not(.bg-transparent):not(.shadow-none):not(.focus\:shadow-none):not(.border-0):not(.border-none):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"])) {
   box-shadow: 0 0 0 4px rgba(5, 150, 105, 0.08) !important;
 }
 /* Los tonos 50-400 se dejan FUERA a propósito: en el resto de la app se
@@ -330,7 +330,7 @@
   --accent-to: #7c3aed;
   --accent-glow: 124, 58, 237;
 }
-[data-theme="violeta"] input:focus, [data-theme="violeta"] textarea:focus, [data-theme="violeta"] select:focus {
+:is([data-theme="violeta"] input, [data-theme="violeta"] textarea, [data-theme="violeta"] select):focus:where(:not(.bg-transparent):not(.shadow-none):not(.focus\:shadow-none):not(.border-0):not(.border-none):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"])) {
   box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.08) !important;
 }
 /* Los tonos 50-400 se dejan FUERA a propósito: en el resto de la app se
@@ -471,7 +471,7 @@
   --accent-to: #0d9488;
   --accent-glow: 13, 148, 136;
 }
-[data-theme="grafito"] input:focus, [data-theme="grafito"] textarea:focus, [data-theme="grafito"] select:focus {
+:is([data-theme="grafito"] input, [data-theme="grafito"] textarea, [data-theme="grafito"] select):focus:where(:not(.bg-transparent):not(.shadow-none):not(.focus\:shadow-none):not(.border-0):not(.border-none):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"])) {
   box-shadow: 0 0 0 4px rgba(13, 148, 136, 0.08) !important;
 }
 /* Los tonos 50-400 se dejan FUERA a propósito: en el resto de la app se
@@ -612,7 +612,7 @@
   --accent-to: #4f46e5;
   --accent-glow: 79, 70, 229;
 }
-[data-theme="indigo"] input:focus, [data-theme="indigo"] textarea:focus, [data-theme="indigo"] select:focus {
+:is([data-theme="indigo"] input, [data-theme="indigo"] textarea, [data-theme="indigo"] select):focus:where(:not(.bg-transparent):not(.shadow-none):not(.focus\:shadow-none):not(.border-0):not(.border-none):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"])) {
   box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.08) !important;
 }
 /* Los tonos 50-400 se dejan FUERA a propósito: en el resto de la app se
@@ -847,9 +847,10 @@
     transform: scale(0.985);
   }
 
-  input:focus,
-  textarea:focus,
-  select:focus {
+  /* El halo solo en campos con su propio borde. Los que van sin borde dentro
+     de una caja redondeada (chat, asistente, buscadores) no lo llevan: se veía
+     un recuadro cuadrado dentro de la caja redonda (23/12/2026). */
+  :is(input, textarea, select):focus:where(:not(.bg-transparent):not(.shadow-none):not(.focus\:shadow-none):not(.border-0):not(.border-none):not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"])) {
     box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.08);
   }
 }
