@@ -109,6 +109,7 @@ import { guardarSinPisar, enviarConVersion } from "../lib/guardarSinPisar";
 import { abrirEnEscritorio, abrirEnOffice, conectorConfirmado } from '../lib/abrirEnEscritorio';
 import EditorPdf, { esPdf } from '../components/EditorPdf';
 import { AvisoCuentaGeneral } from "../components/CuentaCliente";
+import { infoTipo, useTiposExpediente } from "../lib/tiposExpediente";
 
 // ── Google Meet (vía Google Calendar) para el evento rápido del expediente ──
 // Mismas claves que el módulo Agenda (Agenda.tsx) para compartir la sesión
@@ -4308,7 +4309,7 @@ function TabExpedientesRelacionados({
 
   const renderExpItem = (item: any) => {
     const ref = item.ref_expediente || `${item.anio}/${item.num_exp}`;
-    const tipoConf = TIPOS[item.tipo] || TIPOS.otro;
+    const tipoConf = infoTipo(item.tipo);
     const estadoConf = ESTADOS[item.estado] || ESTADOS.abierto;
     const meta = [item.cliente_nombre, item.juzgado, item.tipo_proc].filter(Boolean).join(" · ");
     return (
@@ -4568,7 +4569,7 @@ function TabExpedientesRelacionados({
                     <div className="max-h-[360px] overflow-y-auto divide-y divide-slate-100">
                       {searchResults.map((item) => {
                         const ref = item.ref_expediente || `${item.anio}/${item.num_exp}`;
-                        const tipoConf = TIPOS[item.tipo] || TIPOS.otro;
+                        const tipoConf = infoTipo(item.tipo);
                         const estadoConf = ESTADOS[item.estado] || ESTADOS.abierto;
                         const meta = [item.cliente_nombre, item.juzgado, item.tipo_proc].filter(Boolean).join(" · ");
                         return (
@@ -4829,6 +4830,7 @@ function ConversacionesTab({ expedienteId }: { expedienteId: string }) {
 
 export default function ExpedienteDetail() {
   const { id } = useParams<{ id: string }>();
+  useTiposExpediente();
   const navigate = useNavigate();
   const { isCollapsed } = useContext(SidebarContext);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -5167,7 +5169,7 @@ export default function ExpedienteDetail() {
 
   if (!exp) return null;
 
-  const tipoConf = TIPOS[exp.tipo] || TIPOS.otro;
+  const tipoConf = infoTipo(exp.tipo);
   const estadoConf = ESTADOS[exp.estado] || ESTADOS.abierto;
   const fallbackClientName = exp.cliente_nombre || exp.persona_contacto || "";
   const draftClientName = splitClientName(fallbackClientName);

@@ -6,6 +6,7 @@
 // aplicarATodos. Claves en expediente_rutas_auto: «asunto:<NORMALIZADO>» o
 // «tipo:<tipo>».
 import pool from '../config/database';
+import { TIPOS_DE_SERIE, leerConfigTipos } from './tiposExpediente';
 import { asignarRuta } from './expedienteFlujo';
 import { asegurarCatalogo, esUuid, rutaDe } from './rutasExpediente';
 
@@ -16,7 +17,7 @@ export const ASUNTOS_CONOCIDOS = [
   'MEDIDAS DE APOYO A PERSONAS CON DISCAPACIDAD', 'USURA Y TRANSPARENCIA - MICROCREDITOS',
   'FECHA_FIN_PLAZO_CONTESTAR_DEMANDA', 'CONTESTACIÓN A LA DEMANDA', 'PLAZO_APELACION', 'DEMANDA ODH', 'DEMANDA UT',
 ];
-export const TIPOS_EXPEDIENTE = ['judicial', 'extrajudicial', 'monitorio', 'obligacion_hacer', 'prejudicial', 'diligencias', 'penal', 'laboral', 'contencioso', 'otro'];
+export const TIPOS_EXPEDIENTE = TIPOS_DE_SERIE.map((x) => x.clave);
 
 /** «Vía administrativa», «VIA ADMINISTRATIVA » → «VIA ADMINISTRATIVA». */
 export const normalizarAsunto = (s: any) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
@@ -69,7 +70,9 @@ export async function verAsignacion(organizacionId: string) {
   const rutaDeClave = new Map(auto.map((r: any) => [r.clave, r.ruta_id]));
   const asuntos = new Map<string, { clave: string; nombre: string; ruta_id: string | null; expedientes: number; sin_ruta: number }>();
   for (const a of ASUNTOS_CONOCIDOS) asuntos.set(claveAsunto(a), { clave: claveAsunto(a), nombre: a, ruta_id: null, expedientes: 0, sin_ruta: 0 });
-  const tipos = new Map(TIPOS_EXPEDIENTE.map((t) => [claveTipo(t), { clave: claveTipo(t), nombre: t, ruta_id: null as string | null, expedientes: 0, sin_ruta: 0 }]));
+  // De serie (menos los ocultos que no tengan expedientes) + los propios del despacho.
+  const config = await leerConfigTipos(organizacionId);
+  const tipos = new Map([...TIPOS_EXPEDIENTE, ...config.propios.map((p) => p.clave)].map((t) => [claveTipo(t), { clave: claveTipo(t), nombre: t, ruta_id: null as string | null, expedientes: 0, sin_ruta: 0 }]));
   for (const c of cuenta) {
     const k = claveAsunto(c.tipos_asunto);
     if (k) {

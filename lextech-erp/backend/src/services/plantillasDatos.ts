@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { TIPOS_DE_SERIE } from './tiposExpediente';
 import pool from '../config/database';
 import { ibanDespacho } from '../utils/ibanDespacho';
 import { UPLOADS_ORG_LOGOS_ROOT } from '../config/paths';
@@ -92,11 +93,8 @@ export function etiquetaDe(nombreOriginal: string): string {
 }
 
 // Los mismos nombres que ve el despacho (frontend: ExpedienteModal TIPOS).
-const TIPOS_EXPEDIENTE: Record<string, string> = {
-  judicial: 'Expediente Judicial', extrajudicial: 'Expediente Extrajudicial', monitorio: 'Monitorio',
-  obligacion_hacer: 'Obligación de Hacer', prejudicial: 'Prejudicial', diligencias: 'Diligencias Previas',
-  penal: 'Penal', laboral: 'Laboral', contencioso: 'Contencioso-Administrativo', otro: 'Otro',
-};
+// Los tipos propios del despacho usan su nombre como clave: salen tal cual.
+const TIPOS_EXPEDIENTE: Record<string, string> = Object.fromEntries(TIPOS_DE_SERIE.map((x) => [x.clave, x.label]));
 
 const fechaCorta = (d: any) => (d ? new Date(d).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Madrid' }) : '');
 const fechaLarga = (d: any) => (d ? new Date(d).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Madrid' }) : '');

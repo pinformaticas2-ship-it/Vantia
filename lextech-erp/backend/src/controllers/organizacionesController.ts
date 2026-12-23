@@ -7,6 +7,7 @@ import { exchangeGoogleDriveCode as exchangeGoogleDriveCodeToken } from '../util
 import { exchangeDropboxCode as exchangeDropboxCodeToken } from '../utils/dropboxAuth';
 import { encryptPassword } from '../utils/emailCrypto';
 import { saveMiscUpload, deleteMiscUpload } from '../utils/miscUploads';
+import { TIPOS_DE_SERIE, normalizarConfigTipos } from '../services/tiposExpediente';
 
 const pgErr = (e: any) =>
   `${e?.message || String(e)}${e?.detail ? ' | detail: ' + e.detail : ''}${e?.code ? ' | code: ' + e.code : ''}`;
@@ -1026,6 +1027,47 @@ export async function putEscalaHonorarios(req: Request, res: Response) {
     if (!escala) return err(res, 'La escala no es válida: cada tramo necesita un límite mayor que el anterior y un porcentaje entre 0 y 100.', 400);
     await pool.query(`UPDATE organizaciones SET escala_honorarios = $2 WHERE id = $1`, [ctx.organizacionId, JSON.stringify(escala)]);
     return ok(res, { escala });
+  } catch (e: any) {
+    return err(res, pgErr(e));
+  }
+}
+
+// ── Tipos de expediente del despacho (23/12/2026) ──────────────────────────
+// GET /api/organizacion/tipos-expediente → { deSerie, ocultos, propios, version, puedeEditar }
+export async function getTiposExpediente(req: Request, res: Response) {
+  try {
+    const ctx = requireOrgContext(req, res);
+    if (!ctx) return;
+    const { rows } = await pool.query(`SELECT tipos_expediente_config FROM organizaciones WHERE id = $1`, [ctx.organizacionId]);
+    const raw = rows[0]?.tipos_expediente_config || {};
+    return ok(res, {
+      deSerie: TIPOS_DE_SERIE, ...normalizarConfigTipos(raw), version: raw.version || null,
+      puedeEditar: ctx.organizacionRol === 'propietario' || ctx.organizacionRol === 'admin',
+    });
+  } catch (e: any) {
+    return err(res, pgErr(e));
+  }
+}
+
+// PUT /api/organizacion/tipos-expediente  { ocultos, propios, version }
+// version = la que se leyó: si otra persona lo ha cambiado entretanto, 409.
+export async function putTiposExpediente(req: Request, res: Response) {
+  try {
+    const ctx = requireOrgContext(req, res);
+    if (!ctx) return;
+    if (ctx.organizacionRol !== 'propietario' && ctx.organizacionRol !== 'admin') {
+      return err(res, 'Solo el propietario o un administrador pueden cambiar los tipos de expediente.', 403);
+    }
+    const config = normalizarConfigTipos(req.body);
+    const version = new Date().toISOString();
+    const antes = req.body?.version ? String(req.body.version) : null;
+    const { rowCount } = await pool.query(
+      `UPDATE organizaciones SET tipos_expediente_config = $2::jsonb
+        WHERE id = $1 AND COALESCE(tipos_expediente_config->>'version', '') = COALESCE($3, '')`,
+      [ctx.organizacionId, JSON.stringify({ ...config, version }), antes],
+    );
+    if (!rowCount) return err(res, 'Otra persona ha cambiado los tipos de expediente mientras los editabas. Recarga para ver sus cambios.', 409);
+    return ok(res, { deSerie: TIPOS_DE_SERIE, ...config, version, puedeEditar: true });
   } catch (e: any) {
     return err(res, pgErr(e));
   }

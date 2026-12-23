@@ -32,6 +32,7 @@ import { estadoCliente } from '../lib/estadoCliente';
 import { traducirActividad } from "../lib/actividad";
 import { AvisoChoqueFicha, aTexto, juntarObjetos, type Choque } from "../components/AvisoChoqueFicha";
 import CuentaCliente from "../components/CuentaCliente";
+import { infoTipo } from "../lib/tiposExpediente";
 
 // Cliente de la base de datos → valores del formulario de edición
 const formDesdeCliente = (c: any): Record<string, any> => ({
@@ -246,18 +247,6 @@ const ESTADO_COLOR: Record<string, string> = {
   suspendido: "bg-amber-100   text-amber-700",
   archivado:  "bg-red-100     text-red-600",
 };
-const TIPO_SHORT: Record<string, string> = {
-  judicial:         "JUDICIAL",
-  extrajudicial:    "EXTRAJUDICIAL",
-  monitorio:        "MONITORIO",
-  obligacion_hacer: "OBLIG. HACER",
-  prejudicial:      "PREJUDICIAL",
-  diligencias:      "DILIGENCIAS",
-  penal:            "PENAL",
-  laboral:          "LABORAL",
-  contencioso:      "CONTENCIOSO",
-  otro:             "OTRO",
-};
 
 function TabExpedientes({ clientId, clientName }: { clientId: string; clientName?: string }) {
   const { getToken } = useAuth();
@@ -362,7 +351,7 @@ function TabExpedientes({ clientId, clientName }: { clientId: string; clientName
                   </td>
                   <td className="px-4 py-3 hidden md:table-cell">
                     <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500">
-                      {TIPO_SHORT[exp.tipo] || exp.tipo || "—"}
+                      {exp.tipo ? t(infoTipo(exp.tipo).short) : "—"}
                     </span>
                   </td>
                   <td className="px-4 py-3">

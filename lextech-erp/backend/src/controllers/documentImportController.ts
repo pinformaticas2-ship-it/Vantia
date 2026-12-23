@@ -3,6 +3,7 @@
  * Flujo nuevo: ZIP -> extrae archivos -> OCR/lectura -> propuesta de expediente -> verificacion -> aceptar
  */
 import { Request, Response } from 'express';
+import { TIPOS_DE_SERIE } from '../services/tiposExpediente';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -46,10 +47,7 @@ function fixFileName(name: string): string {
   }
 }
 
-const VALID_TIPOS = [
-  'judicial', 'extrajudicial', 'monitorio', 'obligacion_hacer',
-  'prejudicial', 'diligencias', 'penal', 'laboral', 'contencioso', 'otro',
-];
+const VALID_TIPOS = TIPOS_DE_SERIE.map((x) => x.clave);
 const VALID_ESTADOS = ['abierto', 'cerrado', 'suspendido', 'archivado'];
 
 type ParsedExpedienteData = Record<string, any> & {

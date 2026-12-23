@@ -8,6 +8,7 @@ import { apiFetch } from "../../lib/api";
 import { aviso, confirmar } from "../../lib/avisos";
 import { t } from "../../lib/i18n";
 import { TIPOS } from "../ExpedienteModal";
+import { tiposParaElegir, useTiposExpediente } from "../../lib/tiposExpediente";
 
 // ── Rutas de tramitación (16/12/2026) ───────────────────────────────────────
 // Cada procedimiento tiene sus etapas: un juicio ordinario no pasa por las
@@ -271,6 +272,7 @@ function FilaTarea({ x, editable, onChange, onQuitar }: { x: TareaEd; editable: 
 
 export function RutasConfigModal({ inicial, vistaInicial = "rutas", onClose }: { inicial?: string | null; vistaInicial?: "rutas" | "asignacion"; onClose: (cambio: boolean) => void }) {
   const { getToken } = useAuth();
+  useTiposExpediente();
   const { datos, cargar } = useRutas();
   const [vista, setVista] = useState<"rutas" | "asignacion">(vistaInicial);
   const [selId, setSelId] = useState<string | null>(inicial || null);
@@ -433,7 +435,7 @@ export function RutasConfigModal({ inicial, vistaInicial = "rutas", onClose }: {
                     <span className="text-xs font-bold text-slate-600">{t("Tipo de expediente")}</span>
                     <select value={ed.tipo} disabled={!editable} onChange={(e) => set((r) => ({ ...r, tipo: e.target.value }))} className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm">
                       <option value="">{t("Cualquier tipo")}</option>
-                      {Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{t(v.label)}</option>)}
+                      {tiposParaElegir(ed.tipo).map(([k, v]) => <option key={k} value={k}>{t(v.label)}</option>)}
                     </select>
                   </label>
                   <label className="block">

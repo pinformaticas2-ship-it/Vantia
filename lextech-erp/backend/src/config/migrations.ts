@@ -3648,6 +3648,13 @@ export async function runMigrations(): Promise<void> {
       console.warn('⚠️  organizaciones.escala_honorarios:', e?.message || e);
     }
 
+    // ── Tipos de expediente propios / ocultos del despacho (23/12/2026) ──
+    try {
+      await client.query(`ALTER TABLE organizaciones ADD COLUMN IF NOT EXISTS tipos_expediente_config JSONB`);
+    } catch (e: any) {
+      console.warn('⚠️  organizaciones.tipos_expediente_config:', e?.message || e);
+    }
+
     // ── Automatizaciones (12/11/2026) ──────────────────────────────
     // Ajustes de las automatizaciones que no tienen columna propia
     // (bienvenida al cliente, recordatorios a clientes), su registro de

@@ -34,6 +34,7 @@ type ViewMode = "list" | "detail" | "multiselect" | "csvImport" | "csvImportConf
 import { safeJson, resolveApiUrl, resolveUploadUrl, getActiveOrganizacionId } from "../lib/api";
 import { useAutoRefresh } from "../lib/useAutoRefresh";
 import { TIPOS, ESTADOS, EXP_EMPTY, ExpedienteModal, lbl, inp } from "../components/ExpedienteModal";
+import { infoTipo, tiposParaElegir, useTiposExpediente } from "../lib/tiposExpediente";
 import AppSelect from "../components/AppSelect";
 import { aviso, proximamente, confirmar } from "../lib/avisos";
 import { ACEPTA_HOJAS, leerTabla } from "../lib/hojaCalculo";
@@ -3865,7 +3866,7 @@ function DocumentImportVerifyView({
               <div>
                 <p className={lbl}>{t("Tipo expediente")}</p>
                 <AppSelect value={String(form.tipo ?? "judicial")} onChange={e => onChange("tipo", e.target.value)}>
-                  {Object.entries(TIPOS).map(([v, info]) => <option key={v} value={v}>{info.label}</option>)}
+                  {tiposParaElegir(String(form.tipo ?? "judicial")).map(([v, info]) => <option key={v} value={v}>{t(info.label)}</option>)}
                 </AppSelect>
               </div>
               <div>
@@ -4653,6 +4654,7 @@ function CounterConfigModal({ onClose, getToken }: { onClose: () => void; getTok
 // ── Componente principal ───────────────────────────────────────
 export default function ExpedienteList() {
   const { getToken, userId: authUserId } = useAuth();
+  useTiposExpediente();
   const { user: clerkUser } = useUser();
   const miNombre = clerkUser?.fullName || [clerkUser?.firstName, clerkUser?.lastName].filter(Boolean).join(" ") || null;
   const { setProcessing: setDocumentProcessingIndicator } = useDocumentProcessing();
@@ -7015,7 +7017,7 @@ export default function ExpedienteList() {
                     <div className="max-h-[360px] overflow-y-auto divide-y divide-slate-100">
                       {relacionarResults.map((item) => {
                         const ref = item.ref_expediente || `${item.anio}/${item.num_exp}`;
-                        const tipoConf = TIPOS[item.tipo] || TIPOS.otro;
+                        const tipoConf = infoTipo(item.tipo);
                         const estadoConf = ESTADOS[item.estado] || ESTADOS.abierto;
                         const meta = [item.cliente_nombre, item.juzgado, item.tipo_proc].filter(Boolean).join(" · ");
                         return (
@@ -7780,7 +7782,7 @@ export default function ExpedienteList() {
                   </tr>
                 ) : filtered.map((exp, rowIdx) => {
                   const isSel      = selected === exp.id;
-                  const tipoConf   = TIPOS[exp.tipo]   || TIPOS.otro;
+                  const tipoConf   = infoTipo(exp.tipo);
                   const estadoConf = ESTADOS[exp.estado] || ESTADOS.abierto;
                   const colorStyle = EXPEDIENTE_ROW_COLOR_STYLES[exp.color || "ninguno"] || EXPEDIENTE_ROW_COLOR_STYLES.ninguno;
                   return (
@@ -8047,7 +8049,7 @@ export default function ExpedienteList() {
                       </td></tr>
                     ) : filtered.map(exp => {
                       const isSel = selectedIds.has(exp.id);
-                      const tipoConf   = TIPOS[exp.tipo]   || TIPOS.otro;
+                      const tipoConf   = infoTipo(exp.tipo);
                       const estadoConf = ESTADOS[exp.estado] || ESTADOS.abierto;
                       return (
                         <tr key={exp.id} onClick={() => toggleSelectId(exp.id)}
@@ -8253,7 +8255,7 @@ export default function ExpedienteList() {
               ) : (
                 <div className="space-y-2">
                   {filtered.map(exp => {
-                    const tipoConf   = TIPOS[exp.tipo]   || TIPOS.otro;
+                    const tipoConf   = infoTipo(exp.tipo);
                     const estadoConf = ESTADOS[exp.estado] || ESTADOS.abierto;
                     const isSel = selected === exp.id;
                     const colorStyle = EXPEDIENTE_ROW_COLOR_STYLES[exp.color || "ninguno"] || EXPEDIENTE_ROW_COLOR_STYLES.ninguno;

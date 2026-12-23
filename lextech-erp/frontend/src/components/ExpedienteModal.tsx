@@ -20,20 +20,11 @@ import { loadJuzgadosEspana, getProvincias, getPartidosJudiciales, getJuzgadosDe
 import type { JuzgadoProvinciaData } from "../lib/juzgadosEspanaData";
 import { t } from '../lib/i18n';
 import { RutaAlCrear } from "./expediente/RutaAlCrear";
+import { TIPOS, tiposParaElegir, useTiposExpediente } from "../lib/tiposExpediente";
 
 // ── Constantes compartidas ────────────────────────────────────
-export const TIPOS: Record<string, { label: string; short: string; color: string }> = {
-  judicial:         { label: "Expediente Judicial",        short: "JUDICIAL",      color: "bg-blue-100 text-blue-700" },
-  extrajudicial:    { label: "Expediente Extrajudicial",    short: "EXTRAJUDICIAL", color: "bg-indigo-100 text-indigo-700" },
-  monitorio:        { label: "Monitorio",                  short: "MONITORIO",     color: "bg-amber-100 text-amber-700" },
-  obligacion_hacer: { label: "Obligación de Hacer",        short: "OBLIG. HACER",  color: "bg-orange-100 text-orange-700" },
-  prejudicial:      { label: "Prejudicial",                short: "PREJUDICIAL",   color: "bg-purple-100 text-purple-700" },
-  diligencias:      { label: "Diligencias Previas",        short: "DILIGENCIAS",   color: "bg-rose-100 text-rose-700" },
-  penal:            { label: "Penal",                      short: "PENAL",         color: "bg-red-100 text-red-700" },
-  laboral:          { label: "Laboral",                    short: "LABORAL",       color: "bg-teal-100 text-teal-700" },
-  contencioso:      { label: "Contencioso-Administrativo", short: "CONTENCIOSO",   color: "bg-cyan-100 text-cyan-700" },
-  otro:             { label: "Otro",                       short: "OTRO",          color: "bg-slate-100 text-slate-500" },
-};
+// Los tipos viven en lib/tiposExpediente (de serie + los propios del despacho).
+export { TIPOS } from "../lib/tiposExpediente";
 
 export const ESTADOS: Record<string, { label: string; color: string }> = {
   abierto:    { label: "Abierto",    color: "bg-emerald-100 text-emerald-700" },
@@ -540,6 +531,7 @@ export function ExpedienteModal({ initial, editId, clientes, onSave, onClose, sa
   error?: string | null;
 }) {
   const { getToken } = useAuth();
+  const tiposConfig = useTiposExpediente();
   const [form, setForm]       = useState(initial);
   const [tab, setTab]         = useState<TabKey>("notas");
   const [showAdj, setShowAdj] = useState(false);
@@ -771,10 +763,13 @@ export function ExpedienteModal({ initial, editId, clientes, onSave, onClose, sa
                 <div className="flex flex-col gap-2 md:col-span-2">
                   <label className={lbl}>{t("Tipo de Expediente")}</label>
                   <AppSelect value={form.tipo} onChange={e => set("tipo", e.target.value)} searchable searchPlaceholder="Buscar tipo...">
-                    {Object.entries(TIPOS).map(([k, v]) => (
-                      <option key={k} value={k}>{v.label}</option>
+                    {tiposParaElegir(form.tipo).map(([k, v]) => (
+                      <option key={k} value={k}>{t(v.label)}</option>
                     ))}
                   </AppSelect>
+                  {tiposConfig.puedeEditar && (
+                    <a href="/dashboard/config?section=despacho" target="_blank" rel="noreferrer" className="self-start text-[11px] font-semibold text-slate-400 hover:text-red-600 hover:underline">{t("Personalizar los tipos del despacho")}</a>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-2 md:col-span-2">

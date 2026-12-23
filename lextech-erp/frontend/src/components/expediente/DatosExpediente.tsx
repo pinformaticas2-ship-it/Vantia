@@ -3,7 +3,7 @@ import { useAuth } from "@clerk/clerk-react";
 import { Check, ClipboardList, FolderOpen, Loader2, MoreHorizontal, Pencil, Scale, Users, X } from "lucide-react";
 import { apiFetch } from "../../lib/api";
 import { t } from "../../lib/i18n";
-import { TIPOS } from "../ExpedienteModal";
+import { TIPOS, tiposParaElegir, useTiposExpediente } from "../../lib/tiposExpediente";
 
 // ── Datos del expediente (01/12/2026) ───────────────────────────────────────
 // Cada bloque se edita en su sitio (lápiz) y guarda solo lo suyo. Cliente y
@@ -26,7 +26,7 @@ const BLOQUES: { id: string; titulo: string; icon: any; cols: string; campos: Ca
     { k: "fecha_cierre", l: "Fecha cierre", tipo: "fecha" },
     { k: "etapa", l: "Etapa", solo: true },
     { k: "descripcion", l: "Descripción", ancho: true },
-    { k: "tipo", l: "Tipo", tipo: "select", opciones: Object.entries(TIPOS).map(([k, v]) => [k, v.label]) },
+    { k: "tipo", l: "Tipo", tipo: "select" },
     { k: "tipos_asunto", l: "Tipos de asunto", sugerir: "tipos_asunto" },
   ] },
   { id: "proc", titulo: "Procedimiento judicial", icon: Scale, cols: "sm:grid-cols-2 lg:grid-cols-3", campos: [
@@ -150,7 +150,7 @@ export default function DatosExpediente({ exp, locked, editarTodo, onEditando, o
     if (c.k === "cuantia_total" && (v === null || v === undefined || v === "")) { const s = num(exp.cuantia_principal) + num(exp.intereses) + num(exp.costas); return s ? euros(s) : "—"; }
     if (c.tipo === "num") return euros(v);
     if (c.tipo === "check") return v ? t("Sí") : t("No");
-    if (c.k === "tipo") return t((TIPOS[v] || TIPOS.otro).label);
+    if (c.k === "tipo") return v ? t(TIPOS[v]?.label || v) : "—";
     if (c.k === "color") return v && v !== "ninguno" ? t(COLORES.find(([k]) => k === v)?.[1] || v) : "—";
     return v || "—";
   };
@@ -177,7 +177,7 @@ export default function DatosExpediente({ exp, locked, editarTodo, onEditando, o
     }
     if (c.tipo === "select") return (
       <select id={id} value={form[c.k] ?? ""} onChange={(e) => set(c.k, e.target.value)} className={inp}>
-        {(c.opciones || []).map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}
+        {(c.k === "tipo" ? tiposParaElegir(form.tipo).map(([k, v]) => [k, v.label] as [string, string]) : c.opciones || []).map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}
       </select>
     );
     if (c.tipo === "check") return (

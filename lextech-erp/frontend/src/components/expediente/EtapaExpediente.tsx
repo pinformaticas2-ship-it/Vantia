@@ -6,6 +6,7 @@ import { apiFetch } from "../../lib/api";
 import { aviso } from "../../lib/avisos";
 import { t } from "../../lib/i18n";
 import { TIPOS } from "../ExpedienteModal";
+import { tiposParaElegir, useTiposExpediente } from "../../lib/tiposExpediente";
 import { ElegirRutaModal, RutasConfigModal } from "./RutasTramitacion";
 
 // ── Etapa del expediente (01/12/2026) ───────────────────────────────────────
@@ -144,6 +145,7 @@ const TIPOS_TAREA = [
 
 export function ConfigEtapasModal({ tipo: tipoInicial, onClose }: { tipo: string; onClose: (cambio: boolean) => void }) {
   const { getToken } = useAuth();
+  useTiposExpediente();
   const [tipo, setTipo] = useState(tipoInicial);
   const [etapas, setEtapas] = useState<string[]>([]);
   const [plantillas, setPlantillas] = useState<PlantillaTarea[]>([]);
@@ -232,7 +234,7 @@ export function ConfigEtapasModal({ tipo: tipoInicial, onClose }: { tipo: string
           <div className="flex flex-wrap items-center gap-2">
             <label htmlFor="etapas-tipo" className="text-xs font-bold text-slate-500">{t("Tipo de expediente")}</label>
             <select id="etapas-tipo" value={tipo} onChange={(e) => setTipo(e.target.value)} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm">
-              {Object.entries(TIPOS).map(([k, v]) => <option key={k} value={k}>{t(v.label)}</option>)}
+              {tiposParaElegir(tipo).map(([k, v]) => <option key={k} value={k}>{t(v.label)}</option>)}
             </select>
             {!puedeEditar && !cargando && <span className="text-xs text-amber-700">{t("Solo un administrador del despacho puede cambiarlas.")}</span>}
             <button type="button" onClick={() => setRutas(true)} className="ml-auto inline-flex items-center gap-1 text-xs font-bold text-red-600 hover:underline"><Route size={12} />{t("Rutas por procedimiento")}</button>
