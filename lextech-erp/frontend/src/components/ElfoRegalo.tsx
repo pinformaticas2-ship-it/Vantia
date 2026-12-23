@@ -172,12 +172,75 @@ const ESPERANDO = [
   "Llevo aquí más tiempo que un concurso de acreedores.",
   "Te lo dejo en plazo, pero el plazo corre…",
   "Vale, espero. Horas extra sin cotizar, como siempre.",
+  "Tranquilo, no tengo prisa. Solo tengo que repartir regalos por todo el planeta.",
+  "Sigo aquí. Por si no me habías visto. Que soy verde y llevo gorro.",
+  "Me estás ignorando con más arte que un juzgado a un escrito.",
+  "No pasa nada, esperaré. Estoy acostumbrado: también espero a que paguen las minutas.",
+  "¿Necesitas que te lo notifique por LexNET para hacerme caso?",
+  "Esto ya parece una vista: yo hablo y nadie me escucha.",
+  "Si lo llego a saber, me traigo una silla.",
+  "Tómate tu tiempo. Total, solo llevo aquí desde la última reforma procesal.",
+  "Mira que hay gente que mataría por un regalo. Bueno, mataría no, que esto es un despacho.",
+  "Estoy empezando a sentirme como un recurso sin admitir a trámite.",
+  "Cinco minutos más y presento escrito de queja.",
+  "¿Es por el gorro? Puedo quitármelo. No, no puedo, viene en el contrato.",
+  "Te veo muy concentrado. Seguro que es algo importantísimo. Seguro.",
+  "He visto plazos de prescripción más cortos que esta espera.",
+  "Por mí no te preocupes, me quedo aquí de pie. Como un procurador en el pasillo.",
+  "Una pista: se abre haciendo clic. Revolucionario, lo sé.",
+  "Si abres el regalo, prometo no volver… en cinco minutos.",
+  "Me han tratado mejor en la ventanilla del registro.",
+  "Que sepas que el despacho de enfrente sí abre mis regalos.",
+  "Voy a pedir que conste en acta que me has dejado esperando.",
+  "A este paso, el regalo va a necesitar su propio número de expediente.",
+  "¿Hago una pausa para que termines el correo? Ah, que ya la estoy haciendo.",
+  "No es por presionar, pero el turrón de dentro caduca en 2031.",
+  "Si quieres te lo traduzco: «ábre-lo». Dos sílabas.",
+  "Este silencio es más incómodo que pedir la provisión de fondos.",
+  "Sigo esperando. Igual que tú esperas la sentencia, vamos.",
+  "Ya me sé tu pantalla de memoria. Bonitos expedientes.",
+  "Tengo más paciencia que un juez en una vista de tráfico. Pero poca más.",
+  "Si fuera un cliente, ya me habrías cobrado la espera.",
+  "He pedido una prórroga para seguir aquí. Me la han concedido, qué ilusión.",
+  "No te cortes, haz como si no estuviera. Ah, que ya lo haces.",
+  "Me estoy quedando más frío que una contestación a la demanda.",
+  "Venga, que no es una citación. Es un regalo. Hay diferencia.",
+  "El paquete y yo hemos empezado a hablar. Dice que te echa de menos.",
+];
+
+// Al llegar y al irse solo (sin que nadie le haga caso)
+const LLEGADAS = [
+  "¡Un regalo para ti! Ábrelo, anda…",
+  "Traigo un paquete. No, no es otra notificación.",
+  "Entrega en mano. Firme aquí… es broma, ábrelo.",
+  "He venido corriendo desde el Polo Norte. Por lo menos ábrelo.",
+  "Regalo urgente. Más urgente que lo del cliente de las 9, te lo aseguro.",
+  "Otra vez yo. Sí, con otro regalo. De nada.",
+  "Paquete para el letrado más ocupado del despacho. O sea, para ti.",
+  "Te traigo algo. Y no, no hay que adjuntarlo a ningún expediente.",
+];
+const CANSADO = [
+  "Vale, lo dejo aquí al lado. ¡Luego vuelvo! 🎁",
+  "Me voy, que me cobran el aparcamiento del trineo. Luego vuelvo.",
+  "Archivo provisional del regalo. Se reabre en cuanto vuelva.",
+  "Nada, que hoy no es mi día. Vuelvo luego con más ganas que tú.",
+  "Me retiro a deliberar. Vuelvo con el regalo y más paciencia.",
+  "Suspendo la entrega por incomparecencia. Volveré.",
 ];
 
 const DESPEDIDAS_ENFADADO = [
   "Tú te lo pierdes. Se lo doy a Contabilidad.",
   "Desistimiento aceptado. Luego vuelvo con costas.",
   "Me voy, pero que conste en acta.",
+  "Muy bien. Me llevo el regalo y la dignidad.",
+  "Recurriré esta «x» ante instancias superiores. Papá Noel, concretamente.",
+  "Me voy. Pero que sepas que hablo mucho con los renos.",
+  "Apuntado en la lista de los traviesos. Con letra bonita.",
+  "Encantado, como siempre. Bueno, como siempre no.",
+  "Ya volveré cuando estés de mejor humor. O sea, en enero.",
+  "Me voy con la cabeza alta. Y con el gorro, que es lo importante.",
+  "Me has echado más rápido que un juez a un abogado sin toga.",
+  "Entendido. Me reservo el derecho a volver en media hora.",
 ];
 
 // Para ser borde con el elfo: lo que le puedes soltar y lo que te contesta
@@ -202,6 +265,21 @@ const REPLICAS = [
   "Admito la impugnación. Pero vuelvo, ¿eh?",
   "Huy, qué humor. ¿Te ha tocado guardia?",
   "Me retiro, pero me reservo acciones.",
+  "Qué simpatía. Se nota que es diciembre.",
+  "Lo apunto en tu expediente personal. Apartado «modales».",
+  "Con ese tono, ni el Grinch te firma la hoja de encargo.",
+  "Me lo tomo como un «gracias» mal redactado.",
+  "Tranquilo, los elfos tenemos la piel dura. Y verde.",
+  "Pues el turrón no te lo quito, que soy elfo, no embargador.",
+  "Anotado. Te bajo un puesto en la lista de Papá Noel.",
+  "Lo que tú digas. Yo vuelvo igual, que tengo contrato hasta el día 6.",
+  "Eso en mi pueblo es motivo de recusación.",
+  "Te contesto por escrito y en plazo. O no.",
+  "Mira, hasta los clientes difíciles me saludan.",
+  "Qué borde. Me encanta. Vuelvo mañana.",
+  "No me ofendo, que en este despacho he oído cosas peores.",
+  "Esa respuesta no supera ni el trámite de admisión.",
+  "Tus palabras han sido registradas. Y van a hacer gracia en la cena de empresa.",
 ];
 const QUEJAS_CHISTE = ["Vaya chiste más malo.", "¿Esto es lo mejor que tienes?", "No me he reído nada."];
 const REPLICAS_CHISTE = [
@@ -210,8 +288,37 @@ const REPLICAS_CHISTE = [
   "Reclamaciones, por escrito y en plazo.",
   "Pues a Contabilidad le encantó.",
   "Sin ánimo de ofender: el público de hoy está difícil.",
+  "Tengo otros 149. Alguno te hará gracia, estadísticamente.",
+  "El humor jurídico no se ríe, se interpreta.",
+  "Lo he sacado de una sentencia. Por eso no tiene gracia.",
+  "Mi agente dice que el chiste está bien. Mi agente es un reno.",
+  "Admito la crítica. No la comparto, pero la admito.",
+  "Pues el juez se rió. Por cortesía, pero se rió.",
+  "Tu falta de risa queda impugnada.",
+  "Para chistes mejores, contrata a un payaso. Cobra menos que un perito.",
 ];
 const alAzar = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
+// Como la de las frases del regalo: cada lista tiene su baraja guardada y no
+// repite ninguna frase hasta que han salido todas (23/12/2026: las indirectas
+// salían siempre en el mismo orden y empezando por la misma).
+function deLaBaraja(nombre: string, lista: string[]): string {
+  const clave = `vantia-elfo-baraja-${nombre}`;
+  let mazo: number[] = [];
+  let ultima = -1;
+  try {
+    const v = JSON.parse(localStorage.getItem(clave) || "null");
+    if (v && Array.isArray(v.m)) mazo = v.m.filter((i: unknown) => Number.isInteger(i) && (i as number) >= 0 && (i as number) < lista.length);
+    if (v && Number.isInteger(v.u)) ultima = v.u;
+  } catch { /* nada */ }
+  if (!mazo.length) {
+    mazo = lista.map((_, i) => i);
+    for (let i = mazo.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [mazo[i], mazo[j]] = [mazo[j], mazo[i]]; }
+    if (mazo[0] === ultima && mazo.length > 1) [mazo[0], mazo[1]] = [mazo[1], mazo[0]];
+  }
+  const i = mazo.shift()!;
+  try { localStorage.setItem(clave, JSON.stringify({ m: mazo, u: i })); } catch { /* nada */ }
+  return lista[i];
+}
 function dosAlAzar(a: string[]): string[] {
   const i = Math.floor(Math.random() * a.length);
   let j = Math.floor(Math.random() * (a.length - 1)); if (j >= i) j++;
@@ -414,7 +521,7 @@ export default function ElfoRegalo() {
     setBordes(dosAlAzar(BORDERIAS)); setQueja(alAzar(QUEJAS_CHISTE));
     faseRef.current = "entrando";
     setFase("entrando");
-    despues(2150, () => { setFase("esperando"); setBocadillo(t("¡Un regalo para ti! Ábrelo, anda…")); });
+    despues(2150, () => { setFase("esperando"); setBocadillo(t(deLaBaraja("llegada", LLEGADAS))); });
   }, [despues, limpiar]);
   useEffect(() => {
     if (forzar) { despues(800, venir); return; }
@@ -434,12 +541,11 @@ export default function ElfoRegalo() {
   useEffect(() => {
     if (fase !== "esperando") return;
     const id = window.setInterval(() => {
-      setBocadillo(t(ESPERANDO[indiceEspera.current % ESPERANDO.length]));
-      indiceEspera.current++;
+      setBocadillo(t(deLaBaraja("espera", ESPERANDO)));
     }, 14000);
     // Si en un rato nadie le hace caso, se marcha solo (sin enfadarse)
     const cansado = window.setTimeout(() => {
-      setBocadillo(t("Vale, lo dejo aquí al lado. ¡Luego vuelvo! 🎁"));
+      setBocadillo(t(deLaBaraja("cansado", CANSADO)));
       despues(1800, () => { setBocadillo(null); setFase("saliendo"); despues(1600, () => setFase("fuera")); });
     }, SE_CANSA);
     return () => { clearInterval(id); clearTimeout(cansado); };
@@ -468,7 +574,7 @@ export default function ElfoRegalo() {
       // Si se le echa, tarda más en volver (unas dos horas)
       const r = leerVisitas(clave);
       guardarVisitas(clave, { n: r.n, ultima: Date.now() + (PAUSA_SI_ECHAS - ENTRE_VISITAS) });
-      setBocadillo(t(DESPEDIDAS_ENFADADO[Math.floor(Math.random() * DESPEDIDAS_ENFADADO.length)]));
+      setBocadillo(t(deLaBaraja("enfadado", DESPEDIDAS_ENFADADO)));
       setFase("enfadado");
       despues(2200, () => { setBocadillo(null); setFase("saliendo"); despues(1600, () => setFase("fuera")); });
       return;
@@ -486,7 +592,7 @@ export default function ElfoRegalo() {
       guardarVisitas(clave, { n: r.n, ultima: Date.now() + (PAUSA_SI_ECHAS - ENTRE_VISITAS) });
     }
     setFrase(null); setLluvia(false);
-    setBocadillo(t(alAzar(trasElChiste ? REPLICAS_CHISTE : REPLICAS)));
+    setBocadillo(t(trasElChiste ? deLaBaraja("replica-chiste", REPLICAS_CHISTE) : deLaBaraja("replica", REPLICAS)));
     setFase("enfadado");
     despues(3200, () => { setBocadillo(null); setFase("saliendo"); despues(1600, () => setFase("fuera")); });
   };
