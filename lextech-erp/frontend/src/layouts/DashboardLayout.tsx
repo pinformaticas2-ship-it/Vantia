@@ -958,6 +958,12 @@ function VantiaWidget({ pathname, getToken }: { pathname: string; getToken: (opt
                 : "bg-red-600 shadow-red-700/30 group-hover:shadow-red-700/50"
           }`}
         >
+          {/* Puente invisible entre el botón y el borde de la pantalla: al
+              asomar, el botón se aparta 46px hacia la izquierda y el cursor,
+              que entró por la franja del borde, se quedaba fuera; el botón
+              volvía a esconderse y así sin parar (23/12/2026). Con esto el
+              ratón sigue «encima» hasta el borde. */}
+          {!open && <span aria-hidden="true" className="absolute -inset-y-2 left-full w-12" />}
           {!open && loading && (
             <span className="absolute inset-0 rounded-[28px] bg-red-500/40 animate-ping [animation-duration:1.2s]" />
           )}
