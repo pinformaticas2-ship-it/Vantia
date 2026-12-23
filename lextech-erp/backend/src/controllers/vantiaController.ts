@@ -112,7 +112,7 @@ async function buildEntityContext(moduleId: string, userId: string, organizacion
     if (entityId && moduleId.includes('/clientes/')) {
       const [cRes, statsRes] = await Promise.all([
         pool.query(
-          `SELECT first_name, last_name, commercial_name, nif_cif, email, phone, type, created_at
+          `SELECT first_name, last_name, commercial_name, nif_cif, email, COALESCE(phone_mobile, phone_1) AS phone, type, created_at
            FROM entities WHERE id=$1 AND organizacion_id=$2`, [entityId, organizacionId]
         ),
         pool.query(
@@ -781,7 +781,7 @@ async function callToolInner(name: string, args: Record<string, any>, userId: st
       case 'buscar_clientes': {
         const q = `%${args.query ?? ''}%`, limit = Math.min(Number(args.limit) || 8, 20);
         const r = await pool.query(`
-          SELECT e.id, e.first_name, e.last_name, e.commercial_name, e.nif_cif, e.email, e.phone, e.type, e.created_at,
+          SELECT e.id, e.first_name, e.last_name, e.commercial_name, e.nif_cif, e.email, COALESCE(e.phone_mobile, e.phone_1) AS phone, e.type, e.created_at,
                  COUNT(exp.id)::int AS num_expedientes,
                  COUNT(exp.id) FILTER (WHERE exp.estado NOT IN ('cerrado','archivado'))::int AS expedientes_activos
           FROM entities e
@@ -820,7 +820,7 @@ async function callToolInner(name: string, args: Record<string, any>, userId: st
           : 'e.created_at DESC';
         params.push(limit);
         const r = await pool.query(`
-          SELECT e.id, e.first_name, e.last_name, e.commercial_name, e.nif_cif, e.email, e.phone, e.type, e.created_at,
+          SELECT e.id, e.first_name, e.last_name, e.commercial_name, e.nif_cif, e.email, COALESCE(e.phone_mobile, e.phone_1) AS phone, e.type, e.created_at,
                  COUNT(exp.id)::int AS num_expedientes,
                  COUNT(exp.id) FILTER (WHERE exp.estado NOT IN ('cerrado','archivado'))::int AS expedientes_activos
           FROM entities e
@@ -1652,6 +1652,7 @@ export const chatVantia = async (req: any, res: Response) => {
       });
     }
 
+    if (!reply) reply = await responderConLoConsultado(apiKey, GEMINI_MODEL, contents).catch(() => '');
     if (!reply) reply = 'He procesado la consulta pero no pude generar una respuesta. Inténtalo de nuevo.';
     res.json({ success: true, reply });
 
@@ -1695,6 +1696,36 @@ export const chatVantia = async (req: any, res: Response) => {
 // cada fragmento). Esta función lee el cuerpo de la respuesta a mano (no hay
 // cliente oficial en uso aquí, todo va por `fetch` crudo) y va entregando
 // cada objeto JSON de cada evento `data: ...` según llega.
+/**
+ * Respuesta final cuando se acaban las rondas de herramientas sin texto.
+ * Pasaba en preguntas que tocan varias cosas («plazos y tareas del expediente
+ * de X»): en la 5.ª ronda aún quería consultar algo y se quedaba en «He
+ * procesado la consulta pero no pude generar una respuesta» (23/12/2026).
+ * Ahora se le pregunta otra vez, sin herramientas, con lo ya consultado como
+ * texto: tiene que contestar con eso. Las partes de llamada a herramienta no
+ * se reenvían (Gemini exige su firma interna y herramientas declaradas).
+ */
+async function responderConLoConsultado(apiKey: string, model: string, contents: any[]): Promise<string> {
+  const datos = contents.flatMap((c: any) => (c.parts || [])
+    .filter((p: any) => p.functionResponse)
+    .map((p: any) => ({ consulta: p.functionResponse.name, resultado: p.functionResponse.response })));
+  if (!datos.length) return '';
+  const soloTexto = contents.filter((c: any) => (c.parts || []).length && c.parts.every((p: any) => typeof p.text === 'string' && !p.thought));
+  const final = [
+    ...soloTexto,
+    { role: 'model', parts: [{ text: 'He consultado los datos de Dominica.' }] },
+    { role: 'user', parts: [{ text: 'Estos son los datos que has consultado (JSON). Responde ahora a mi pregunta anterior usando solo estos datos; si falta algo, dilo en una frase.\n\n' + JSON.stringify(datos).slice(0, 60000) }] },
+  ];
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contents: final, generationConfig: { temperature: 0.4, maxOutputTokens: 4096 } }),
+  });
+  if (!r.ok) return '';
+  const d: any = await r.json().catch(() => null);
+  return (d?.candidates?.[0]?.content?.parts || []).filter((p: any) => p.text && !p.thought).map((p: any) => p.text).join('').trim();
+}
+
 async function* geminiStreamChunks(url: string, body: any): AsyncGenerator<any> {
   const res = await fetch(url, {
     method: 'POST',
@@ -1882,6 +1913,11 @@ export const chatVantiaStream = async (req: any, res: Response) => {
       });
     }
 
+    if (!fullReply && !closed) {
+      apiCallsMade++;
+      const ultima = await responderConLoConsultado(apiKey, geminiModel, contents).catch(() => '');
+      if (ultima && !closed) { fullReply = ultima; emit({ type: 'text', delta: ultima }); }
+    }
     if (!fullReply) fullReply = 'He procesado la consulta pero no pude generar una respuesta. Inténtalo de nuevo.';
 
     clearInterval(heartbeat);
