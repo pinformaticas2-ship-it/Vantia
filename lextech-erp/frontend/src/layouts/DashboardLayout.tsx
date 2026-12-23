@@ -962,8 +962,9 @@ function VantiaWidget({ pathname, getToken }: { pathname: string; getToken: (opt
               asomar, el botón se aparta 46px hacia la izquierda y el cursor,
               que entró por la franja del borde, se quedaba fuera; el botón
               volvía a esconderse y así sin parar (23/12/2026). Con esto el
-              ratón sigue «encima» hasta el borde. */}
-          {!open && <span aria-hidden="true" className="absolute -inset-y-2 left-full w-12" />}
+              ratón sigue «encima» hasta el borde, y también un poco por
+              arriba, por abajo y por la izquierda, sin huecos. */}
+          {!open && <span aria-hidden="true" className="absolute -top-4 -bottom-4 -left-3 -right-12" />}
           {!open && loading && (
             <span className="absolute inset-0 rounded-[28px] bg-red-500/40 animate-ping [animation-duration:1.2s]" />
           )}
