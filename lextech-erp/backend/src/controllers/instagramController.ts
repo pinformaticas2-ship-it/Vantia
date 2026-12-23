@@ -580,20 +580,54 @@ async function sincronizarAntesDeLeer(org: string) {
   await Promise.race([sincronizarMensajesInstagram(org).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
 }
 
-/** Nombre, usuario y foto de quien escribe (una vez al día como mucho). */
-async function completarPerfil(org: string, igsid: string) {
+/** Nombre, usuario y foto de quien escribe (una vez al día como mucho; si la
+ *  foto ya ha caducado, cada hora como mucho). */
+async function completarPerfil(org: string, igsid: string, fotoCaducada = false) {
   const { rows } = await pool.query(
     `SELECT perfil_leido_at FROM instagram_contactos WHERE organizacion_id=$1 AND igsid=$2`, [org, igsid],
   );
   const leido = rows[0]?.perfil_leido_at;
-  if (leido && Date.now() - new Date(leido).getTime() < 24 * 3600 * 1000) return;
+  const espera = fotoCaducada ? 3600 * 1000 : 24 * 3600 * 1000;
+  if (leido && Date.now() - new Date(leido).getTime() < espera) return;
   const c = await cuentaInstagram(org);
   const p = await perfilRemitente(c.token, igsid);
+  // Con la foto caducada no se conserva el enlace viejo: no vuelve a funcionar.
   await pool.query(
-    `UPDATE instagram_contactos SET username=COALESCE($3, username), name=COALESCE($4, name), profile_pic=COALESCE($5, profile_pic), perfil_leido_at=NOW()
+    `UPDATE instagram_contactos SET username=COALESCE($3, username), name=COALESCE($4, name),
+            profile_pic=CASE WHEN $6::boolean AND $5::text IS NULL THEN NULL ELSE COALESCE($5, profile_pic) END, perfil_leido_at=NOW()
       WHERE organizacion_id=$1 AND igsid=$2`,
-    [org, igsid, p?.username || null, p?.name || null, p?.profile_pic || null],
+    [org, igsid, p?.username || null, p?.name || null, p?.profile_pic || null, Boolean(fotoCaducada && p)],
   );
+}
+
+/** Las fotos de perfil de Instagram llegan con caducidad (el «oe=» del enlace,
+ *  en hexadecimal) y a los pocos días dejan de cargar. ¿Ya ha caducado (o le
+ *  quedan menos de 6 horas)? */
+export function fotoInstagramCaducada(url: string | null | undefined, ahora = Date.now()): boolean {
+  if (!url) return false;
+  const m = /[?&]oe=([0-9A-Fa-f]+)/.exec(url);
+  if (!m) return false;
+  return parseInt(m[1], 16) * 1000 - ahora < 6 * 3600 * 1000;
+}
+
+// Renovación en segundo plano de las fotos caducadas al abrir la bandeja. Un
+// juego por contacto a la vez, aunque haya varias personas con la bandeja
+// abierta (y en el servidor, completarPerfil espera una hora entre intentos).
+const renovandoFoto = new Set<string>();
+function renovarFotosCaducadas(org: string, filas: { igsid: string; profile_pic: string | null }[]) {
+  const pendientes = filas.filter((r) => fotoInstagramCaducada(r.profile_pic) && !renovandoFoto.has(`${org}:${r.igsid}`)).slice(0, 15);
+  if (!pendientes.length) return;
+  for (const r of pendientes) renovandoFoto.add(`${org}:${r.igsid}`);
+  void (async () => {
+    for (const r of pendientes) {
+      try { await completarPerfil(org, r.igsid, true); } catch {
+        // Instagram no la da: se vuelve a intentar dentro de una hora, no en
+        // cada recarga de la bandeja (mientras tanto se ve el icono).
+        await pool.query(`UPDATE instagram_contactos SET perfil_leido_at=NOW() WHERE organizacion_id=$1 AND igsid=$2`, [org, r.igsid]).catch(() => {});
+      }
+      finally { renovandoFoto.delete(`${org}:${r.igsid}`); }
+    }
+  })();
 }
 
 // ── Bandeja de mensajes ───────────────────────────────────────────────────
@@ -613,8 +647,9 @@ export async function listarConversaciones(req: Request, res: Response) {
         ORDER BY c.last_message_at DESC NULLS LAST
         LIMIT 300`, [org],
     );
+    renovarFotosCaducadas(org, rows);
     const conversaciones = rows.map((r) => ({
-      igsid: r.igsid, username: r.username, nombre: r.name, foto: r.profile_pic, noLeidos: r.no_leidos,
+      igsid: r.igsid, username: r.username, nombre: r.name, foto: fotoInstagramCaducada(r.profile_pic) ? null : r.profile_pic, noLeidos: r.no_leidos,
       ultimoMensaje: r.last_message_text, ultimoMensajeAt: r.last_message_at,
       ventanaAbierta: Boolean(r.last_inbound_at && Date.now() - new Date(r.last_inbound_at).getTime() < VENTANA_AGENTE_MS),
       clienteId: r.client_id, cliente: r.client_id ? (r.commercial_name || `${r.first_name || ''} ${r.last_name || ''}`.trim()) : null,
@@ -882,7 +917,7 @@ export async function avisosInstagram(req: Request, res: Response) {
         ORDER BY last_message_at DESC LIMIT 30`, [org],
     );
     return ok(res, rows.map((r) => ({
-      igsid: r.igsid, nombre: r.name || (r.username ? `@${r.username}` : null), foto: r.profile_pic,
+      igsid: r.igsid, nombre: r.name || (r.username ? `@${r.username}` : null), foto: fotoInstagramCaducada(r.profile_pic) ? null : r.profile_pic,
       noLeidos: r.no_leidos, ultimoMensaje: r.last_message_text, ultimoMensajeAt: r.last_message_at,
     })));
   } catch (e) { return err(res, e); }

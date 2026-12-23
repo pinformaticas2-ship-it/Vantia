@@ -639,3 +639,28 @@ test('instagram: asistente con IA — contesta lo básico, deriva siempre y no s
     await pool.query(`UPDATE organizaciones SET automatizaciones = automatizaciones - 'instagramBot' WHERE id=$1`, [org]);
   }
 });
+
+test('instagram: las fotos de perfil caducadas se renuevan al abrir la bandeja (23/12/2026)', { skip }, async () => {
+  const hex = (ms: number) => Math.floor(ms / 1000).toString(16).toUpperCase();
+  const vieja = `https://scontent.cdninstagram.com/v/p.jpg?_nc_ht=x&oe=${hex(Date.now() - 17 * 86400000)}`;
+  const nueva = `https://scontent.cdninstagram.com/v/p2.jpg?oe=${hex(Date.now() + 5 * 86400000)}`;
+  assert.equal(ig.fotoInstagramCaducada(vieja), true);
+  assert.equal(ig.fotoInstagramCaducada(nueva), false);
+  assert.equal(ig.fotoInstagramCaducada('https://x/sin-caducidad.jpg'), false);
+  await pool.query(`INSERT INTO instagram_contactos (organizacion_id, igsid, name, profile_pic, perfil_leido_at, last_message_at)
+                    VALUES ($1, 'foto_vieja', 'Ksenia', $2, NOW() - INTERVAL '20 days', NOW() - INTERVAL '20 days')`, [org, vieja]);
+  const realFetch = global.fetch;
+  let perfiles = 0;
+  (global as any).fetch = async (u: string) => {
+    if (String(u).includes('foto_vieja?fields=')) { perfiles++; return new Response(JSON.stringify({ name: 'Ksenia', profile_pic: nueva }), { status: 200 }); }
+    return new Response(JSON.stringify({ data: [] }), { status: 200 });
+  };
+  try {
+    const fila = () => call(ig.listarConversaciones).then((r) => r.body.data.find((c: any) => c.igsid === 'foto_vieja'));
+    assert.equal((await fila()).foto, null, 'el enlace caducado no se manda (se vería roto)');
+    await espera(300);
+    assert.equal((await fila()).foto, nueva, 'ya con la foto nueva');
+    await fila(); await espera(100);
+    assert.equal(perfiles, 1, 'no se vuelve a pedir el perfil en cada recarga');
+  } finally { (global as any).fetch = realFetch; }
+});

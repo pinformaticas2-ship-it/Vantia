@@ -351,8 +351,11 @@ function AvisoWebhook({ status, api, onListo }: { status: Status; api: (p: strin
 // ── Mensajes ────────────────────────────────────────────────────────────
 
 function Avatar({ c, size = 44 }: { c: { foto: string | null }; size?: number }) {
-  return c.foto
-    ? <img src={c.foto} alt="" style={{ width: size, height: size }} className="shrink-0 rounded-full object-cover" />
+  // Las fotos de Instagram caducan a los pocos días: si ya no carga, el icono
+  // en vez de la imagen rota (el servidor la renueva al abrir la bandeja).
+  const [rota, setRota] = useState<string | null>(null);
+  return c.foto && rota !== c.foto
+    ? <img src={c.foto} alt="" onError={() => setRota(c.foto)} style={{ width: size, height: size }} className="shrink-0 rounded-full object-cover" />
     : <span style={{ width: size, height: size }} className="flex shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-400"><UserRound size={size * 0.42} /></span>;
 }
 
