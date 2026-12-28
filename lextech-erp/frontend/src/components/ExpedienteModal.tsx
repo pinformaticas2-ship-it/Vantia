@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import AppSelect from "./AppSelect";
 import { useAuth } from "@clerk/clerk-react";
+import { pendientesDeCierre, resumenPendientes } from "./expediente/CerrarExpedienteModal";
 import { safeJson } from "../lib/api";
 import AdjuntosModal from "./AdjuntosModal";
 import BackButton from "./BackButton";
@@ -533,6 +534,14 @@ export function ExpedienteModal({ initial, editId, clientes, onSave, onClose, sa
   const { getToken } = useAuth();
   const tiposConfig = useTiposExpediente();
   const [form, setForm]       = useState(initial);
+  // Al pasar a «Cerrado» un expediente que existe, avisar de lo que le queda pendiente.
+  const [pendCierre, setPendCierre] = useState<string[]>([]);
+  useEffect(() => {
+    if (!editId || form.estado !== "cerrado" || initial.estado === "cerrado") { setPendCierre([]); return; }
+    let vivo = true;
+    void pendientesDeCierre(editId, getToken).then((d) => { if (vivo) setPendCierre(resumenPendientes(d)); });
+    return () => { vivo = false; };
+  }, [editId, form.estado, initial.estado, getToken]);
   const [tab, setTab]         = useState<TabKey>("notas");
   const [showAdj, setShowAdj] = useState(false);
   const set = (k: string, v: any) => setForm(p => ({ ...p, [k]: v }));
@@ -753,6 +762,11 @@ export function ExpedienteModal({ initial, editId, clientes, onSave, onClose, sa
                       <option key={k} value={k}>{v.label}</option>
                     ))}
                   </AppSelect>
+                  {pendCierre.length > 0 && (
+                    <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] leading-4 text-amber-900">
+                      {t("Le queda pendiente:")}{" "}{pendCierre.join(" · ")}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-2 md:col-span-2">

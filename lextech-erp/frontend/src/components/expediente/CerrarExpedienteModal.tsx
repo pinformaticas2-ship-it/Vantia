@@ -12,6 +12,28 @@ import { euros } from "./ResumenExpediente";
 
 const dmy = (v: any) => (v ? String(v).slice(0, 10).split("-").reverse().join("/") : "");
 
+/** Lo pendiente de un expediente antes de cerrarlo ({ limpio: true } si falla la consulta). */
+export async function pendientesDeCierre(expedienteId: string, getToken: any): Promise<any> {
+  try {
+    const r: any = await apiFetch(`/api/expedientes/${expedienteId}/antes-de-cerrar`, { getToken });
+    return r?.data || { limpio: true };
+  } catch { return { limpio: true }; }
+}
+
+/** Una línea corta por cada clase de pendiente, para avisos de una sola frase. */
+export function resumenPendientes(d: any): string[] {
+  if (!d || d.limpio) return [];
+  const n = (x: any) => (Array.isArray(x) ? x.length : 0);
+  const out: string[] = [];
+  if (n(d.tareas)) out.push(t("Tareas o plazos sin terminar: {n}", { n: n(d.tareas) }));
+  if (n(d.notificaciones)) out.push(t("Notificaciones sin responder: {n}", { n: n(d.notificaciones) }));
+  if (n(d.documentos)) out.push(t("Documentos por completar: {n}", { n: n(d.documentos) }));
+  if (n(d.firmas)) out.push(t("Firmas pendientes: {n}", { n: n(d.firmas) }));
+  if (d.pendienteCobro > 0) out.push(t("Facturas sin cobrar: {importe}", { importe: euros(d.pendienteCobro) }));
+  if (d.sinFacturar > 0) out.push(t("Trabajo sin facturar: {importe}", { importe: euros(d.sinFacturar) }));
+  return out;
+}
+
 export default function CerrarExpedienteModal({ expedienteId, onCerrar, onClose, onIr }: {
   expedienteId: string;
   onCerrar: () => Promise<void> | void;
@@ -22,7 +44,9 @@ export default function CerrarExpedienteModal({ expedienteId, onCerrar, onClose,
   const [d, setD] = useState<any>(null);
   const [cerrando, setCerrando] = useState(false);
   useEffect(() => {
-    apiFetch(`/api/expedientes/${expedienteId}/antes-de-cerrar`, { getToken }).then((r) => setD(r?.data || { limpio: true })).catch(() => setD({ limpio: true }));
+    let vivo = true;
+    void pendientesDeCierre(expedienteId, getToken).then((x) => { if (vivo) setD(x); });
+    return () => { vivo = false; };
   }, [expedienteId, getToken]);
 
   const cerrar = async () => { setCerrando(true); try { await onCerrar(); onClose(); } finally { setCerrando(false); } };

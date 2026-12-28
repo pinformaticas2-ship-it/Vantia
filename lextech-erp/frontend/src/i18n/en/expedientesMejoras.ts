@@ -909,4 +909,12 @@ registrarEn({
   "Esta solicitud ya se ha descartado.": "This request has already been discarded.",
   "Esta solicitud ya se ha revisado.": "This request has already been reviewed.",
   "No se pudo crear el cliente. Inténtalo de nuevo.": "The client could not be created. Please try again.",
+  "Tareas o plazos sin terminar: {n}": "Unfinished tasks or deadlines: {n}",
+  "Notificaciones sin responder: {n}": "Unanswered notifications: {n}",
+  "Documentos por completar: {n}": "Documents to complete: {n}",
+  "Firmas pendientes: {n}": "Pending signatures: {n}",
+  "Le queda pendiente:": "Still pending:",
+  "{n} de los {total} expedientes tienen cosas pendientes": "{n} of the {total} matters have pending items",
+  "Puedes cerrarlos igualmente o revisarlos antes uno a uno.": "You can close them anyway or review them one by one first.",
+  "No se pudo cambiar el estado de {n} expedientes.": "Could not change the status of {n} matters.",
 });

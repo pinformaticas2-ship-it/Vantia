@@ -37,6 +37,7 @@ import { TIPOS, ESTADOS, EXP_EMPTY, ExpedienteModal, lbl, inp } from "../compone
 import { infoTipo, tiposParaElegir, useTiposExpediente } from "../lib/tiposExpediente";
 import AppSelect from "../components/AppSelect";
 import { aviso, proximamente, confirmar } from "../lib/avisos";
+import CerrarExpedienteModal, { pendientesDeCierre, resumenPendientes } from "../components/expediente/CerrarExpedienteModal";
 import { ACEPTA_HOJAS, leerTabla } from "../lib/hojaCalculo";
 import { t, locale as localeApp } from '../lib/i18n';
 
@@ -4969,21 +4970,65 @@ export default function ExpedienteList() {
   };
 
   const handleBulkChangeState = async (estado: string) => {
-    const ids = Array.from(selectedIds);
+    // Los que ya están en ese estado se quedan como están (así no cambia la
+    // fecha de cierre de uno que ya estaba cerrado).
+    const ids = expedientes.filter((e) => selectedIds.has(e.id) && e.estado !== estado).map((e) => e.id);
     setShowBulkStateMenu(false);
+    if (estado === "cerrado") {
+      // Antes de cerrar varios, mirar cuáles tienen cosas pendientes.
+      const porCerrar = expedientes.filter((e) => selectedIds.has(e.id) && e.estado !== "cerrado");
+      if (porCerrar.length) {
+        setBulkStateLoading(true);
+        const conPendientes: string[] = [];
+        try {
+          for (let k = 0; k < porCerrar.length; k += 4) {
+            const tanda = porCerrar.slice(k, k + 4);
+            const res = await Promise.all(tanda.map((e) => pendientesDeCierre(e.id, getToken)));
+            res.forEach((d, n) => {
+              const lineas = resumenPendientes(d);
+              const e = tanda[n];
+              if (lineas.length) conPendientes.push(`${e.anio}/${e.num_exp}${e.descripcion ? ` · ${String(e.descripcion).slice(0, 40)}` : ""}: ${lineas.join(", ")}`);
+            });
+          }
+        } finally { setBulkStateLoading(false); }
+        if (conPendientes.length) {
+          const ok = await confirmar({
+            titulo: t("{n} de los {total} expedientes tienen cosas pendientes", { n: conPendientes.length, total: porCerrar.length }),
+            mensaje: conPendientes.slice(0, 8).join("\n")
+              + (conPendientes.length > 8 ? "\n" + t("y {n} más", { n: conPendientes.length - 8 }) : "")
+              + "\n\n" + t("Puedes cerrarlos igualmente o revisarlos antes uno a uno."),
+            confirmar: t("Cerrar igualmente"),
+          });
+          if (!ok) return;
+        }
+      }
+    }
+    const antes = new Map(expedientes.filter((e) => ids.includes(e.id)).map((e) => [e.id, e]));
+    const patch = estado === "cerrado"
+      ? { estado, fecha_cierre: new Date().toISOString().slice(0, 10) }
+      : estado === "abierto" ? { estado, fecha_cierre: "" } : { estado };
     setBulkStateLoading(true);
-    setExpedientes(prev => prev.map(e => selectedIds.has(e.id) ? { ...e, estado } : e));
+    setExpedientes(prev => prev.map(e => antes.has(e.id) ? { ...e, ...patch } : e));
     setSelectedIds(new Set());
+    const fallidos: string[] = [];
     try {
       const token = await getToken({ skipCache: true });
-      await Promise.all(ids.map(id =>
-        fetch(`/api/expedientes/${id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ estado }),
-        })
-      ));
-    } catch { /* ignore */ } finally { setBulkStateLoading(false); }
+      await Promise.all(ids.map(async (id) => {
+        try {
+          const r = await fetch(`/api/expedientes/${id}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify(patch),
+          });
+          if (!r.ok) fallidos.push(id);
+        } catch { fallidos.push(id); }
+      }));
+    } catch { fallidos.push(...ids); } finally { setBulkStateLoading(false); }
+    if (fallidos.length) {
+      const set = new Set(fallidos);
+      setExpedientes(prev => prev.map(e => set.has(e.id) && antes.has(e.id) ? { ...e, estado: antes.get(e.id).estado, fecha_cierre: antes.get(e.id).fecha_cierre } : e));
+      aviso(t("No se pudo cambiar el estado de {n} expedientes.", { n: set.size }));
+    }
   };
 
   // Exporta los expedientes seleccionados a un CSV descargable.
@@ -6311,29 +6356,35 @@ export default function ExpedienteList() {
       aviso(e?.message || t("No se pudo asignar el color"));
     }
   }, [getToken, selectedExp]);
-  const toggleExpedienteEstado = useCallback(async () => {
-    if (!selectedExp) return;
-    const newEstado = selectedExp.estado === "cerrado" ? "abierto" : "cerrado";
-    // Optimistic update
-    setExpedientes((prev) => prev.map((e) => e.id === selectedExp.id ? { ...e, estado: newEstado } : e));
-    setShowOpciones(false);
+  // Cambia el estado de un solo expediente (solo manda estado y fecha de
+  // cierre, para no pisar lo que otra persona haya cambiado en la ficha).
+  const cambiarEstadoUno = useCallback(async (exp: any, nuevo: string) => {
+    const patch = nuevo === "cerrado"
+      ? { estado: "cerrado", fecha_cierre: new Date().toISOString().slice(0, 10) }
+      : { estado: nuevo, fecha_cierre: "" };
+    setExpedientes((prev) => prev.map((e) => e.id === exp.id ? { ...e, ...patch } : e));
+    const deshacer = () => setExpedientes((prev) => prev.map((e) => e.id === exp.id ? { ...e, estado: exp.estado, fecha_cierre: exp.fecha_cierre } : e));
     try {
       const token = await getToken({ skipCache: true });
-      const res = await fetch(`/api/expedientes/${selectedExp.id}`, {
+      const res = await fetch(`/api/expedientes/${exp.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ ...selectedExp, estado: newEstado }),
+        body: JSON.stringify(patch),
       });
       const d = await safeJson(res);
-      if (!res.ok) {
-        // Revert on failure
-        setExpedientes((prev) => prev.map((e) => e.id === selectedExp.id ? { ...e, estado: selectedExp.estado } : e));
-        aviso(d.error || t("No se pudo cambiar el estado del expediente"));
-      }
+      if (!res.ok) { deshacer(); aviso(d.error || t("No se pudo cambiar el estado del expediente")); }
     } catch {
-      setExpedientes((prev) => prev.map((e) => e.id === selectedExp.id ? { ...e, estado: selectedExp.estado } : e));
+      deshacer(); aviso(t("No se pudo cambiar el estado del expediente"));
     }
-  }, [getToken, selectedExp]);
+  }, [getToken]);
+  // Cerrar pasa antes por la ventana de lo pendiente, igual que en la ficha.
+  const [cerrarExp, setCerrarExp] = useState<any>(null);
+  const toggleExpedienteEstado = useCallback(() => {
+    if (!selectedExp) return;
+    setShowOpciones(false);
+    if (selectedExp.estado === "cerrado") void cambiarEstadoUno(selectedExp, "abierto");
+    else setCerrarExp(selectedExp);
+  }, [selectedExp, cambiarEstadoUno]);
 
   const relatedExpedienteIds = useMemo(() => new Set(relatedExpedientes.map((item) => item.id)), [relatedExpedientes]);
 
@@ -7392,6 +7443,12 @@ export default function ExpedienteList() {
           error={saveError}
           onClienteCreated={(cliente) => setClientes((prev) => [...prev, cliente])}
         />
+      )}
+
+      {cerrarExp && (
+        <CerrarExpedienteModal expedienteId={cerrarExp.id} onClose={() => setCerrarExp(null)}
+          onIr={(tab, sub) => navigate(`/dashboard/expedientes/${cerrarExp.id}?tab=${encodeURIComponent(tab)}${sub ? `&sub=${encodeURIComponent(sub)}` : ""}`)}
+          onCerrar={() => cambiarEstadoUno(cerrarExp, "cerrado")} />
       )}
 
       {/* ── Modal configurar numeración ─────────────────────── */}
