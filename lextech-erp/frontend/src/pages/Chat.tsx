@@ -2813,9 +2813,11 @@ function PanelFavoritos({ canalId, getToken, onClose, onGoTo, onToggleFavorite, 
 // elementos y el componente padre repinta con cada poll (cada ~700ms
 // mientras la pestaña está visible) -- sin memo, cada mensaje se volvía a
 // renderizar entero en cada ciclo aunque su contenido no hubiera cambiado.
-const MensajeItem = React.memo(function MensajeItem({ msg, prevMsg, currentUserId, isHighlighted, isFreshIncoming = false, showReadReceipt = false, isReadByRecipient = false, onReintentar, onDescartar, onReply, onThread, enHilo = false, onReact, onEdit, onDelete, onPin, onFavorite, isFavorite, isPinned, resolveDisplayName, resolveAvatarUrl, getToken }: {
+const MensajeItem = React.memo(function MensajeItem({ msg, prevMsg, currentUserId, isHighlighted, isFreshIncoming = false, showReadReceipt = false, isReadByRecipient = false, visto = null, onReintentar, onDescartar, onReply, onThread, enHilo = false, onReact, onEdit, onDelete, onPin, onFavorite, isFavorite, isPinned, resolveDisplayName, resolveAvatarUrl, getToken }: {
   msg: Mensaje; prevMsg: Mensaje|null; currentUserId: string; isHighlighted: boolean; isFreshIncoming?: boolean;
   showReadReceipt?: boolean; isReadByRecipient?: boolean;
+  /** Quién ha visto este mensaje mío (para las marcas ✓ / ✓✓ y su explicación). */
+  visto?: { nombres: string[]; total: number } | null;
   onReintentar?:(id:string)=>void; onDescartar?:(id:string)=>void;
   onReply:(m:Mensaje)=>void; onReact:(id:string,e:string)=>void;
   /** Abrir el hilo de este mensaje (no se pasa dentro del propio hilo). */
@@ -2962,7 +2964,7 @@ const MensajeItem = React.memo(function MensajeItem({ msg, prevMsg, currentUserI
     <div id={`msg-${msg.id}`}
       onMouseEnter={()=>setHover(true)}
       onMouseLeave={()=>{ if (!showEmoji) setHover(false); }}
-      className={`relative group px-4 transition-colors duration-100 ${isHighlighted?"bg-yellow-50":meMenciona?"bg-amber-50/70 hover:bg-amber-50 shadow-[inset_3px_0_0_0_#f59e0b]":"hover:bg-slate-50/80"} ${!sameAuthor?"mt-3 pt-2 pb-1":"py-0.5"} ${
+      className={`relative group ${isMe && showReadReceipt ? "pl-4 pr-9" : "px-4"} transition-colors duration-100 ${isHighlighted?"bg-yellow-50":meMenciona?"bg-amber-50/70 hover:bg-amber-50 shadow-[inset_3px_0_0_0_#f59e0b]":"hover:bg-slate-50/80"} ${!sameAuthor?"mt-3 pt-2 pb-1":"py-0.5"} ${
         isFreshIncoming ? "animate-in fade-in slide-in-from-bottom-1" : ""
       }`}>
       {/* Drag reply hint */}
@@ -3001,16 +3003,6 @@ const MensajeItem = React.memo(function MensajeItem({ msg, prevMsg, currentUserI
                 onClick={() => abrirPerfilChat({ userId: msg.user_id, nombre: resolveDisplayName(msg.user_id, msg.user_name, false), avatar: resolveAvatarUrl?.(msg.user_id, msg.avatar_url, isMe) ?? msg.avatar_url })}>{resolveDisplayName(msg.user_id, msg.user_name, isMe)}</button>
               {isMe&&<span className="text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded font-semibold">{t("Tú")}</span>}
               <span className="text-xs text-slate-400">{fmtTime(msg.created_at)}</span>
-              {isMe && showReadReceipt && (
-                <span
-                  title={isReadByRecipient ? t("Leído por el destinatario") : t("Pendiente de leer")}
-                  className={`inline-flex items-center rounded-full px-1.5 py-0.5 ${
-                    isReadByRecipient ? "bg-emerald-50 text-emerald-600" : "bg-slate-100 text-slate-400"
-                  }`}
-                >
-                  <Eye size={11} />
-                </span>
-              )}
               {msg.editado&&<span className="text-[10px] text-slate-400 italic">{t("(editado)")}</span>}
             </div>
           )}
@@ -3113,6 +3105,25 @@ const MensajeItem = React.memo(function MensajeItem({ msg, prevMsg, currentUserI
           {msg._envio === "enviando" && envioLento && (
             <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-400"><Clock3 size={11}/>{" "}{t("Enviando…")}</p>
           )}
+          {/* Marcas como en WhatsApp: reloj enviando, ✓ enviado, ✓✓ visto. */}
+          {isMe && !msg.deleted_at && msg._envio !== "error" && (showReadReceipt || visto) && (() => {
+            const enviando = msg._envio === "enviando";
+            const total = visto?.total ?? 0;
+            const vistos = visto?.nombres.length ?? (isReadByRecipient ? 1 : 0);
+            const todos = enviando ? false : total > 0 ? vistos >= total : isReadByRecipient;
+            const titulo = enviando ? t("Enviando…")
+              : todos ? (total > 1 ? t("Visto por todos") : t("Visto"))
+              : vistos > 0 ? t("Visto por {n} de {total}: {nombres}", { n: vistos, total, nombres: visto!.nombres.join(", ") })
+              : t("Enviado");
+            return (
+              <span title={titulo} aria-label={titulo}
+                className={`pointer-events-auto absolute bottom-1 right-3 flex items-center transition-colors duration-300 ${todos ? "text-sky-500" : "text-slate-300"}`}>
+                {enviando ? <Clock3 size={11} className="animate-in fade-in duration-300" />
+                  : todos || vistos > 0 ? <CheckCheck key="vv" size={14} className="animate-in zoom-in-95 fade-in duration-200" />
+                  : <Check key="v" size={13} className="animate-in zoom-in-95 fade-in duration-200" />}
+              </span>
+            );
+          })()}
           {msg._envio === "error" && (
             <p className="peligro mt-1 flex flex-wrap items-center gap-2 text-xs text-red-600">
               <span>{t("No se ha podido enviar.")}</span>
@@ -3126,7 +3137,7 @@ const MensajeItem = React.memo(function MensajeItem({ msg, prevMsg, currentUserI
             <div className="flex flex-wrap gap-1 mt-1.5">
               {reactions.map(r=>(
                 <button key={r.emoji} onClick={()=>onReact(msg.id,r.emoji)} title={r.names.join(", ")}
-                  className={`flex items-center gap-1 px-2 py-0.5 rounded-full border text-xs transition-all font-medium ${r.mine?"bg-blue-100 border-blue-300 text-blue-700 hover:bg-blue-200":"bg-white border-slate-200 text-slate-600 hover:bg-slate-100"}`}>
+                  className={`animate-in zoom-in fade-in duration-200 flex items-center gap-1 px-2 py-0.5 rounded-full border text-xs transition-all font-medium active:scale-90 ${r.mine?"bg-blue-100 border-blue-300 text-blue-700 hover:bg-blue-200":"bg-white border-slate-200 text-slate-600 hover:bg-slate-100"}`}>
                   <EmojiImg emoji={r.emoji} size={16} />
                   <span>{r.count}</span>
                 </button>
@@ -4812,27 +4823,26 @@ export default function Chat() {
     if (res.ok) setMiembros(d.data||[]);
   }, [hdr]);
 
-  const readReceiptByMessageId = useMemo(() => {
-    const next = new Map<string, boolean>();
-    const otherMembers = miembros.filter((member) => member.user_id !== currentUserId);
-    if (!otherMembers.length) return next;
-
+  // Quién ha visto cada mensaje mío: los demás miembros cuyo «leído hasta» es
+  // posterior al mensaje. Sirve igual para mensajes directos y canales.
+  const vistoPorMensaje = useMemo(() => {
+    const next = new Map<string, { nombres: string[]; total: number }>();
+    const otros = miembros.filter((member) => member.user_id !== currentUserId);
+    if (!otros.length) return next;
+    const lecturas = otros.map((o) => ({ nombre: o.user_name, at: o.last_read_at ? new Date(o.last_read_at).getTime() : NaN }));
     for (const message of mensajes) {
-      if (message.user_id !== currentUserId) continue;
+      if (message.user_id !== currentUserId || message._envio) continue;
       const messageAt = new Date(message.created_at).getTime();
       if (Number.isNaN(messageAt)) continue;
-
-      const readByAllOthers = otherMembers.every((member) => {
-        if (!member.last_read_at) return false;
-        const readAt = new Date(member.last_read_at).getTime();
-        return !Number.isNaN(readAt) && readAt >= messageAt;
-      });
-
-      next.set(message.id, readByAllOthers);
+      next.set(message.id, { nombres: lecturas.filter((l) => !Number.isNaN(l.at) && l.at >= messageAt).map((l) => l.nombre), total: otros.length });
     }
-
     return next;
   }, [currentUserId, miembros, mensajes]);
+  const readReceiptByMessageId = useMemo(() => {
+    const next = new Map<string, boolean>();
+    vistoPorMensaje.forEach((v, id) => next.set(id, v.total > 0 && v.nombres.length >= v.total));
+    return next;
+  }, [vistoPorMensaje]);
 
   // ── Poll mensajes
   const pollMensajes = useCallback(async () => {
@@ -4954,6 +4964,10 @@ export default function Chat() {
         case "miembros":
           if (esActivo && activo) void fetchMiembrosRef.current(activo);
           refrescarSidebar();
+          break;
+        case "visto":
+          // Otra persona ha leído la conversación: las ✓✓ se ponen al momento.
+          if (esActivo && activo) void fetchMiembrosRef.current(activo);
           break;
         case "presencia":
           void fetchPresenceRef.current();
@@ -5544,11 +5558,12 @@ export default function Chat() {
       });
     } else {
       setMensajes(prev => [...prev, ...nuevos]);
+      markFreshIncomingMessages(nuevos.map((m) => m.id));
       setReplyTo(null);
       setTimeout(() => scrollToBottom("instant"), 0);
     }
     for (const m of nuevos) colaEnvioRef.current = colaEnvioRef.current.then(() => procesarEnvio(m.id));
-  }, [actualizarMensajes, currentUserId, procesarEnvio, user]);
+  }, [actualizarMensajes, currentUserId, procesarEnvio, user, markFreshIncomingMessages]);
   const enviarEnHilo = useCallback((items: EnvioNuevo[]) => {
     const id = hiloIdRef.current;
     if (id) enviarOptimista(items, id);
@@ -6592,8 +6607,9 @@ export default function Chat() {
                           <MensajeItem msg={m} prevMsg={prevMsg}
                             currentUserId={currentUserId} isHighlighted={highlightId===m.id}
                             isFreshIncoming={freshIncomingMessageIds.has(m.id)}
-                            showReadReceipt={canalActivo.tipo==="directo"}
+                            showReadReceipt={m.user_id === currentUserId}
                             isReadByRecipient={readReceiptByMessageId.get(m.id) ?? false}
+                            visto={vistoPorMensaje.get(m.id) ?? null}
                             onReintentar={reintentarEnvio} onDescartar={descartarEnvio}
                             onReply={setReplyTo} onReact={handleReact} onThread={abrirHilo}
                             onEdit={setEditingMsg} onDelete={handleDelete} onPin={handlePin} onFavorite={handleFavorite}

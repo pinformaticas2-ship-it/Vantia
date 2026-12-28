@@ -918,4 +918,6 @@ registrarEn({
   "Puedes cerrarlos igualmente o revisarlos antes uno a uno.": "You can close them anyway or review them one by one first.",
   "No se pudo cambiar el estado de {n} expedientes.": "Could not change the status of {n} matters.",
   "Cómo ver los archivos": "How to view files",
+  "Visto por todos": "Seen by everyone",
+  "Visto por {n} de {total}: {nombres}": "Seen by {n} of {total}: {nombres}",
 });

@@ -13,7 +13,7 @@ import { emitEmailEvent } from './emailSSE';
 // El aviso NO lleva contenido: solo { type: 'chat', kind, canalId }. Así no
 // importa a quién de la organización le llegue.
 
-export type ChatEventKind = 'mensajes' | 'typing' | 'fijados' | 'miembros' | 'canales' | 'leido' | 'presencia';
+export type ChatEventKind = 'mensajes' | 'typing' | 'fijados' | 'miembros' | 'canales' | 'leido' | 'presencia' | 'visto';
 
 async function miembrosOrganizacion(organizacionId: string): Promise<string[]> {
   const { rows } = await pool.query(`SELECT user_id FROM organizacion_miembros WHERE organizacion_id = $1`, [organizacionId]);
@@ -71,7 +71,16 @@ export function avisosChatEnTiempoReal(req: Request, res: Response, next: NextFu
             canalId = rows[0]?.canal_id || null;
           }
         }
-        if (tipo.soloYo) { if (userId) await emitirChat([userId], tipo.kind, canalId); return; }
+        if (tipo.soloYo) {
+          if (userId) await emitirChat([userId], tipo.kind, canalId);
+          // Leer una conversación: a los demás miembros solo se les dice «visto»
+          // (para sus ✓✓), sin tocar sus contadores de no leídos.
+          if (tipo.kind === 'leido' && canalId) {
+            const { rows } = await pool.query(`SELECT user_id FROM chat_miembros WHERE canal_id = $1 AND user_id <> $2`, [canalId, userId || '']);
+            await emitirChat(rows.map((r: any) => r.user_id), 'visto', canalId);
+          }
+          return;
+        }
         if (!organizacionId) return;
         await emitirChat(await miembrosOrganizacion(organizacionId), tipo.kind, canalId);
       } catch (e: any) {
