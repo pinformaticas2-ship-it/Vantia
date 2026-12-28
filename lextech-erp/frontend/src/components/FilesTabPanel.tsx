@@ -6,8 +6,9 @@ import {
   Upload, FolderOpen, FilePlus2, Sparkles, Loader2,
   Eye, Download, Trash2, Edit3, ExternalLink, FileText,
   ChevronDown, X, Copy, Clipboard, Cloud, Check,
-  Combine, PenLine, Languages,
+  Combine, PenLine, Languages, List, LayoutGrid,
 } from "lucide-react";
+import { MiniaturaArchivo } from "./MiniaturaArchivo";
 import { TraducirDocumento, traducible } from "./TraducirDocumento";
 import { safeJson, resolveApiUrl } from "../lib/api";
 import { useAutoRefresh } from "../lib/useAutoRefresh";
@@ -105,8 +106,16 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
   const [richPreviewLoading, setRichPreviewLoading] = useState<string | null>(null);
   const [showTemplates, setShowTemplates] = useState(false);
   // Thumbnails de imágenes (blobURL por fileId)
-  const [thumbs, setThumbs] = useState<Record<string, string>>({});
-  const loadingThumbIds = useRef<Set<string>>(new Set());
+  // Lista o cuadrícula (se recuerda en este navegador).
+  const [vistaArchivos, setVistaArchivos] = useState<"lista" | "cuadricula">(() => {
+    try { return localStorage.getItem("vantia-archivos-vista") === "cuadricula" ? "cuadricula" : "lista"; } catch { return "lista"; }
+  });
+  const cambiarVista = (v: "lista" | "cuadricula") => {
+    setVistaArchivos(v);
+    try { localStorage.setItem("vantia-archivos-vista", v); } catch { /* sin almacenamiento */ }
+  };
+  // Las miniaturas descargan el archivo con la sesión (los adjuntos van protegidos).
+  const cabecerasSesion = useCallback(async (): Promise<Record<string, string>> => ({ Authorization: `Bearer ${await getToken()}` }), [getToken]);
   const previewBlobUrl  = useRef<string | null>(null);
   // Cache de URLs temporales para abrir en Word/Excel (pre-fetched on hover)
   const openUrlCache     = useRef<Map<string, string>>(new Map());
@@ -227,24 +236,6 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
     };
   }, [pdfOpenMenu]);
 
-  // ── Cargar thumbnails de imágenes ─────────────────────────────
-  const loadThumb = useCallback(async (fileId: string) => {
-    if (loadingThumbIds.current.has(fileId)) return;
-    loadingThumbIds.current.add(fileId);
-    try {
-      const token = await getToken({ skipCache: true });
-      const res = await fetch(`/api/files/${entityId}/${fileId}/download`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      setThumbs(prev => ({ ...prev, [fileId]: url }));
-    } catch (_e) {
-      loadingThumbIds.current.delete(fileId);
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [entityId]);
-
   // ── Descargar archivo con autenticación ──────────────────────
   const downloadWithAuth = useCallback(async (fileId: string, fileName: string) => {
     try {
@@ -362,7 +353,6 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
         const fileList: any[] = data.data || [];
         setFiles(fileList);
         for (const f of fileList) {
-          if (f.mimetype?.startsWith('image/')) loadThumb(f.id);
           if (f.open_token) {
             const resolved = resolveApiUrl(`/api/files/dl/${f.open_token}`);
             const abs = /^https?:\/\//i.test(resolved) ? resolved : `${window.location.origin}${resolved}`;
@@ -372,7 +362,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
       }
     } catch (_e) {}
     finally { if (!silent) setLoadingFiles(false); }
-  }, [entityId, loadThumb]);
+  }, [entityId]);
 
   useEffect(() => { loadFiles(); }, [loadFiles]);
 
@@ -873,6 +863,104 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
     }
   };
 
+  // Datos y acción principal de un archivo (lo usan la lista y la cuadrícula).
+  const datosArchivo = (f: any) => {
+    const fi = fileIcon(f.mimetype, f.original_name);
+    const canPreview = isPreviewable(f.mimetype) || isVideoFile(f.original_name, f.mimetype) || isAudioFile(f.original_name, f.mimetype);
+    const canWord    = isWordFile(f.mimetype, f.original_name);
+    const canExcel   = isExcelFile(f.mimetype, f.original_name);
+    const isPdf      = isPdfFile(f.mimetype, f.original_name);
+    const canOpenPreview = alwaysShowPreview || canPreview || canWord || canExcel;
+    const handleNameClick = canWord || canExcel
+      ? () => openWithApp(f)
+      : isPdf
+        ? undefined
+      : canOpenPreview
+        ? () => openPreview(f)
+        : undefined;
+    const abrir = () => { if (isPdf) setEditorPdf(f); else if (handleNameClick) handleNameClick(); else void openWithApp(f); };
+    const titulo = canWord ? t("Abrir en Word") : canExcel ? t("Abrir en Excel") : isPdf ? t("Abrir PDF") : f.original_name;
+    return { fi, canOpenPreview, canWord, canExcel, isPdf, handleNameClick, abrir, titulo };
+  };
+  const miniatura = (f: any, alto: number, compacta = false) => (
+    <MiniaturaArchivo src={`/api/files/${entityId}/${f.id}/download`} fileName={f.original_name} mime={f.mimetype}
+      alto={alto} compacta={compacta} cabeceras={cabecerasSesion} clave={`${entityId}:${f.id}:${f.updated_at || f.created_at || ""}`} />
+  );
+  const renderAcciones = (f: any, d: ReturnType<typeof datosArchivo>) => {
+    const { canOpenPreview, canWord, canExcel, isPdf } = d;
+    return (<>
+                            {/* Vista previa -- siempre visible (antes solo aparecía al pasar
+                                el ratón por encima de la fila, y era fácil no darse cuenta
+                                de que existía). */}
+                            {canOpenPreview && (
+                              <button onClick={() => openRichPreview(f)} title={t("Vista previa")} disabled={richPreviewLoading === f.id}
+                                className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-60">
+                                {richPreviewLoading === f.id ? <Loader2 size={14} className="animate-spin" /> : <Eye size={14} />}
+                              </button>
+                            )}
+                            {onlyofficeEnabled && isOnlyOfficeCompatible(f) && (
+                              <button onClick={(e) => { e.stopPropagation(); setEditorFile({ id: f.id, original_name: f.original_name }); }}
+                                title={locked ? t("Ver en el navegador") : t("Editar en el navegador")}
+                                className="p-1.5 text-slate-400 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors">
+                                <PenLine size={14} />
+                              </button>
+                            )}
+                            {!locked && isPdfToolCompatible(f) && (
+                              <button onClick={(e) => { e.stopPropagation(); setPdfTool([f.id]); }} title={t("Editar páginas / fusionar con otros")}
+                                className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors">
+                                <Combine size={14} />
+                              </button>
+                            )}
+                            {!locked && traducible(f.original_name, f.mimetype) && (
+                              <button onClick={(e) => { e.stopPropagation(); setTraducir({ id: f.id, nombre: f.document_name || f.original_name }); }}
+                                title={t("Traducir a otro idioma (se guarda junto al original)")}
+                                className="p-1.5 text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors">
+                                <Languages size={14} />
+                              </button>
+                            )}
+                            {/* Copiar al portapapeles del ERP — siempre visible */}
+                            <button
+                              title={t("Copiar archivo (Ctrl+V para pegar en cualquier zona de adjuntos)")}
+                              className={`p-1.5 rounded-lg transition-colors ${
+                                erpClip?.name === f.original_name
+                                  ? 'text-blue-600 bg-blue-50'
+                                  : 'text-slate-400 hover:text-blue-600 hover:bg-blue-50'
+                              }`}
+                              onClick={(e) => { e.stopPropagation(); copyFileToClipboard(f); }}
+                            >
+                              <Copy size={14} />
+                            </button>
+                            {/* Editar metadatos */}
+                            {!locked && (
+                            <button
+                              title={t("Editar")}
+                              className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+                              onClick={() => {
+                                setEditingFile({ id: f.id, document_name: f.document_name || '', attachment_type: f.attachment_type || 'Sin clasificar' });
+                                setEditDocName(f.document_name || '');
+                                setEditAttachmentType(f.attachment_type || 'Sin clasificar');
+                              }}
+                            >
+                              <Edit3 size={14} />
+                            </button>
+                            )}
+                            {/* Abrir / descargar */}
+                            <button
+                              title={canWord ? t("Abrir en Word") : canExcel ? t("Abrir en Excel") : isPdf ? t("Abrir PDF") : t("Abrir con el programa del equipo")}
+                              className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
+                              onClick={isPdf ? () => setEditorPdf(f) : () => openWithApp(f)}
+                            >
+                              <ExternalLink size={14} />
+                            </button>
+                            {!locked && (
+                            <button onClick={() => handleDelete(f.id)} title={t("Eliminar")}
+                              className="peligro p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
+                              <Trash2 size={14} />
+                            </button>
+                            )}
+                          </>);
+  };
+
   return (
     <div className="space-y-4">
       {/* Toast de pegado */}
@@ -986,6 +1074,21 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
       <div className="flex gap-3 items-start">
         {/* Lista de archivos */}
         <div className={`${preview ? "w-[42%] shrink-0" : "w-full"} transition-all duration-300`}>
+          {!loadingFiles && files.length > 0 && (
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-slate-400">{tn(files.length, "{n} archivo", "{n} archivos")}</span>
+              <div className="flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-0.5" role="radiogroup" aria-label={t("Cómo ver los archivos")}>
+                <button type="button" role="radio" aria-checked={vistaArchivos === "lista"} onClick={() => cambiarVista("lista")} title={t("Lista")}
+                  className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${vistaArchivos === "lista" ? "bg-red-50 text-red-600" : "text-slate-400 hover:bg-slate-50 hover:text-slate-600"}`}>
+                  <List size={14} />
+                </button>
+                <button type="button" role="radio" aria-checked={vistaArchivos === "cuadricula"} onClick={() => cambiarVista("cuadricula")} title={t("Cuadrícula")}
+                  className={`flex h-7 w-7 items-center justify-center rounded-md transition-colors ${vistaArchivos === "cuadricula" ? "bg-red-50 text-red-600" : "text-slate-400 hover:bg-slate-50 hover:text-slate-600"}`}>
+                  <LayoutGrid size={14} />
+                </button>
+              </div>
+            </div>
+          )}
           {loadingFiles ? (
             <div className="bg-white border border-slate-200 rounded-xl p-10 flex items-center justify-center">
               <Spinner size="md" />
@@ -995,6 +1098,29 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
               <FileText size={36} className="opacity-20" />
               <p className="text-sm font-medium">{t("No hay documentos adjuntos")}</p>
               <p className="text-xs text-slate-300">{t("Sube archivos o crea documentos con las plantillas")}</p>
+            </div>
+          ) : vistaArchivos === "cuadricula" ? (
+            <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(190px,1fr))]">
+              {files.map((f: any) => {
+                const d = datosArchivo(f);
+                const nombre = f.document_name || f.original_name;
+                return (
+                  <div key={f.id} className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md">
+                    <button type="button" onClick={d.abrir} title={d.titulo} className="block w-full text-left">
+                      {miniatura(f, 150)}
+                    </button>
+                    <div className="min-w-0 px-3 pt-2">
+                      <button type="button" onClick={d.abrir} title={f.original_name}
+                        className="block w-full truncate text-left text-xs font-semibold text-slate-700 hover:text-red-600">{nombre}</button>
+                      <p className="truncate text-[10px] text-slate-400">
+                        {fmtSize(f.size_bytes)}{" · "}{fmtDateTime(f.updated_at || f.created_at)}
+                        {f.attachment_type && f.attachment_type !== "Sin clasificar" ? <>{" · "}{t(f.attachment_type)}</> : null}
+                      </p>
+                    </div>
+                    <div className="mt-auto flex flex-wrap items-center justify-end px-1 pb-1.5 pt-1 [&>button]:p-1">{renderAcciones(f, d)}</div>
+                  </div>
+                );
+              })}
             </div>
           ) : (
             <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
@@ -1012,45 +1138,16 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
                 </thead>
                 <tbody className="divide-y divide-slate-50">
                   {files.map((f: any) => {
-                    const fi = fileIcon(f.mimetype, f.original_name);
-                    const canPreview = isPreviewable(f.mimetype) || isVideoFile(f.original_name, f.mimetype) || isAudioFile(f.original_name, f.mimetype);
-                    const canWord    = isWordFile(f.mimetype, f.original_name);
-                    const canExcel   = isExcelFile(f.mimetype, f.original_name);
-                    const isPdf      = isPdfFile(f.mimetype, f.original_name);
-                    const canOpenPreview = alwaysShowPreview || canPreview || canWord || canExcel;
-                    const handleNameClick = canWord || canExcel
-                      ? () => openWithApp(f)
-                      : isPdf
-                        ? undefined
-                      : canOpenPreview
-                        ? () => openPreview(f)
-                        : undefined;
+                    const d = datosArchivo(f);
+                    const { fi, canOpenPreview, canWord, canExcel, isPdf, handleNameClick } = d;
                     return (
                       <tr key={f.id} className="hover:bg-slate-50/60 transition-colors group">
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2.5">
-                            {/* Thumbnail para imágenes, icono con color para el resto */}
-                            {f.mimetype?.startsWith('image/') && thumbs[f.id]
-                              ? (
-                                <img
-                                  src={thumbs[f.id]}
-                                  alt=""
-                                  className="h-10 w-10 rounded-lg object-cover shrink-0 border border-slate-100 shadow-sm cursor-pointer hover:scale-105 transition-transform"
-                                  onClick={handleNameClick}
-                                />
-                              ) : (
-                                <span
-                                  className={`h-10 w-10 rounded-lg flex items-center justify-center text-lg shrink-0 ${fi.color} ${f.mimetype?.startsWith('image/') ? 'animate-pulse' : ''} cursor-pointer hover:scale-105 transition-transform`}
-                                  onClick={(event) => {
-                                    if (f.mimetype?.startsWith('image/')) loadThumb(f.id);
-                                    else if (isPdf) { event.stopPropagation(); setEditorPdf(f); }
-                                    else if (canOpenPreview) handleNameClick?.();
-                                  }}
-                                >
-                                  {fi.icon}
-                                </span>
-                              )
-                            }
+                            <button type="button" onClick={(e) => { e.stopPropagation(); d.abrir(); }} title={d.titulo}
+                              className="h-[52px] w-10 shrink-0 overflow-hidden rounded-md border border-slate-200 shadow-sm transition-transform hover:scale-105">
+                              {miniatura(f, 52, true)}
+                            </button>
                             <div className="min-w-0">
                               <button
                                 onClick={isPdf ? () => setEditorPdf(f) : handleNameClick}
@@ -1112,77 +1209,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
                             : <span className="text-slate-300">—</span>}
                         </td>
                         <td className="px-4 py-3">
-                          <div className="flex items-center gap-1 justify-end">
-                            {/* Vista previa -- siempre visible (antes solo aparecía al pasar
-                                el ratón por encima de la fila, y era fácil no darse cuenta
-                                de que existía). */}
-                            {canOpenPreview && (
-                              <button onClick={() => openRichPreview(f)} title={t("Vista previa")} disabled={richPreviewLoading === f.id}
-                                className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-60">
-                                {richPreviewLoading === f.id ? <Loader2 size={14} className="animate-spin" /> : <Eye size={14} />}
-                              </button>
-                            )}
-                            {onlyofficeEnabled && isOnlyOfficeCompatible(f) && (
-                              <button onClick={(e) => { e.stopPropagation(); setEditorFile({ id: f.id, original_name: f.original_name }); }}
-                                title={locked ? t("Ver en el navegador") : t("Editar en el navegador")}
-                                className="p-1.5 text-slate-400 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors">
-                                <PenLine size={14} />
-                              </button>
-                            )}
-                            {!locked && isPdfToolCompatible(f) && (
-                              <button onClick={(e) => { e.stopPropagation(); setPdfTool([f.id]); }} title={t("Editar páginas / fusionar con otros")}
-                                className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors">
-                                <Combine size={14} />
-                              </button>
-                            )}
-                            {!locked && traducible(f.original_name, f.mimetype) && (
-                              <button onClick={(e) => { e.stopPropagation(); setTraducir({ id: f.id, nombre: f.document_name || f.original_name }); }}
-                                title={t("Traducir a otro idioma (se guarda junto al original)")}
-                                className="p-1.5 text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors">
-                                <Languages size={14} />
-                              </button>
-                            )}
-                            {/* Copiar al portapapeles del ERP — siempre visible */}
-                            <button
-                              title={t("Copiar archivo (Ctrl+V para pegar en cualquier zona de adjuntos)")}
-                              className={`p-1.5 rounded-lg transition-colors ${
-                                erpClip?.name === f.original_name
-                                  ? 'text-blue-600 bg-blue-50'
-                                  : 'text-slate-400 hover:text-blue-600 hover:bg-blue-50'
-                              }`}
-                              onClick={(e) => { e.stopPropagation(); copyFileToClipboard(f); }}
-                            >
-                              <Copy size={14} />
-                            </button>
-                            {/* Editar metadatos */}
-                            {!locked && (
-                            <button
-                              title={t("Editar")}
-                              className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
-                              onClick={() => {
-                                setEditingFile({ id: f.id, document_name: f.document_name || '', attachment_type: f.attachment_type || 'Sin clasificar' });
-                                setEditDocName(f.document_name || '');
-                                setEditAttachmentType(f.attachment_type || 'Sin clasificar');
-                              }}
-                            >
-                              <Edit3 size={14} />
-                            </button>
-                            )}
-                            {/* Abrir / descargar */}
-                            <button
-                              title={canWord ? t("Abrir en Word") : canExcel ? t("Abrir en Excel") : isPdf ? t("Abrir PDF") : t("Abrir con el programa del equipo")}
-                              className="p-1.5 text-slate-400 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors"
-                              onClick={isPdf ? () => setEditorPdf(f) : () => openWithApp(f)}
-                            >
-                              <ExternalLink size={14} />
-                            </button>
-                            {!locked && (
-                            <button onClick={() => handleDelete(f.id)} title={t("Eliminar")}
-                              className="peligro p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
-                              <Trash2 size={14} />
-                            </button>
-                            )}
-                          </div>
+                          <div className="flex items-center gap-1 justify-end">{renderAcciones(f, d)}</div>
                         </td>
                       </tr>
                     );

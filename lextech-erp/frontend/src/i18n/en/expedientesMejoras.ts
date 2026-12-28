@@ -917,4 +917,5 @@ registrarEn({
   "{n} de los {total} expedientes tienen cosas pendientes": "{n} of the {total} matters have pending items",
   "Puedes cerrarlos igualmente o revisarlos antes uno a uno.": "You can close them anyway or review them one by one first.",
   "No se pudo cambiar el estado de {n} expedientes.": "Could not change the status of {n} matters.",
+  "Cómo ver los archivos": "How to view files",
 });
