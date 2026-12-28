@@ -1621,3 +1621,5 @@ html[data-movimiento="reducido"] *::after {
   animation: dmc-menu-entra 150ms ease-out backwards;
   transform-origin: top;
 }
+/* La copia que se desvanece al cerrar (lib/cierreSuave.ts) no vuelve a entrar. */
+[data-saliendo], [data-saliendo] * { animation: none !important; }

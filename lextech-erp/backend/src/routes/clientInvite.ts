@@ -9,6 +9,8 @@ import {
   deleteInvite,
   getPublicForm,
   submitPublicForm,
+  aceptarSolicitud,
+  descartarSolicitud,
 } from '../controllers/clientInviteController';
 
 const router = Router();
@@ -17,6 +19,8 @@ const router = Router();
 router.post('/',       auth, requireModulePermission('clientes'), createInvite);
 router.get('/',        auth, requireModulePermission('clientes'), listInvites);
 router.delete('/:id',  auth, requireModulePermission('clientes'), deleteInvite);
+router.post('/:id/aceptar',    auth, requireModulePermission('clientes'), aceptarSolicitud);
+router.post('/:id/descartar',  auth, requireModulePermission('clientes'), descartarSolicitud);
 
 // Rutas públicas (formulario del cliente) -- uploadDNI.single admite tanto
 // multipart/form-data (con foto de DNI adjunta) como el envío sin archivo,

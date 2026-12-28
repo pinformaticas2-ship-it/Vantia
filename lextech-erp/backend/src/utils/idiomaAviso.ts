@@ -33,10 +33,12 @@ const EXACTOS: Record<string, string> = {
   'Vence hoy': 'Due today',
   'Vence mañana': 'Due tomorrow',
   'Recordatorio enviado al cliente': 'Reminder sent to the client',
+  'Datos de un cliente por revisar': 'Client details to review',
 };
 
 // [patrón, sustitución] en orden. Se aplican sobre el título y el cuerpo.
 const REGLAS: [RegExp, string][] = [
+  [/ ha rellenado el formulario de alta\.$/, ' filled in the sign-up form.'],
   [/^(\d+) correos nuevos$/, '$1 new emails'],
   [/ y (\d+) más$/, ' and $1 more'],
   [/Vencida hace (\d+) día(s?)/g, 'Overdue by $1 day$2'],

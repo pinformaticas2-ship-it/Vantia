@@ -7,6 +7,8 @@
 // dibuja durante un instante una pastilla que va del viejo al nuevo. Al acabar
 // se quita y el botón vuelve a pintar su propio fondo, así que nada cambia en
 // cómo queda la pantalla. Con «Menos animaciones» no se hace nada.
+// 28/12/2026: lo mismo con las pestañas de raya: si el color del borde de
+// abajo (border-red-600…) pasa de una pestaña a otra, la raya se desliza.
 
 const DURACION = 260;
 const CURVA = 'cubic-bezier(0.3, 0.7, 0.2, 1)';
@@ -29,6 +31,16 @@ function fondos(clases: string): Set<string> {
   const s = new Set<string>();
   for (const c of clases.split(/\s+/)) {
     if (/^bg-(?!transparent|none|opacity|gradient|clip|origin|fixed|local|scroll|cover|contain|center|no-repeat|repeat)/.test(c) && !c.includes(':')) s.add(c);
+  }
+  return s;
+}
+
+// Colores de borde (border-red-600, border-slate-900/50…), no anchos ni estilos.
+function bordes(clases: string): Set<string> {
+  const s = new Set<string>();
+  for (const c of clases.split(/\s+/)) {
+    if (c.includes(':')) continue;
+    if (/^border-(black|white|current)$/.test(c) || /^border-[a-z]+-\d{2,3}(\/\d+)?$/.test(c)) s.add(c);
   }
   return s;
 }
@@ -110,6 +122,54 @@ function animar(padre: HTMLElement, viejo: HTMLElement, nuevo: HTMLElement) {
   window.setTimeout(fin, DURACION + 200);
 }
 
+// Raya de una pestaña: se dibuja una barra del ancho del borde que va de la
+// pestaña vieja a la nueva. Solo si la raya es de 2 px o más (abajo) o hay
+// borde arriba (pestañas tipo Instagram).
+function animarRaya(padre: HTMLElement, viejo: HTMLElement, nuevo: HTMLElement) {
+  enCurso.get(padre)?.();
+  const guardados: Guardado[] = [];
+  ponerEstilo(guardados, nuevo, { transition: 'none' });
+  ponerEstilo(guardados, viejo, { transition: 'none' });
+  const deshacer = () => { for (const g of guardados.reverse()) for (const [k, v] of Object.entries(g.props)) { if (v) g.el.style.setProperty(k, v); else g.el.style.removeProperty(k); } };
+  const cs = getComputedStyle(nuevo);
+  // Solo rayas: con borde por los cuatro lados (muestras de color, tarjetas) no.
+  const lados = parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+  const abajo = !lados && parseFloat(cs.borderTopWidth) === 0 && parseFloat(cs.borderBottomWidth) >= 2;
+  const arriba = !lados && !abajo && parseFloat(cs.borderBottomWidth) === 0 && parseFloat(cs.borderTopWidth) >= 1;
+  const color = abajo ? cs.borderBottomColor : cs.borderTopColor;
+  const grosor = parseFloat(abajo ? cs.borderBottomWidth : cs.borderTopWidth);
+  if ((!abajo && !arriba) || !color || color === 'rgba(0, 0, 0, 0)' || color === 'transparent') { deshacer(); return; }
+  const rp = padre.getBoundingClientRect(), rv = viejo.getBoundingClientRect(), rn = nuevo.getBoundingClientRect();
+  if (!rv.width || !rn.width || Math.abs(rv.top - rn.top) > 4 || Math.abs(rv.left - rn.left) > 900) { deshacer(); return; }
+  if (getComputedStyle(padre).position === 'static') ponerEstilo(guardados, padre, { position: 'relative' });
+  const sitio = (r: DOMRect) => ({
+    left: `${r.left - rp.left - padre.clientLeft + padre.scrollLeft}px`,
+    top: `${(abajo ? r.bottom - grosor : r.top) - rp.top - padre.clientTop + padre.scrollTop}px`,
+    width: `${r.width}px`,
+  });
+  const raya = document.createElement('span');
+  raya.setAttribute('aria-hidden', 'true');
+  raya.dataset.pastilla = '1';
+  Object.assign(raya.style, { position: 'absolute', margin: '0', pointerEvents: 'none', zIndex: '2', height: `${grosor}px`, background: color, borderRadius: `${grosor}px`, ...sitio(rv) } as Partial<CSSStyleDeclaration>);
+  ponerEstilo(guardados, nuevo, abajo ? { 'border-bottom-color': 'transparent' } : { 'border-top-color': 'transparent' });
+  padre.appendChild(raya);
+  let hecho = false;
+  const fin = () => {
+    if (hecho) return; hecho = true;
+    enCurso.delete(padre);
+    raya.remove();
+    const volver = (g: Guardado) => { for (const [k, v] of Object.entries(g.props)) { if (v) g.el.style.setProperty(k, v); else g.el.style.removeProperty(k); } };
+    const conTransicion = guardados.filter((g) => 'transition' in g.props);
+    guardados.filter((g) => !('transition' in g.props)).reverse().forEach(volver);
+    void getComputedStyle(nuevo).borderBottomColor;
+    conTransicion.reverse().forEach(volver);
+  };
+  enCurso.set(padre, fin);
+  const anim = raya.animate([sitio(rv), sitio(rn)], { duration: DURACION, easing: CURVA, fill: 'forwards' });
+  anim.onfinish = fin; anim.oncancel = fin;
+  window.setTimeout(fin, DURACION + 200);
+}
+
 let instalado = false;
 export function instalarPastillaDeslizante() {
   if (instalado || typeof MutationObserver === 'undefined' || !document.body) return;
@@ -117,7 +177,9 @@ export function instalarPastillaDeslizante() {
   new MutationObserver((cambios) => {
     if (menosMovimiento()) return;
     // Por cada padre: qué botón ha ganado un fondo y cuál lo ha perdido.
-    const porPadre = new Map<HTMLElement, { gana: Map<string, HTMLElement>; pierde: Map<string, HTMLElement> }>();
+    type Mov = { gana: Map<string, HTMLElement>; pierde: Map<string, HTMLElement>; ganaB: Map<string, HTMLElement>; pierdeB: Map<string, HTMLElement> };
+    const porPadre = new Map<HTMLElement, Mov>();
+    const nuevoMov = (): Mov => ({ gana: new Map(), pierde: new Map(), ganaB: new Map(), pierdeB: new Map() });
     for (const m of cambios) {
       const el = m.target as Element;
       if (m.attributeName !== 'class' || !esBoton(el)) continue;
@@ -125,17 +187,28 @@ export function instalarPastillaDeslizante() {
       if (/erp-sidebar/.test(m.oldValue || '') || /erp-sidebar/.test(el.getAttribute('class') || '')) continue;
       const padre = el.parentElement;
       if (!padre || padre.children.length < 2 || padre.children.length > MAX_BOTONES + 1) continue;
+      const clasesAhora = el.className && typeof el.className === 'string' ? el.className : el.getAttribute('class') || '';
       const antes = fondos(m.oldValue || '');
-      const ahora = fondos(el.className && typeof el.className === 'string' ? el.className : el.getAttribute('class') || '');
+      const ahora = fondos(clasesAhora);
+      const antesB = bordes(m.oldValue || '');
+      const ahoraB = bordes(clasesAhora);
       let g = porPadre.get(padre);
-      for (const c of ahora) if (!antes.has(c)) { g ??= { gana: new Map(), pierde: new Map() }; g.gana.set(c, el); }
-      for (const c of antes) if (!ahora.has(c)) { g ??= { gana: new Map(), pierde: new Map() }; g.pierde.set(c, el); }
+      for (const c of ahora) if (!antes.has(c)) { g ??= nuevoMov(); g.gana.set(c, el); }
+      for (const c of antes) if (!ahora.has(c)) { g ??= nuevoMov(); g.pierde.set(c, el); }
+      for (const c of ahoraB) if (!antesB.has(c)) { g ??= nuevoMov(); g.ganaB.set(c, el); }
+      for (const c of antesB) if (!ahoraB.has(c)) { g ??= nuevoMov(); g.pierdeB.set(c, el); }
       if (g) porPadre.set(padre, g);
     }
-    for (const [padre, { gana, pierde }] of porPadre) {
+    for (const [padre, { gana, pierde, ganaB, pierdeB }] of porPadre) {
+      let hecho = false;
       for (const [clase, nuevo] of gana) {
         const viejo = pierde.get(clase);
-        if (viejo && viejo !== nuevo && padre.isConnected) { animar(padre, viejo, nuevo); break; }
+        if (viejo && viejo !== nuevo && padre.isConnected) { animar(padre, viejo, nuevo); hecho = true; break; }
+      }
+      if (hecho) continue;
+      for (const [clase, nuevo] of ganaB) {
+        const viejo = pierdeB.get(clase);
+        if (viejo && viejo !== nuevo && padre.isConnected) { animarRaya(padre, viejo, nuevo); break; }
       }
     }
   }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });

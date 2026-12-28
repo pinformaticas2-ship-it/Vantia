@@ -324,10 +324,10 @@ export default function ManualPanel() {
             <>{t("Genere el enlace: es de un solo uso y caduca a los 30 días.")}</>,
             <>{t("Envíe el enlace al cliente por el canal que prefiera (correo, WhatsApp…).")}</>,
             <>{t("El cliente accede sin necesidad de cuenta a un formulario público (nombre, apellidos, correo, teléfono, NIF/CIF y observaciones, con aviso de cumplimiento RGPD/LOPDGDD).")}</>,
-            <>{t("En cuanto lo envía, el alta aparece automáticamente en su listado de Clientes.")}</>,
+            <>{t("Cuando lo envía, recibe un aviso y sus datos quedan «por revisar» en Alta con enlace: revíselos, corríjalos si hace falta y pulse «Crear cliente» (o «Descartar»).")}</>,
           ]}
         />
-        <P>{t("Desde la pantalla de enlaces generados puede ver su estado (pendiente, completado o expirado), quién lo completó y cuándo, copiar el enlace de nuevo o eliminarlo.")}</P>
+        <P>{t("Desde la pantalla de enlaces generados puede ver su estado (esperando al cliente, por revisar, cliente creado, descartado o caducado), quién lo envió y cuándo, copiar el enlace de nuevo o eliminarlo.")}</P>
         <SubHeading>{t("4.4 Ficha del cliente")}</SubHeading>
         <P>{t("Al abrir un cliente, la información se organiza en pestañas:")}</P>
         <Pills items={["Perfil", "Expedientes", "Adjuntos", "Agenda", "Tareas/Plazos", "Económico", "Notas", "Historial"]} />

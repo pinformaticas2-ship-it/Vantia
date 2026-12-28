@@ -5,6 +5,7 @@ import { sendClientWelcomeEmail } from '../utils/clientWelcomeEmail';
 import { saveMiscUpload } from '../utils/miscUploads';
 import { emitirConCliente, emitirEvento } from '../services/motorAutomatizaciones';
 import { conNumeroDeCliente } from './entities';
+import { sendPushToOrgModule } from '../utils/webPush';
 
 function userId(req: Request) { return (req as any).auth?.userId || 'SYSTEM'; }
 function userName(req: Request) { return (req as any).auth?.firstName || (req as any).auth?.name || 'Usuario'; }
@@ -47,6 +48,12 @@ async function crearTabla() {
     `);
     await pool.query(`ALTER TABLE client_invite_links ALTER COLUMN organizacion_id SET NOT NULL;`);
   } catch (_e: any) {}
+  // 28/12/2026: los datos enviados esperan a que el despacho los revise.
+  await pool.query(`ALTER TABLE client_invite_links ADD COLUMN IF NOT EXISTS datos JSONB`);
+  await pool.query(`ALTER TABLE client_invite_links ADD COLUMN IF NOT EXISTS revisado_por TEXT`);
+  await pool.query(`ALTER TABLE client_invite_links DROP CONSTRAINT IF EXISTS client_invite_links_status_check`);
+  await pool.query(`ALTER TABLE client_invite_links ADD CONSTRAINT client_invite_links_status_check
+                      CHECK (status IN ('pendiente','recibido','completado','descartado','expirado'))`);
 }
 
 // POST /api/clientes/invites  — genera un nuevo enlace
@@ -130,123 +137,139 @@ export async function getPublicForm(req: Request, res: Response) {
 }
 
 // POST /api/public/cliente-form/:token  — envía el formulario (público)
+//
+// 28/12/2026: ya no crea el cliente. Los datos quedan «por revisar» en Alta
+// con enlace y alguien del despacho los acepta (creando el cliente, con los
+// datos corregidos si hace falta) o los descarta. El enlace se marca de forma
+// atómica: dos envíos a la vez del mismo enlace no dejan dos solicitudes.
 export async function submitPublicForm(req: Request, res: Response) {
   try {
     await ensureTable();
-    const { rows } = await pool.query(
-      `SELECT id, status, created_by, expires_at, organizacion_id FROM client_invite_links WHERE token=$1`,
-      [req.params.token],
-    );
-    if (!rows.length) return err(res, 'Enlace no válido', 404);
-    const link = rows[0];
-    if (link.status !== 'pendiente') return err(res, 'Este enlace ya ha sido utilizado', 410);
-    if (new Date(link.expires_at) < new Date()) return err(res, 'Este enlace ha expirado', 410);
-
     const { first_name, last_name, email, telefono, nif_cif, observaciones } = req.body;
-    if (!first_name?.trim()) return err(res, 'El nombre es obligatorio', 400);
-    const nifTrimmed = (nif_cif || '').trim() || null;
+    if (!String(first_name || '').trim()) return err(res, 'El nombre es obligatorio', 400);
+    const limpio = (v: any, max = 200) => String(v ?? '').trim().slice(0, max) || null;
+    const datos: Record<string, any> = {
+      first_name: limpio(first_name, 120), last_name: limpio(last_name, 160), email: limpio(email, 200),
+      telefono: limpio(telefono, 40), nif_cif: limpio(nif_cif, 30), observaciones: limpio(observaciones, 4000),
+    };
 
-    // Crear la entidad (cliente). Nombres de columna reales de "entities"
-    // (antes este INSERT usaba entity_type/telefono/observaciones, que no
-    // existen en la tabla -- por eso este formulario público nunca llegaba
-    // a crear el cliente).
-    let clientId: string;
-    try {
-      // Con su número de cliente del despacho (antes salía del contador
-      // global de la tabla, sin relación con la numeración del despacho).
-      const { rows: ent } = await conNumeroDeCliente(link.organizacion_id, (db, numero) => db.query(
-        `INSERT INTO entities
-           (first_name, last_name, email, phone_1, nif_cif,
-            type, created_by, organizacion_id, internal_number)
-         VALUES ($1,$2,$3,$4,$5,'CLIENTE',$6,$7,$8)
-         RETURNING id`,
-        [
-          first_name.trim(),
-          (last_name || '').trim() || null,
-          (email || '').trim() || null,
-          (telefono || '').trim() || null,
-          nifTrimmed,
-          link.created_by,
-          link.organizacion_id,
-          numero,
-        ],
-      ));
-      clientId = ent[0].id;
-    } catch (e: any) {
-      // idx_entities_org_nif_cif: ya existe un cliente con ese NIF/CIF en esta
-      // organización (p.ej. de alguien que ya se dio de alta antes por otra
-      // vía). En vez de reventar con el error técnico de Postgres delante del
-      // cliente que rellena el formulario, reutilizamos esa ficha y
-      // completamos los huecos con lo que acaba de mandar.
-      if (e.code === '23505' && nifTrimmed) {
-        const { rows: existing } = await pool.query(
-          `SELECT id FROM entities WHERE organizacion_id = $1 AND nif_cif = $2 LIMIT 1`,
-          [link.organizacion_id, nifTrimmed],
-        );
-        if (!existing.length) throw e;
-        clientId = existing[0].id;
-        await pool.query(
-          `UPDATE entities SET
-             last_name = COALESCE(NULLIF(last_name, ''), $1),
-             email     = COALESCE(NULLIF(email, ''), $2),
-             phone_1   = COALESCE(NULLIF(phone_1, ''), $3)
-           WHERE id = $4`,
-          [(last_name || '').trim() || null, (email || '').trim() || null, (telefono || '').trim() || null, clientId],
-        );
-      } else {
-        throw e;
-      }
+    const { rows } = await pool.query(
+      `UPDATE client_invite_links SET status='recibido', datos=$2::jsonb, used_at=NOW()
+        WHERE token=$1 AND status='pendiente' AND expires_at > NOW()
+        RETURNING id, organizacion_id, label`,
+      [req.params.token, JSON.stringify(datos)],
+    );
+    if (!rows.length) {
+      const { rows: l } = await pool.query(`SELECT status, expires_at FROM client_invite_links WHERE token=$1`, [req.params.token]);
+      if (!l.length) return err(res, 'Enlace no válido', 404);
+      if (l[0].status !== 'pendiente') return err(res, 'Este enlace ya ha sido utilizado', 410);
+      return err(res, 'Este enlace ha expirado', 410);
     }
+    const link = rows[0];
 
-    // Foto del DNI, si el cliente la adjuntó en el formulario (opcional --
-    // ver uploadDNI.single('dni_image') en la ruta). Mismo patrón que el
-    // alta manual desde el panel. No se pisa una foto que ya hubiera (caso
-    // de ficha reutilizada arriba).
+    // Foto del DNI, si la adjuntó (opcional): se guarda con la solicitud.
     const dniFile = (req as any).file as { originalname: string; mimetype: string; size: number; buffer: Buffer } | undefined;
     if (dniFile) {
       try {
         const filename = await saveMiscUpload(dniFile, 'dni');
         await pool.query(
-          `UPDATE entities SET dni_image_url = $1 WHERE id = $2 AND (dni_image_url IS NULL OR dni_image_url = '')`,
-          [`/uploads/dnis/${filename}`, clientId],
+          `UPDATE client_invite_links SET datos = datos || jsonb_build_object('dni_image_url', $2::text) WHERE id=$1`,
+          [link.id, `/uploads/dnis/${filename}`],
         );
-      } catch (_e) { /* best effort, no bloquea el alta */ }
+      } catch (_e) { /* best effort */ }
     }
 
-    // "observaciones" no es una columna de entities -- se guarda como nota
-    // del cliente recién creado, igual que hace el resto de la app.
-    const observacionesTrimmed = (observaciones || '').trim();
-    if (observacionesTrimmed) {
-      await pool.query(
-        `INSERT INTO notes (client_id, content, category, created_by)
-         VALUES ($1, $2, 'general', $3)`,
-        [clientId, observacionesTrimmed, link.created_by],
-      );
-    }
-
-    // Marcar enlace como completado
-    await pool.query(
-      `UPDATE client_invite_links
-       SET status='completado', client_id=$1, used_at=NOW()
-       WHERE id=$2`,
-      [clientId, link.id],
-    );
-
-    // Correo de confirmación al cliente (fire-and-forget, ver clientWelcomeEmail.ts)
-    void sendClientWelcomeEmail(link.organizacion_id, {
-      email: (email || '').trim() || null,
-      first_name: first_name.trim(),
-      last_name: (last_name || '').trim() || null,
+    const nombre = [datos.first_name, datos.last_name].filter(Boolean).join(' ');
+    void sendPushToOrgModule(link.organizacion_id, 'clientes', {
+      title: 'Datos de un cliente por revisar',
+      body: `${nombre}${link.label ? ` · ${link.label}` : ''} ha rellenado el formulario de alta.`,
+      url: '/dashboard/clientes/invitar',
+      tag: `alta-enlace-${link.id}`,
     });
-
-    emitirConCliente(link.organizacion_id, 'cliente.creado', {}, { clienteId: clientId });
-    return ok(res, { message: 'Datos recibidos correctamente', client_id: clientId });
+    return ok(res, { message: 'Datos recibidos correctamente' });
   } catch (e: any) {
     console.error('❌ submitPublicForm:', e);
-    // Nunca mandar el mensaje crudo de Postgres a un formulario público.
-    if (e.code === '23505') {
-      return err(res, 'Ya existe un cliente registrado con estos datos. Ponte en contacto con el despacho.', 409);
-    }
     return err(res, 'No se pudo enviar el formulario. Inténtalo de nuevo o contacta con el despacho.', 500);
+  }
+}
+
+// POST /api/clientes/invites/:id/aceptar  { first_name, last_name, email, telefono, nif_cif, observaciones }
+// Crea el cliente con los datos revisados (los que llegan; si no, los enviados).
+export async function aceptarSolicitud(req: Request, res: Response) {
+  const uid = userId(req);
+  const organizacionId = (req as any).organizacionId;
+  if (!organizacionId) return err(res, 'No se pudo determinar la organización activa', 400);
+  try {
+    await ensureTable();
+    // Se reserva la solicitud: si dos personas la aceptan a la vez, solo una crea el cliente.
+    const { rows } = await pool.query(
+      `UPDATE client_invite_links SET status='completado', revisado_por=$3
+        WHERE id=$1 AND organizacion_id=$2 AND status='recibido'
+        RETURNING id, datos, created_by`,
+      [req.params.id, organizacionId, uid],
+    );
+    if (!rows.length) {
+      const { rows: l } = await pool.query(`SELECT status FROM client_invite_links WHERE id=$1 AND organizacion_id=$2`, [req.params.id, organizacionId]);
+      if (!l.length) return err(res, 'Esta solicitud ya no existe.', 404);
+      return err(res, l[0].status === 'completado' ? 'Otra persona ya ha creado este cliente.' : 'Esta solicitud ya se ha descartado.', 409);
+    }
+    const sol = rows[0];
+    const d = { ...(sol.datos || {}), ...(req.body || {}) };
+    const v = (x: any, max = 200) => String(x ?? '').trim().slice(0, max) || null;
+    const nombre = v(d.first_name, 120);
+    const volver = () => pool.query(`UPDATE client_invite_links SET status='recibido', revisado_por=NULL WHERE id=$1`, [sol.id]).catch(() => {});
+    if (!nombre) { await volver(); return err(res, 'El nombre es obligatorio', 400); }
+    const nif = v(d.nif_cif, 30);
+
+    let clientId: string;
+    try {
+      const { rows: ent } = await conNumeroDeCliente(organizacionId, (db, numero) => db.query(
+        `INSERT INTO entities (first_name, last_name, email, phone_1, nif_cif, type, created_by, organizacion_id, internal_number, dni_image_url)
+         VALUES ($1,$2,$3,$4,$5,'CLIENTE',$6,$7,$8,$9) RETURNING id`,
+        [nombre, v(d.last_name, 160), v(d.email), v(d.telefono, 40), nif, uid, organizacionId, numero, v(sol.datos?.dni_image_url, 300)],
+      ));
+      clientId = ent[0].id;
+    } catch (e: any) {
+      await volver();
+      if (e.code === '23505' && nif) {
+        const { rows: ya } = await pool.query(
+          `SELECT id, first_name, last_name FROM entities WHERE organizacion_id=$1 AND nif_cif=$2 LIMIT 1`, [organizacionId, nif]);
+        const quien = ya[0] ? [ya[0].first_name, ya[0].last_name].filter(Boolean).join(' ') : '';
+        return err(res, `Ya hay un cliente con el NIF ${nif}${quien ? ` (${quien})` : ''}. Corrige el NIF o descarta la solicitud.`, 409);
+      }
+      throw e;
+    }
+
+    const obs = v(d.observaciones, 4000);
+    if (obs) {
+      await pool.query(`INSERT INTO notes (client_id, content, category, created_by) VALUES ($1, $2, 'general', $3)`, [clientId, obs, uid]).catch(() => {});
+    }
+    await pool.query(`UPDATE client_invite_links SET client_id=$1 WHERE id=$2`, [clientId, sol.id]);
+
+    void sendClientWelcomeEmail(organizacionId, { email: v(d.email), first_name: nombre, last_name: v(d.last_name, 160) });
+    emitirConCliente(organizacionId, 'cliente.creado', {}, { clienteId: clientId });
+    return ok(res, { client_id: clientId });
+  } catch (e: any) {
+    console.error('❌ aceptarSolicitud:', e);
+    return err(res, 'No se pudo crear el cliente. Inténtalo de nuevo.', 500);
+  }
+}
+
+// POST /api/clientes/invites/:id/descartar
+export async function descartarSolicitud(req: Request, res: Response) {
+  const uid = userId(req);
+  const organizacionId = (req as any).organizacionId;
+  if (!organizacionId) return err(res, 'No se pudo determinar la organización activa', 400);
+  try {
+    await ensureTable();
+    const { rowCount } = await pool.query(
+      `UPDATE client_invite_links SET status='descartado', revisado_por=$3
+        WHERE id=$1 AND organizacion_id=$2 AND status='recibido'`,
+      [req.params.id, organizacionId, uid],
+    );
+    if (!rowCount) return err(res, 'Esta solicitud ya se ha revisado.', 409);
+    return ok(res, { descartado: true });
+  } catch (e: any) {
+    return err(res, e.message);
   }
 }

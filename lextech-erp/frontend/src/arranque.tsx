@@ -12,11 +12,13 @@ import { idioma, t, instalarTraduccionEnPantalla } from './lib/i18n';
 import { initClientIp, installBackendFetchShim, resolveApiUrl } from './lib/api'
 import { AppSegura, instalarCapturaGlobal } from './lib/errores'
 import { instalarPastillaDeslizante } from './lib/pastillaDeslizante'
+import { instalarCierreSuave } from './lib/cierreSuave'
 
 // Obtener IP pública lo antes posible — estará lista antes del primer login
 installBackendFetchShim();
 instalarCapturaGlobal();
 instalarPastillaDeslizante();
+instalarCierreSuave();
 initClientIp();
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY

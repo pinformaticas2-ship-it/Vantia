@@ -1,7 +1,8 @@
 ﻿import React, { useEffect, useState, useCallback } from "react";
 import { Spinner } from "../components/Spinner";
 import { useAuth } from "@clerk/clerk-react";
-import { Link2, Plus, Trash2, Copy, Check, Loader2, AlertCircle, RefreshCw, Clock, User, Tag, AlertTriangle } from "lucide-react";
+import { Link2, Plus, Trash2, Copy, Check, Loader2, AlertCircle, RefreshCw, Clock, User, Tag, AlertTriangle, Inbox, UserPlus, X } from "lucide-react";
+import { Link as RouterLink } from "react-router-dom";
 import { safeJson } from "../lib/api";
 import { UndoToast } from "../components/UndoToast";
 import { useUndoDelete, sinBorrandose, comprobarBorrado } from "../lib/useUndoDelete";
@@ -11,12 +12,85 @@ interface InviteLink {
   id: string;
   token: string;
   label: string;
-  status: "pendiente" | "completado" | "expirado";
+  status: "pendiente" | "recibido" | "completado" | "descartado" | "expirado";
+  client_id?: string | null;
+  datos?: DatosCliente | null;
   creator_name: string;
   client_name: string | null;
   created_at: string;
   expires_at: string;
   used_at: string | null;
+}
+
+type DatosCliente = { first_name?: string | null; last_name?: string | null; email?: string | null; telefono?: string | null; nif_cif?: string | null; observaciones?: string | null; dni_image_url?: string | null };
+
+const CAMPOS: [keyof DatosCliente, string][] = [
+  ["first_name", "Nombre"], ["last_name", "Apellidos"], ["nif_cif", "DNI / NIF"],
+  ["telefono", "Teléfono"], ["email", "Email"], ["observaciones", "Observaciones"],
+];
+
+/** Lo que mandó el cliente, para revisarlo y corregirlo antes de crear la ficha. */
+function RevisarSolicitud({ link, onHecho }: { link: InviteLink; onHecho: () => void }) {
+  const { getToken } = useAuth();
+  const [d, setD] = useState<DatosCliente>({ ...(link.datos || {}) });
+  const [ocupado, setOcupado] = useState<"" | "aceptar" | "descartar">("");
+  const [error, setError] = useState<string | null>(null);
+  const [creado, setCreado] = useState<string | null>(null);
+  const enviar = async (accion: "aceptar" | "descartar") => {
+    setOcupado(accion); setError(null);
+    try {
+      const token = await getToken();
+      const res = await fetch(`/api/clientes/invites/${link.id}/${accion}`, {
+        method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify(accion === "aceptar" ? d : {}),
+      });
+      const r = await safeJson(res);
+      if (!res.ok) throw new Error(t(r?.error || "No se pudo guardar."));
+      if (accion === "aceptar") setCreado(r.data?.client_id || null);
+      else onHecho();
+    } catch (e: any) {
+      setError(e.message);
+      if (/Otra persona|ya se ha/.test(e.message || "")) onHecho();
+    } finally {
+      setOcupado("");
+    }
+  };
+  if (creado) return (
+    <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+      <Check className="h-4 w-4" />{t("Cliente creado.")}
+      <RouterLink to={`/dashboard/clientes/${creado}`} className="font-bold underline">{t("Abrir su ficha")}</RouterLink>
+      <button type="button" onClick={onHecho} className="ml-auto font-semibold text-emerald-700 hover:underline">{t("Hecho")}</button>
+    </div>
+  );
+  return (
+    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+      <p className="mb-2 text-xs font-semibold text-amber-800">{t("Revisa los datos que ha enviado. Puedes corregirlos antes de crear el cliente.")}</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {CAMPOS.map(([k, l]) => (
+          <label key={k} className={k === "observaciones" ? "sm:col-span-2" : ""}>
+            <span className="text-[11px] font-bold text-slate-500">{t(l)}</span>
+            {k === "observaciones"
+              ? <textarea value={d[k] || ""} rows={2} onChange={(e) => setD({ ...d, [k]: e.target.value })} className="mt-0.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-700" />
+              : <input value={d[k] || ""} onChange={(e) => setD({ ...d, [k]: e.target.value })} className="mt-0.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-700" />}
+          </label>
+        ))}
+      </div>
+      {link.datos?.dni_image_url && (
+        <a href={link.datos.dni_image_url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs font-semibold text-blue-600 hover:underline">{t("Ver la foto del DNI que ha adjuntado")}</a>
+      )}
+      {error && <p className="peligro mt-2 text-xs text-red-600">{error}</p>}
+      <div className="mt-3 flex flex-wrap justify-end gap-2">
+        <button type="button" disabled={!!ocupado} onClick={() => void enviar("descartar")}
+          className="peligro inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-white disabled:opacity-50">
+          {ocupado === "descartar" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <X className="h-3.5 w-3.5" />}{t("Descartar")}
+        </button>
+        <button type="button" disabled={!!ocupado || !String(d.first_name || "").trim()} onClick={() => void enviar("aceptar")}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-700 disabled:opacity-50">
+          {ocupado === "aceptar" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserPlus className="h-3.5 w-3.5" />}{t("Crear cliente")}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function fmtDate(d: string | null) {
@@ -32,9 +106,15 @@ function baseUrl() {
 }
 
 const STATUS_BADGE: Record<string, string> = {
-  pendiente:  "bg-amber-100 text-amber-700",
+  pendiente:  "bg-slate-100 text-slate-600",
+  recibido:   "bg-amber-100 text-amber-700",
   completado: "bg-emerald-100 text-emerald-700",
+  descartado: "bg-slate-100 text-slate-400",
   expirado:   "bg-slate-100 text-slate-500",
+};
+const STATUS_TEXTO: Record<string, string> = {
+  pendiente: "Esperando al cliente", recibido: "Por revisar", completado: "Cliente creado",
+  descartado: "Descartado", expirado: "Caducado",
 };
 
 export default function AltaConEnlace() {
@@ -116,6 +196,8 @@ export default function AltaConEnlace() {
     if (item) setLinks(prev => [...prev, item]);
   };
 
+  const porRevisar = links.filter((l) => l.status === "recibido").length;
+
   const handleCopy = (token: string) => {
     const url = `${baseUrl()}/formulario-cliente/${token}`;
     navigator.clipboard.writeText(url).then(() => {
@@ -133,7 +215,7 @@ export default function AltaConEnlace() {
         </div>
         <div>
           <h1 className="text-xl font-semibold text-slate-800">{t("Alta con enlace")}</h1>
-          <p className="text-sm text-slate-500">{t("Genera un enlace único para que el cliente rellene sus datos directamente.")}</p>
+          <p className="text-sm text-slate-500">{t("Genera un enlace único para que el cliente rellene sus datos. Antes de crear su ficha, los revisas aquí.")}</p>
         </div>
       </div>
 
@@ -160,6 +242,13 @@ export default function AltaConEnlace() {
         </div>
         <p className="text-xs text-slate-400 mt-2">{t("El enlace estará activo durante 30 días y solo puede usarse una vez.")}</p>
       </form>
+
+      {porRevisar > 0 && (
+        <div className="flex items-center gap-2 p-3 mb-4 rounded-lg border border-amber-200 bg-amber-50 text-sm text-amber-800">
+          <Inbox className="w-4 h-4 shrink-0" />
+          {porRevisar === 1 ? t("Un cliente ha enviado sus datos. Revísalos abajo para crear su ficha.") : t("{n} clientes han enviado sus datos. Revísalos abajo para crear sus fichas.", { n: porRevisar })}
+        </div>
+      )}
 
       {/* Error */}
       {error && (
@@ -214,7 +303,7 @@ export default function AltaConEnlace() {
                           <span className="text-sm text-slate-400 italic">{t("Sin etiqueta")}</span>
                         )}
                         <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${STATUS_BADGE[effectiveStatus]}`}>
-                          {effectiveStatus}
+                          {t(STATUS_TEXTO[effectiveStatus] || effectiveStatus)}
                         </span>
                       </div>
 
@@ -223,10 +312,16 @@ export default function AltaConEnlace() {
                         <p className="text-xs font-mono text-slate-500 truncate mb-2">{url}</p>
                       )}
 
+                      {link.status === "recibido" && (
+                        <p className="flex items-center gap-1 text-xs text-amber-700 mb-1">
+                          <User className="w-3.5 h-3.5" />{t("Enviado por:")}{" "}<strong>{[link.datos?.first_name, link.datos?.last_name].filter(Boolean).join(" ")}</strong>
+                          {link.used_at && ` · ${fmtDate(link.used_at)}`}
+                        </p>
+                      )}
                       {/* Info de uso */}
                       {link.status === "completado" && link.client_name && (
                         <p className="flex items-center gap-1 text-xs text-emerald-600 mb-1">
-                          <User className="w-3.5 h-3.5" />{t("Completado por:")}{" "}<strong>{link.client_name}</strong>
+                          <User className="w-3.5 h-3.5" />{t("Cliente:")}{" "}{link.client_id ? <RouterLink to={`/dashboard/clientes/${link.client_id}`} className="font-bold hover:underline">{link.client_name}</RouterLink> : <strong>{link.client_name}</strong>}
                           {link.used_at && ` · ${fmtDate(link.used_at)}`}
                         </p>
                       )}
@@ -264,6 +359,7 @@ export default function AltaConEnlace() {
                       </button>
                     </div>
                   </div>
+                  {link.status === "recibido" && <RevisarSolicitud link={link} onHecho={() => void fetchLinks()} />}
                 </li>
               );
             })}
