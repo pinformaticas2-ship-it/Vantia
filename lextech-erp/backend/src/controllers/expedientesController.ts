@@ -1272,17 +1272,58 @@ export const getExpedienteHistorial = async (req: any, res: Response) => {
   }
 };
 
+// Tablas que apuntan a un expediente sin clave foránea (la base de datos no
+// las limpia sola). Antes, al borrar un expediente sus tareas y actuaciones se
+// quedaban sueltas (29/12/2026). Lo que es del expediente se borra; lo que
+// tiene vida propia (correos, citas, canales, vistas) se conserva sin enlace.
+export const LIMPIEZA_AL_BORRAR_EXPEDIENTE: { tabla: string; accion: 'borrar' | 'desvincular' }[] = [
+  { tabla: 'client_tasks', accion: 'borrar' },
+  { tabla: 'chat_expediente_sesiones', accion: 'borrar' },
+  { tabla: 'expediente_plaud_links', accion: 'borrar' },
+  { tabla: 'dosier_claude_descargas', accion: 'borrar' },
+  { tabla: 'vantia_pending_actions', accion: 'borrar' },
+  { tabla: 'emails', accion: 'desvincular' },
+  { tabla: 'agenda_events', accion: 'desvincular' },
+  { tabla: 'chat_canales', accion: 'desvincular' },
+  { tabla: 'vistas_solicitudes', accion: 'desvincular' },
+];
+
 export const deleteExpediente = async (req: any, res: Response) => {
+  const db = await pool.connect();
   try {
-    const r = await pool.query(
+    await db.query('BEGIN');
+    const r = await db.query(
       `DELETE FROM expedientes WHERE id=$1 AND organizacion_id=$2 RETURNING anio, num_exp, descripcion`,
       [req.params.id, req.organizacionId]
     );
-    if (!r.rows.length) return res.status(404).json({ error: 'Expediente no encontrado' });
+    if (!r.rows.length) { await db.query('ROLLBACK'); return res.status(404).json({ error: 'Expediente no encontrado' }); }
+    // Solo las tablas que existen en esta instalación (algunas se crean al usarse).
+    const { rows: existentes } = await db.query(
+      `SELECT table_name FROM information_schema.columns WHERE table_schema = 'public' AND column_name = 'expediente_id' AND table_name = ANY($1::text[])`,
+      [LIMPIEZA_AL_BORRAR_EXPEDIENTE.map((x) => x.tabla)],
+    );
+    const hay = new Set(existentes.map((x: any) => x.table_name));
+    for (const { tabla, accion } of LIMPIEZA_AL_BORRAR_EXPEDIENTE) {
+      if (!hay.has(tabla)) continue;
+      // El expediente ya se ha comprobado que es de este despacho (id único).
+      // Igual que al borrar una tarea suelta: su cita en la agenda se va con ella.
+      if (tabla === 'client_tasks' && hay.has('agenda_events')) {
+        await db.query(
+          `DELETE FROM agenda_events WHERE id IN (SELECT agenda_event_id FROM client_tasks WHERE expediente_id::text = $1 AND agenda_event_id IS NOT NULL)`,
+          [String(req.params.id)],
+        );
+      }
+      if (accion === 'borrar') await db.query(`DELETE FROM ${tabla} WHERE expediente_id::text = $1`, [String(req.params.id)]);
+      else await db.query(`UPDATE ${tabla} SET expediente_id = NULL WHERE expediente_id::text = $1`, [String(req.params.id)]);
+    }
+    await db.query('COMMIT');
     logActivityForReq(req, `Expediente eliminado: ${r.rows[0].anio}/${r.rows[0].num_exp}`, 'EXPEDIENTE', req.params.id);
     res.json({ ok: true });
   } catch (e: any) {
+    await db.query('ROLLBACK').catch(() => {});
     res.status(500).json({ error: e.message });
+  } finally {
+    db.release();
   }
 };
 
