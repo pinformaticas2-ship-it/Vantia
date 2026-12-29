@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@clerk/clerk-react";
+import { suscribirTiempoReal } from "../lib/realtime";
 
 export const WA_LAST_SEEN_KEY = "lextech-wa-lastseen-v1";
 
@@ -12,6 +13,9 @@ export interface WaToastItem {
 
 interface WhatsAppUnreadCtx {
   unreadCount: number;
+  /** Mensajes de Instagram sin leer en el despacho (la bandeja es compartida). */
+  instagramUnread: number;
+  refrescarInstagram: () => void;
   latestToast: WaToastItem | null;
   clearToast: () => void;
   markSeen: (contactId: string) => void;
@@ -20,6 +24,8 @@ interface WhatsAppUnreadCtx {
 
 const WhatsAppUnreadContext = createContext<WhatsAppUnreadCtx>({
   unreadCount: 0,
+  instagramUnread: 0,
+  refrescarInstagram: () => {},
   latestToast: null,
   clearToast: () => {},
   markSeen: () => {},
@@ -43,6 +49,8 @@ function saveLastSeen(data: Record<string, string>, userId?: string): void {
 export function WhatsAppUnreadProvider({ children }: { children: React.ReactNode }) {
   const { getToken, isLoaded, userId } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
+  const [instagramUnread, setInstagramUnread] = useState(0);
+  const igBusyRef = useRef(false);
   const [latestToast, setLatestToast] = useState<WaToastItem | null>(null);
 
   const lastSeenRef     = useRef<Record<string, string>>({});
@@ -135,21 +143,42 @@ export function WhatsAppUnreadProvider({ children }: { children: React.ReactNode
     finally { busyRef.current = false; }
   }, [isLoaded]);
 
+  // Instagram: solo el número (consulta ligera, sin llamar a Meta). Sin
+  // Instagram conectado o sin permiso, cero.
+  const fetchInstagram = useCallback(async () => {
+    if (!isLoaded || igBusyRef.current) return;
+    igBusyRef.current = true;
+    try {
+      const token = await getTokenRef.current();
+      if (!token) return;
+      const res = await fetch("/api/instagram/no-leidos", { headers: { Authorization: `Bearer ${token}` } });
+      if (!res.ok) { if (res.status === 403 || res.status === 404) setInstagramUnread(0); return; }
+      const data = await res.json().catch(() => null);
+      setInstagramUnread(Number(data?.data?.n) || 0);
+    } catch { /* silencioso */ }
+    finally { igBusyRef.current = false; }
+  }, [isLoaded]);
+  const fetchInstagramRef = useRef(fetchInstagram);
+  useEffect(() => { fetchInstagramRef.current = fetchInstagram; }, [fetchInstagram]);
+  // En cuanto entra un mensaje o alguien lo lee, el servidor avisa.
+  useEffect(() => suscribirTiempoReal((ev) => { if (ev?.type === "instagram") void fetchInstagramRef.current(); }), []);
+
   const doFetchRef = useRef(doFetch);
   useEffect(() => { doFetchRef.current = doFetch; }, [doFetch]);
 
   useEffect(() => {
     if (!isLoaded) return;
     void doFetchRef.current();
+    void fetchInstagramRef.current();
     const start = () => {
       if (timerRef.current) clearInterval(timerRef.current);
       timerRef.current = setInterval(
-        () => void doFetchRef.current(),
+        () => { void doFetchRef.current(); void fetchInstagramRef.current(); },
         document.visibilityState === "visible" ? 10_000 : 25_000,
       );
     };
     start();
-    const onVis = () => { void doFetchRef.current(); start(); };
+    const onVis = () => { void doFetchRef.current(); void fetchInstagramRef.current(); start(); };
     window.addEventListener("focus", onVis);
     document.addEventListener("visibilitychange", onVis);
     return () => {
@@ -159,13 +188,16 @@ export function WhatsAppUnreadProvider({ children }: { children: React.ReactNode
     };
   }, [isLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const refrescarInstagram = useCallback(() => { void fetchInstagramRef.current(); }, []);
   const value = useMemo(() => ({
     unreadCount,
+    instagramUnread,
+    refrescarInstagram,
     latestToast,
     clearToast: () => setLatestToast(null),
     markSeen,
     markAllSeen,
-  }), [unreadCount, latestToast, markSeen, markAllSeen]);
+  }), [unreadCount, instagramUnread, refrescarInstagram, latestToast, markSeen, markAllSeen]);
 
   return (
     <WhatsAppUnreadContext.Provider value={value}>

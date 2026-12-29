@@ -9,7 +9,7 @@ import {
   getInstagramStatus, startInstagramConnect, conectarConToken, instagramCallback, disconnectInstagram, reintentarWebhook,
   listarConversaciones, verConversacion, enviarMensaje, listarMedios, publicar, estadoPublicacion,
   listarComentarios, responderComentario, ocultarComentario, borrarComentario, servirArchivo, verPaginaFacebook, borrarMedio, listarHistorias,
-  enviarAdjunto, servirArchivoMensaje, reaccionarMensaje, cambiarAsistenteConversacion, equipoEscribiendo, avisosInstagram, ADJUNTO_MAX_BYTES,
+  enviarAdjunto, servirArchivoMensaje, reaccionarMensaje, cambiarAsistenteConversacion, equipoEscribiendo, avisosInstagram, noLeidosInstagram, ADJUNTO_MAX_BYTES,
 } from '../controllers/instagramController';
 
 // Comunicación Externa → Instagram. El webhook va aparte (routes/instagramWebhook.ts)
@@ -61,6 +61,7 @@ router.post('/conversaciones/:igsid/mensajes/:id/reaccion', reaccionarMensaje);
 router.put('/conversaciones/:igsid/asistente', cambiarAsistenteConversacion);
 router.post('/conversaciones/:igsid/escribiendo', equipoEscribiendo);
 router.get('/avisos', avisosInstagram);
+router.get('/no-leidos', noLeidosInstagram);
 
 router.get('/medios', listarMedios);
 router.get('/pagina', verPaginaFacebook);

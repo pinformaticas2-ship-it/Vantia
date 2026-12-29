@@ -920,4 +920,8 @@ registrarEn({
   "Cómo ver los archivos": "How to view files",
   "Visto por todos": "Seen by everyone",
   "Visto por {n} de {total}: {nombres}": "Seen by {n} of {total}: {nombres}",
+  "mensaje de Instagram sin leer": "unread Instagram message",
+  "mensajes de Instagram sin leer": "unread Instagram messages",
+  "mensaje sin leer": "unread message",
+  "mensajes sin leer": "unread messages",
 });

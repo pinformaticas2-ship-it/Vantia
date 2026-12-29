@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { Spinner } from "../components/Spinner";
 import { ConnectionErrorBanner } from "../components/ConnectionErrorBanner";
 import { useAuth } from "@clerk/clerk-react";
+import { useWhatsAppUnread } from "../contexts/WhatsAppUnreadContext";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -141,7 +142,8 @@ export default function WhatsApp() {
   );
   const [tiktokConectado, setTiktokConectado] = useState(false);
   const [instagramConectado, setInstagramConectado] = useState(false);
-  const [instagramNoLeidos, setInstagramNoLeidos] = useState(0);
+  // Burbuja de la pestaña: el mismo contador que el menú lateral (se actualiza solo).
+  const { instagramUnread: instagramNoLeidos } = useWhatsAppUnread();
   // Al volver de TikTok o Instagram (?tiktok=ok|error, ?instagram=ok|error) se
   // enseña su pestaña aunque la conexión haya fallado, para que se vea el aviso
   // con el motivo. Se fija al entrar: el panel quita el parámetro de la URL.
@@ -181,7 +183,7 @@ export default function WhatsApp() {
         .then((res) => setTiktokConectado(Boolean(res.data?.connected)))
         .catch(() => setTiktokConectado(false));
       const instagram = apiGet("/api/instagram/status")
-        .then((res) => { setInstagramConectado(Boolean(res.data?.connected)); setInstagramNoLeidos(res.data?.noLeidos || 0); })
+        .then((res) => { setInstagramConectado(Boolean(res.data?.connected)); })
         .catch(() => setInstagramConectado(false));
       const [statusRes, contactsRes] = await Promise.all([
         apiGet("/api/whatsapp/status"),
@@ -378,7 +380,7 @@ export default function WhatsApp() {
         {canales.includes("instagram") && (
           <button
             type="button"
-            onClick={() => { setChannel("instagram"); setInstagramNoLeidos(0); }}
+            onClick={() => { setChannel("instagram"); }}
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
               canal === "instagram" ? "bg-gradient-to-r from-fuchsia-500 to-pink-500 text-white" : "text-slate-400 hover:bg-slate-50 hover:text-slate-600"
             }`}

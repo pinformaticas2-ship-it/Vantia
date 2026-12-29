@@ -1828,7 +1828,9 @@ function SidebarContent({ pathname, search, onClose, onSignOut, collapsed, onTog
   const aparienciaClerk = useAparienciaClerk();
   const { totalUnread } = useChatUnread();
   const { unreadCount: emailUnreadCount } = useEmailUnread();
-  const { unreadCount: waUnreadCount } = useWhatsAppUnread();
+  const { unreadCount: waSoloUnread, instagramUnread } = useWhatsAppUnread();
+  // Comunicación Externa: WhatsApp e Instagram juntos en la misma burbuja.
+  const waUnreadCount = waSoloUnread + instagramUnread;
   const { isProcessing: isDocProcessing } = useDocumentProcessing();
   const { visible: vistasVisible, pendientes: vistasPendientes } = useVistasStatus();
   const { organizacion, organizaciones, rol: orgRol, puede, switchOrganizacion, isLoaded: orgLoaded } = useOrganizacion();
@@ -2177,7 +2179,9 @@ function SidebarContent({ pathname, search, onClose, onSignOut, collapsed, onTog
                   const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
                   const badgeTitulo = chatBadge ? plural(badgeCount, t("mensaje sin leer en el chat"), t("mensajes sin leer en el chat"))
                     : emailBadge ? plural(badgeCount, t("correo sin leer"), t("correos sin leer"))
-                    : waBadge ? plural(badgeCount, t("mensaje de WhatsApp sin leer"), t("mensajes de WhatsApp sin leer"))
+                    : waBadge ? (instagramUnread === 0 ? plural(badgeCount, t("mensaje de WhatsApp sin leer"), t("mensajes de WhatsApp sin leer"))
+                      : waSoloUnread === 0 ? plural(badgeCount, t("mensaje de Instagram sin leer"), t("mensajes de Instagram sin leer"))
+                      : plural(badgeCount, t("mensaje sin leer"), t("mensajes sin leer")))
                     : vistasBadge ? plural(badgeCount, t("vista por confirmar"), t("vistas por confirmar")) : "";
                   const badgeAccion = vistasBadge && !chatBadge && !emailBadge && !waBadge;
                   const badgeTexto = badgeCount > 99 ? "99+" : String(badgeCount);

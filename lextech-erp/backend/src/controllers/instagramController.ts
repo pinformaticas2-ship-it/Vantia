@@ -13,6 +13,22 @@ import {
   enviarAdjuntoInstagram, reaccionarInstagram, marcarVistoInstagram, type TipoAdjuntoInstagram,
 } from '../utils/instagram';
 import { sendPushToOrgModule } from '../utils/webPush';
+import { emitEmailEvent } from '../utils/emailSSE';
+
+/** Aviso sin contenido a la gente del despacho: «ha cambiado Instagram» (para
+ *  las burbujas de no leídos). Cada pantalla pide luego lo que le toca. */
+const avisosPendientes = new Map<string, ReturnType<typeof setTimeout>>();
+function avisarCambioInstagram(org: string): void {
+  // Varios mensajes seguidos (una sincronización) → un solo aviso.
+  if (avisosPendientes.has(org)) return;
+  avisosPendientes.set(org, setTimeout(() => { avisosPendientes.delete(org); void enviarAvisoInstagram(org); }, 300));
+}
+async function enviarAvisoInstagram(org: string): Promise<void> {
+  try {
+    const { rows } = await pool.query(`SELECT user_id FROM organizacion_miembros WHERE organizacion_id = $1`, [org]);
+    for (const r of rows) emitEmailEvent(r.user_id, { type: 'instagram', kind: 'cambio' });
+  } catch (e: any) { console.warn('[instagram] aviso en tiempo real:', e?.message || e); }
+}
 import { configBot, laLlevaUnaPersona, programarRespuestaBot } from '../services/instagramBot';
 
 // Comunicación Externa → Instagram. Conectar va por redirección completa
@@ -430,6 +446,7 @@ async function guardarMensajeRecibido(org: string, m: { igsid: string; mid: stri
        no_leidos = instagram_contactos.no_leidos + EXCLUDED.no_leidos`,
     [org, m.igsid, m.fecha, resumen.slice(0, 300), m.saliente ? null : m.fecha, m.contarNoLeido ? 1 : 0],
   );
+  if (m.contarNoLeido) avisarCambioInstagram(org);
   return true;
 }
 
@@ -674,6 +691,7 @@ export async function verConversacion(req: Request, res: Response) {
         ORDER BY created_at ASC`, [org, igsid],
     );
     await pool.query(`UPDATE instagram_contactos SET no_leidos=0 WHERE organizacion_id=$1 AND igsid=$2`, [org, igsid]);
+    if (c[0].no_leidos > 0) avisarCambioInstagram(org);
     // Le llega el «visto» a la persona (como al abrir el chat en Instagram).
     if (c[0].no_leidos > 0) void cuentaInstagram(org).then((cu) => marcarVistoInstagram(cu, igsid)).catch(() => {});
     const ultimo = c[0].last_inbound_at ? new Date(c[0].last_inbound_at).getTime() : 0;
@@ -906,6 +924,18 @@ export async function reaccionarMensaje(req: Request, res: Response) {
 }
 
 // GET /api/instagram/avisos → conversaciones con mensajes sin leer (campana). Sin cuenta: lista vacía.
+// GET /api/instagram/no-leidos — solo el número, para las burbujas (sin llamar a Meta).
+export async function noLeidosInstagram(req: Request, res: Response) {
+  try {
+    const { org } = ctx(req);
+    const { rows } = await pool.query(
+      `SELECT COALESCE(SUM(no_leidos),0)::int AS n FROM instagram_contactos
+        WHERE organizacion_id=$1 AND EXISTS (SELECT 1 FROM instagram_cuentas WHERE organizacion_id=$1)`, [org],
+    );
+    return ok(res, { n: rows[0].n });
+  } catch (e) { return err(res, e); }
+}
+
 export async function avisosInstagram(req: Request, res: Response) {
   try {
     const { org } = ctx(req);
