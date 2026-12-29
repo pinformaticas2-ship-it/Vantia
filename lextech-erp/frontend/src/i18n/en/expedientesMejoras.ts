@@ -924,4 +924,5 @@ registrarEn({
   "mensajes de Instagram sin leer": "unread Instagram messages",
   "mensaje sin leer": "unread message",
   "mensajes sin leer": "unread messages",
+  "Quitar fecha": "Clear date",
 });
