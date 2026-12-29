@@ -1672,3 +1672,17 @@ code, pre, samp, code.font-mono, pre.font-mono, code .font-mono, pre .font-mono 
 /* Menú lateral sin barra de desplazamiento visible (29/12/2026). */
 .menu-sin-barra { scrollbar-width: none; -ms-overflow-style: none; }
 .menu-sin-barra::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* Sin barras de desplazamiento visibles en toda la app (29/12/2026): todo se
+   sigue desplazando (rueda, panel táctil, dedo, teclado), pero ninguna barra
+   aparece ni roba ancho al abrir algo. Va al final y con !important para
+   ganar a las barras con color de cada tema (.modules-scrollbar, etc.). */
+html, body, * {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
