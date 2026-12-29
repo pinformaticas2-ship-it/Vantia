@@ -2085,7 +2085,7 @@ function SidebarContent({ pathname, search, onClose, onSignOut, collapsed, onTog
           return (
             <div key={group.label} className="mb-3">
               {!collapsed && (
-                <p className="erp-sidebar-group-label px-2.5 pb-1 pt-1 text-[9px] font-bold uppercase tracking-[0.16em] text-slate-600">
+                <p className="erp-sidebar-group-label px-2.5 pb-1 pt-1 text-[9px] font-bold uppercase tracking-[0.16em] text-slate-500">
                   {t(group.label)}
                 </p>
               )}

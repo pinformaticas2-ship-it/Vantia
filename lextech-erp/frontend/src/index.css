@@ -1794,11 +1794,11 @@ textarea:-webkit-autofill, select:-webkit-autofill {
   content: ""; position: absolute; right: .6rem; top: 50%; width: .85rem; height: .85rem; transform: translateY(-50%);
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23dc2626' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-.dm-opcion.dm-vacia:not(.dm-marcada) { color: #94a3b8; }
+.dm-opcion.dm-vacia:not(.dm-marcada) { color: #7c8799; }
 .dm-opcion.dm-desactivada { color: #cbd5e1; cursor: default; }
 .dm-opcion.dm-desactivada.dm-activa { background: transparent; }
-.dm-grupo { padding: .55rem .65rem .2rem; font-size: .66rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #94a3b8; }
-.dm-sin { padding: .75rem; text-align: center; color: #94a3b8; }
+.dm-grupo { padding: .55rem .65rem .2rem; font-size: .66rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #6b7789; }
+.dm-sin { padding: .75rem; text-align: center; color: #6b7789; }
 .dm-buscador { padding: .4rem .4rem .2rem; border-bottom: 1px solid #f1f5f9; }
 .dm-buscador input {
   width: 100%; box-sizing: border-box; border: 1px solid #e2e8f0; border-radius: .55rem; padding: .35rem .6rem;
@@ -1815,7 +1815,7 @@ textarea:-webkit-autofill, select:-webkit-autofill {
 }
 .dm-cal-flecha:hover { background: #f1f5f9; }
 .dm-cal-semana, .dm-cal-rejilla { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
-.dm-cal-semana span { text-align: center; font-size: .68rem; font-weight: 700; color: #94a3b8; text-transform: uppercase; padding: .15rem 0; }
+.dm-cal-semana span { text-align: center; font-size: .68rem; font-weight: 700; color: #6b7789; text-transform: uppercase; padding: .15rem 0; }
 .dm-cal-dia {
   height: 2rem; border-radius: .55rem; border: 0; background: transparent; color: #0f172a; cursor: pointer;
   font: inherit; font-variant-numeric: tabular-nums; transition: background-color .12s;
@@ -1860,9 +1860,28 @@ html[data-modo="oscuro"] .dm-cal-dia:hover:not(:disabled), html[data-modo="oscur
 html[data-modo="oscuro"] .dm-opcion.dm-marcada, html[data-modo="oscuro"] .dm-cal-dia.dm-hoy, html[data-modo="oscuro"] .dm-cal-boton:not(.dm-cal-listo):not(.dm-cal-quitar) { color: #fca5a5; }
 html[data-modo="oscuro"] .dm-cal-boton:not(.dm-cal-listo):hover { background: #334155; }
 html[data-modo="oscuro"] .dm-cal-dia { color: #e2e8f0; }
+html[data-modo="oscuro"] .dm-grupo, html[data-modo="oscuro"] .dm-sin, html[data-modo="oscuro"] .dm-cal-semana span, html[data-modo="oscuro"] .dm-opcion.dm-vacia:not(.dm-marcada) { color: #94a3b8; }
 html[data-modo="oscuro"] .dm-cal-dia.dm-otro-mes, html[data-modo="oscuro"] .dm-cal-dia:disabled { color: #475569; }
 html[data-modo="oscuro"] .dm-buscador, html[data-modo="oscuro"] .dm-cal-hora, html[data-modo="oscuro"] .dm-cal-pie { border-color: #334155; }
 html[data-modo="oscuro"] .dm-buscador input, html[data-modo="oscuro"] .dm-cal-hora input { background: #0f172a; border-color: #334155; color: #e2e8f0; }
 html[data-modo="oscuro"] .dm-tip { background: #f1f5f9; color: #0f172a; }
 html[data-modo="oscuro"] input[type="file"]::file-selector-button { background: #1e293b; border-color: #334155; color: #e2e8f0; }
 html[data-modo="oscuro"] select option { background: #1e293b; color: #e2e8f0; }
+
+/* ══ Contraste en modo claro (29/12/2026) ═══════════════════════════════════
+   Auditoría de todas las pantallas: el gris claro de los textos secundarios
+   (slate-400, gray-400) daba 2,5:1 sobre blanco y costaba leerlo. Pasa a un
+   gris de 4,5:1, aún más claro que el texto normal. Igual el ámbar de las
+   etiquetas «Pendiente». Solo en claro (el oscuro tiene sus colores) y sin
+   tocar las superficies oscuras (menú lateral, botones negros…), donde el gris
+   claro ya se leía bien. Con :where la especificidad es la de la clase, así
+   que hover:, group-hover: y demás siguen mandando. */
+:where(html:not([data-modo="oscuro"])) .text-slate-400,
+:where(html:not([data-modo="oscuro"])) .text-gray-400,
+:where(html:not([data-modo="oscuro"])) .text-neutral-400 { color: #6b7789; }
+:where(html:not([data-modo="oscuro"])) .placeholder\:text-slate-400::placeholder,
+:where(html:not([data-modo="oscuro"])) .placeholder-slate-400::placeholder { color: #7c8799; }
+:where(html:not([data-modo="oscuro"])) .text-amber-600 { color: #b45309; }
+:where(html:not([data-modo="oscuro"]) :is(.erp-sidebar, .bg-slate-700, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-gray-800, .bg-gray-900, .bg-black, .dm-tip, [class*="bg-slate-900/"], [class*="bg-black/"])) .text-slate-400,
+:where(html:not([data-modo="oscuro"]) :is(.erp-sidebar, .bg-slate-700, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-gray-800, .bg-gray-900, .bg-black, [class*="bg-slate-900/"], [class*="bg-black/"])) .text-gray-400 { color: #94a3b8; }
+:where(html:not([data-modo="oscuro"]) :is(.erp-sidebar, .bg-slate-800, .bg-slate-900, .bg-black)) .text-amber-600 { color: #d97706; }

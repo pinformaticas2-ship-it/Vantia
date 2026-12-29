@@ -339,7 +339,7 @@ const PanelFirma = forwardRef<PanelFirmaRef, {
         />
         <div className={`pointer-events-none absolute left-[8%] right-[8%] border-b border-slate-200 ${botonesTableta ? "bottom-[28%]" : "bottom-[22%]"}`} />
         {!hayFirma && (
-          <p className={`pointer-events-none absolute inset-x-0 text-center text-[11px] text-slate-300 ${botonesTableta ? "bottom-[17%]" : "bottom-[10%]"}`}>{t("Firma aquí")}</p>
+          <p className={`pointer-events-none absolute inset-x-0 text-center text-[11px] text-slate-400 ${botonesTableta ? "bottom-[17%]" : "bottom-[10%]"}`}>{t("Firma aquí")}</p>
         )}
         {botonesTableta && pantalla.current && (
           // La misma franja que en la tableta (último séptimo): se puede pulsar aquí también.

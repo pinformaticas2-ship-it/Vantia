@@ -1022,7 +1022,7 @@ export default function DirectorioProfesionales({ tipo, title, singular, desc }:
             <span className="font-mono">{turnoOficioCount.toLocaleString("es-ES")}</span>
           </span>
         )}
-        <span className="ml-auto text-slate-300 whitespace-nowrap hidden lg:inline">{t("Clic para ver la ficha · Doble clic para modificar · Ctrl+F para buscar")}</span>
+        <span className="ml-auto text-slate-400 whitespace-nowrap hidden lg:inline">{t("Clic para ver la ficha · Doble clic para modificar · Ctrl+F para buscar")}</span>
       </div>
 
       <ColumnVisibilityModal

@@ -218,7 +218,7 @@ export default function PartesContrarias({ expedienteId, locked, actualizado, on
             ))}
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center py-10 gap-2 text-slate-300">
+          <div className="flex flex-col items-center justify-center py-10 gap-2 text-slate-400">
             <Users size={28} className="opacity-30" />
             <p className="text-sm font-medium">{t("Sin parte contraria registrada")}</p>
             {!locked && <button type="button" onClick={editar} className="mt-1 text-xs font-bold text-red-500 hover:underline">{t("Añadir parte contraria")}</button>}

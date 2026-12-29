@@ -1198,7 +1198,7 @@ export default function DashboardHome() {
           {agendaLoading ? (
             <div className="flex items-center justify-center py-8"><Spinner size="sm" muted /></div>
           ) : agendaEvents.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-10 gap-2 text-slate-300">
+            <div className="flex flex-col items-center justify-center py-10 gap-2 text-slate-400">
               <Calendar size={28} className="opacity-30" />
               <p className="text-sm font-medium text-slate-500">{t("Sin próximas citas")}</p>
               <Link to="/dashboard/agenda" className="text-xs font-bold text-indigo-500 hover:underline">{t("+ Crear evento")}</Link>

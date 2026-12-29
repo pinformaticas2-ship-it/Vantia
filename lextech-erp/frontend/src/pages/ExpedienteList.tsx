@@ -7872,7 +7872,7 @@ export default function ExpedienteList() {
                       {/* Descripción */}
                       {visibleColumns.descripcion && <td className="px-3 py-3">
                         <span title={exp.descripcion || undefined} className={`font-semibold truncate block max-w-[220px] xl:max-w-[300px] 2xl:max-w-[420px] ${isSel ? colorStyle.descriptionSelected : "text-slate-800"}`}>
-                          {exp.descripcion || <span className="text-slate-300 font-normal">{t("Sin descripción")}</span>}
+                          {exp.descripcion || <span className="text-slate-400 font-normal">{t("Sin descripción")}</span>}
                         </span>
                       </td>}
 
@@ -7923,7 +7923,7 @@ export default function ExpedienteList() {
                       </td>}
 
                       {/* NIG */}
-                      {visibleColumns.nig && <td className="px-3 py-3 font-mono text-slate-300">
+                      {visibleColumns.nig && <td className="px-3 py-3 font-mono text-slate-400">
                         {exp.nig ? <span title={exp.nig}>{exp.nig.slice(0,12)}{exp.nig.length > 12 ? "…" : ""}</span> : <span className="text-slate-200">—</span>}
                       </td>}
 
@@ -8124,7 +8124,7 @@ export default function ExpedienteList() {
                           </td>
                           <td className="px-3 py-3">
                             <span className="font-semibold text-slate-800 truncate block max-w-[280px]">
-                              {exp.descripcion || <span className="text-slate-300 font-normal">{t("Sin descripción")}</span>}
+                              {exp.descripcion || <span className="text-slate-400 font-normal">{t("Sin descripción")}</span>}
                             </span>
                             {exp.cliente_nombre && <span className="text-xs text-slate-400 block md:hidden truncate">{exp.cliente_nombre}</span>}
                           </td>
@@ -8329,7 +8329,7 @@ export default function ExpedienteList() {
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className={`font-semibold text-sm truncate ${isSel ? colorStyle.cardDescriptionSelected : "text-slate-800"}`}>
-                              {exp.descripcion || <span className="text-slate-300 font-normal">{t("Sin descripci\\u00f3n")}</span>}
+                              {exp.descripcion || <span className="text-slate-400 font-normal">{t("Sin descripci\\u00f3n")}</span>}
                             </p>
                             <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                               <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${tipoConf.color}`}>{tipoConf.short}</span>

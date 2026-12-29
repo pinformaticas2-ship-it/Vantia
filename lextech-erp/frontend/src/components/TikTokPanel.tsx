@@ -666,7 +666,7 @@ function PublishModal({ api, getToken, onClose, onPublished }: {
                       <span className="inline-flex items-center gap-1"><ImageIcon size={11} />{" "}{t("Portada")}</span>
                       {coverSec !== null
                         ? <button type="button" onClick={() => setCoverSec(null)} className="text-slate-400 hover:text-slate-600">{t("Automática")}</button>
-                        : <span className="text-slate-300">{t("Automática")}</span>}
+                        : <span className="text-slate-400">{t("Automática")}</span>}
                     </div>
                     <input
                       type="range" min={0} max={duration} step={0.1} value={coverSec ?? 0}

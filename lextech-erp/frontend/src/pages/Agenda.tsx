@@ -4206,7 +4206,7 @@ export default function Agenda() {
           {/* lista de eventos del día */}
           <div className="flex-1 overflow-y-auto py-2">
             {dayEvents.length === 0 && (gcalEventsByDay[selectedDay] || []).length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-10 gap-2 text-slate-300">
+              <div className="flex flex-col items-center justify-center py-10 gap-2 text-slate-400">
                 <Calendar size={24} className="opacity-30" />
                 <p className="text-xs text-slate-400 text-center">{t("Sin eventos")}<br />{t("en este día")}</p>
               </div>

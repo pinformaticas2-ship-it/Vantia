@@ -3165,7 +3165,7 @@ export default function ClientList() {
                       )}
 
                       {/* Nº interno */}
-                      <p className="text-[9px] font-mono text-slate-300">#{client.internal_number || "—"}</p>
+                      <p className="text-[9px] font-mono text-slate-400">#{client.internal_number || "—"}</p>
                     </div>
                   );
                 })}
@@ -3195,7 +3195,7 @@ export default function ClientList() {
             <span className="text-amber-600 font-medium whitespace-nowrap">{t("Filtrado:")}{" "}{filtered.length}{" "}{t("de")}{" "}{clients.length}
             </span>
           )}
-          <span className="ml-auto text-slate-300 whitespace-nowrap hidden lg:inline">{t("Doble clic para abrir · Enter abre seleccionado · Ctrl+F para filtrar")}</span>
+          <span className="ml-auto text-slate-400 whitespace-nowrap hidden lg:inline">{t("Doble clic para abrir · Enter abre seleccionado · Ctrl+F para filtrar")}</span>
         </div>
       </div>
     </div>

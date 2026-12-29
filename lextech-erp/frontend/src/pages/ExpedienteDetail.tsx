@@ -3450,7 +3450,7 @@ function TabCorreoExpediente({
               {pickerLoading ? (
                 <div className="flex items-center justify-center py-10"><Spinner size="sm" muted label={t("Cargando archivos...")} /></div>
               ) : pickerFiles.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-10 gap-2 text-slate-300">
+                <div className="flex flex-col items-center justify-center py-10 gap-2 text-slate-400">
                   <Paperclip size={24} className="opacity-30" />
                   <p className="text-sm">{t("No hay archivos en este expediente")}</p>
                 </div>
@@ -3506,7 +3506,7 @@ function TabCorreoExpediente({
               {allEmailsLoading ? (
                 <div className="flex items-center justify-center py-10"><Spinner size="sm" muted label={t("Cargando correos...")} /></div>
               ) : filteredAllEmails.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-10 gap-2 text-slate-300">
+                <div className="flex flex-col items-center justify-center py-10 gap-2 text-slate-400">
                   <Mail size={24} className="opacity-30" />
                   <p className="text-sm font-medium">{assocSearch ? t("Sin resultados") : t("No hay correos disponibles")}</p>
                 </div>
@@ -3734,7 +3734,7 @@ function TabClienteVinculado({ exp, clientes, linkedClient, linkedClientDisplayN
               </div>
             </div>
           ) : !showPicker ? (
-            <div className="flex flex-col items-center justify-center py-10 gap-2 text-slate-300">
+            <div className="flex flex-col items-center justify-center py-10 gap-2 text-slate-400">
               <Users size={28} className="opacity-30" /><p className="text-sm font-medium">{t("Sin cliente asignado")}</p>
             </div>
           ) : null}
@@ -4078,7 +4078,7 @@ function TabApuntesEconomicos({ expedienteId, locked = false, onCambio }: { expe
           {loading ? (
             <div className="flex items-center justify-center py-10"><Spinner size="sm" muted label={t("Cargando apuntes...")} /></div>
           ) : apuntes.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 gap-2 text-slate-300">
+            <div className="flex flex-col items-center justify-center py-12 gap-2 text-slate-400">
               <Banknote size={28} className="opacity-30" />
               <p className="text-sm font-medium">{t("Sin apuntes todavía")}</p>
               {!locked && <button type="button" onClick={() => setShowForm(true)} className="mt-1 text-xs font-bold text-red-500 hover:underline">{t("Añadir primer apunte")}</button>}
@@ -5509,7 +5509,7 @@ export default function ExpedienteDetail() {
                     {billingLoading ? (
                       <div className="flex items-center justify-center py-10"><Spinner size="sm" muted /></div>
                     ) : expFacturas.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-10 gap-2 text-slate-300">
+                      <div className="flex flex-col items-center justify-center py-10 gap-2 text-slate-400">
                         <Banknote size={24} className="opacity-30" />
                         <p className="text-sm font-medium">{t("Sin facturas vinculadas a este expediente")}</p>
                         <Link to="/dashboard/facturacion" className="mt-1 text-xs font-bold text-red-500 hover:underline">{t("Crear factura")}</Link>
@@ -6052,7 +6052,7 @@ export default function ExpedienteDetail() {
                         <Spinner size="sm" muted />
                       </div>
                     ) : expEvents.length === 0 && !showAgendaForm ? (
-                      <div className="flex flex-col items-center justify-center py-12 gap-2 text-slate-300">
+                      <div className="flex flex-col items-center justify-center py-12 gap-2 text-slate-400">
                         <Calendar size={28} className="opacity-30" />
                         <p className="text-sm font-medium text-slate-400">{t("Sin eventos vinculados a este expediente")}</p>
                         {exp?.estado !== "cerrado" && exp?.estado !== "archivado" && (

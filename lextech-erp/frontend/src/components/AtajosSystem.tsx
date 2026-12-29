@@ -643,7 +643,7 @@ export function AtajosButton({ modulo }: { modulo: string }) {
             <div className="px-4 py-6 text-center">
               <Bookmark size={22} className="text-slate-200 mx-auto mb-2" />
               <p className="text-xs text-slate-400 font-medium">{t("No hay atajos configurados")}</p>
-              <p className="text-[10px] text-slate-300 mt-0.5">{t("Crea el primero con \"Añadir nuevo\"")}</p>
+              <p className="text-[10px] text-slate-400 mt-0.5">{t("Crea el primero con \"Añadir nuevo\"")}</p>
             </div>
           ) : (
             Object.entries(porCarpeta).map(([carpeta, items]) => (

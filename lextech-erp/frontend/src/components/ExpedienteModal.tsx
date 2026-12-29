@@ -1141,7 +1141,7 @@ export function ExpedienteModal({ initial, editId, clientes, onSave, onClose, sa
               </button>
             ))}
             <div className="ml-auto flex items-center pr-1 pb-1">
-              <span className="text-[10px] text-slate-300 italic">{t("Más pestañas próximamente")}</span>
+              <span className="text-[10px] text-slate-400 italic">{t("Más pestañas próximamente")}</span>
             </div>
           </div>
           <div className={`flex-1 overflow-hidden bg-white ${tab !== "adjuntos" ? "overflow-y-auto p-4" : ""}`}>

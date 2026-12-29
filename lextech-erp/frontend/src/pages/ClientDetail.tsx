@@ -310,7 +310,7 @@ function TabExpedientes({ clientId, clientName }: { clientId: string; clientName
         <div className="bg-white border border-slate-200 rounded-xl p-16 flex flex-col items-center gap-3 text-slate-400">
           <Gavel size={40} className="opacity-20" />
           <p className="font-medium text-sm">{t("No hay expedientes vinculados")}</p>
-          <p className="text-xs text-slate-300">{t("Crea un expediente nuevo o vincula uno ya existente")}</p>
+          <p className="text-xs text-slate-400">{t("Crea un expediente nuevo o vincula uno ya existente")}</p>
         </div>
       ) : (
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
@@ -1976,7 +1976,7 @@ function TabEconomico({ clientId }: { clientId: string }) {
             <Spinner size="sm" muted />
           </div>
         ) : clientFacturas.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-12 gap-2 text-slate-300">
+          <div className="flex flex-col items-center justify-center py-12 gap-2 text-slate-400">
             <Banknote size={28} className="opacity-30" />
             <p className="text-sm font-medium">{t("Sin facturas vinculadas a este cliente")}</p>
             <Link to="/dashboard/facturacion" className="mt-1 text-xs font-bold text-red-500 hover:underline">{t("Crear factura")}</Link>
@@ -2071,7 +2071,7 @@ function TabAgenda({ clientId }: { clientId: string }) {
           <Spinner size="sm" muted />
         </div>
       ) : clientEvents.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-12 gap-2 text-slate-300">
+        <div className="flex flex-col items-center justify-center py-12 gap-2 text-slate-400">
           <Calendar size={28} className="opacity-30" />
           <p className="text-sm font-medium">{t("Sin eventos vinculados a este cliente")}</p>
           <Link to="/dashboard/agenda" className="mt-1 text-xs font-bold text-red-500 hover:underline">{t("Crear evento")}</Link>

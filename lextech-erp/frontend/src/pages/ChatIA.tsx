@@ -890,7 +890,7 @@ export default function ChatIA() {
                   <MessageSquare className="h-5 w-5 opacity-40" />
                 </div>
                 <p className="text-xs font-medium">{t("Sin conversaciones")}</p>
-                <p className="text-[10px] text-slate-300 mt-0.5">{t("Empieza un nuevo chat")}</p>
+                <p className="text-[10px] text-slate-400 mt-0.5">{t("Empieza un nuevo chat")}</p>
               </div>
             ) : (
               groups.map(group => (
@@ -1347,7 +1347,7 @@ export default function ChatIA() {
                 </div>
 
                 <div className="px-4 pb-2.5">
-                  <p className="text-[10px] text-slate-300 text-center">{t("Dominica puede cometer errores · Verifica información crítica antes de actuar")}</p>
+                  <p className="text-[10px] text-slate-400 text-center">{t("Dominica puede cometer errores · Verifica información crítica antes de actuar")}</p>
                 </div>
               </div>
             </div>

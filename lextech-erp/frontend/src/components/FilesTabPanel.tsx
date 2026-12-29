@@ -1059,7 +1059,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
               <p className={`text-sm font-medium ${isDragOver ? "text-red-600" : "text-slate-500"}`}>{t("Arrastra archivos o carpetas aquí")}</p>
               <p className="text-xs text-slate-400">{t("PDF, Word, Excel, imágenes — máx. 50 MB por archivo")}</p>
               {!locked && (
-                <p className="text-[10px] text-slate-300 flex items-center gap-1">
+                <p className="text-[10px] text-slate-400 flex items-center gap-1">
                   <Clipboard size={10} />
                   {erpClip
                     ? <><span className="text-blue-400 font-semibold">{t("Ctrl+V")}</span>{" "}{t("para pegar \"")}{erpClip.name.length > 30 ? erpClip.name.slice(0, 28) + '…' : erpClip.name}"</>
@@ -1097,7 +1097,7 @@ export function FilesTabPanel({ entityId, entity, entityType, alwaysShowPreview 
             <div className="bg-white border border-slate-200 rounded-xl p-12 flex flex-col items-center gap-2 text-slate-400">
               <FileText size={36} className="opacity-20" />
               <p className="text-sm font-medium">{t("No hay documentos adjuntos")}</p>
-              <p className="text-xs text-slate-300">{t("Sube archivos o crea documentos con las plantillas")}</p>
+              <p className="text-xs text-slate-400">{t("Sube archivos o crea documentos con las plantillas")}</p>
             </div>
           ) : vistaArchivos === "cuadricula" ? (
             <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(190px,1fr))]">
