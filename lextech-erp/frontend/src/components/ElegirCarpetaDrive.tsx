@@ -47,10 +47,10 @@ export default function ElegirCarpetaDrive({ onElegir, onCerrar }: {
 
         <div className="px-5 py-2.5 flex items-center gap-1 flex-wrap text-xs border-b border-slate-100">
           <button type="button" onClick={() => setMigas([{ id: 'root', nombre: 'Mi unidad' }])}
-            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 ${migas[0].id === 'root' ? 'bg-slate-100 font-semibold text-slate-800' : 'text-slate-500 hover:bg-slate-50'}`}>
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium ${migas[0].id === 'root' ? 'bg-slate-100 text-slate-800' : 'text-slate-500 hover:bg-slate-50'}`}>
             <HardDrive size={12} />{" "}{t("Mi unidad")}</button>
           <button type="button" onClick={() => setMigas([{ id: 'compartidas', nombre: 'Unidades compartidas' }])}
-            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 ${migas[0].id === 'compartidas' ? 'bg-slate-100 font-semibold text-slate-800' : 'text-slate-500 hover:bg-slate-50'}`}>
+            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium ${migas[0].id === 'compartidas' ? 'bg-slate-100 text-slate-800' : 'text-slate-500 hover:bg-slate-50'}`}>
             <Users size={12} />{" "}{t("Unidades compartidas")}</button>
         </div>
         {migas.length > 1 && (

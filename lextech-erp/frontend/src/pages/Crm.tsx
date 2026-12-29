@@ -495,7 +495,7 @@ function Cuestionario({ campos, valores, set, disabled }: { campos: Campo[]; val
             <div className="flex flex-wrap gap-1.5">
               {c.opciones.map((op) => (
                 <button key={op} type="button" disabled={disabled} onClick={() => set(c.id, valores[c.id] === op ? "" : op)} aria-pressed={valores[c.id] === op}
-                  className={`rounded-lg border px-2.5 py-1.5 text-left text-xs ${valores[c.id] === op ? "border-red-300 bg-red-50 font-semibold text-red-700" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>{op}</button>
+                  className={`rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium ${valores[c.id] === op ? "border-red-300 bg-red-50 text-red-700" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"}`}>{op}</button>
               ))}
             </div>
           ) : (

@@ -5279,7 +5279,7 @@ export default function ExpedienteDetail() {
                   <React.Fragment key={tabItem.key}>
                     {tabItem.key === "relacionados" && <><div className="hidden lg:block h-px w-full bg-slate-200 my-1.5" /><div className="shrink-0 w-px self-stretch bg-slate-200 lg:hidden" /></>}
                     <button onClick={() => ir(tabItem.key)} aria-current={active ? "page" : undefined}
-                      className={`shrink-0 rounded-xl px-4 py-2.5 flex items-center gap-2 lg:gap-3 text-sm whitespace-nowrap transition-all text-left ${active ? "bg-white text-red-600 shadow-sm ring-1 ring-slate-200/50 font-semibold" : "text-slate-600 hover:bg-white hover:shadow-sm hover:text-slate-900 font-medium"}`}
+                      className={`shrink-0 rounded-xl px-4 py-2.5 flex items-center gap-2 lg:gap-3 text-sm whitespace-nowrap transition-all text-left ${active ? "bg-white text-red-600 shadow-sm ring-1 ring-slate-200/50 font-semibold" : "text-slate-600 hover:bg-white hover:shadow-sm hover:text-slate-900 font-semibold lg:font-medium"}`}
                     >
                       <Icon size={14} className={active ? "text-red-500 shrink-0" : "text-slate-400 shrink-0"} />
                       {t(tabItem.label)}
