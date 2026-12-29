@@ -1658,3 +1658,13 @@ html[data-movimiento="reducido"] *::after {
 .animate-in.slide-in-from-top-2 { --entrada-y: -0.5rem; }
 .animate-in.slide-in-from-right { --entrada-x: 100%; }
 .animate-in.slide-in-from-right-4 { --entrada-x: 1rem; }
+
+/* ── Una sola letra (29/12/2026) ────────────────────────────────────────────
+   font-mono ya es Inter (tailwind.config): los números siguen alineados en
+   columnas, pero sin cambiar de letra. El código de verdad (bloques de código
+   del chat, ejemplos técnicos) sí va en letra de ancho fijo. */
+.font-mono { font-variant-numeric: tabular-nums; }
+code, pre, samp, code.font-mono, pre.font-mono, code .font-mono, pre .font-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-variant-numeric: normal;
+}

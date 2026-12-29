@@ -232,7 +232,7 @@ function DatosBasicos({ expediente: e, onIr }: { expediente: any; onIr: (tab: st
             <div key={c.l} className="min-w-0">
               <dt className="text-[11px] font-semibold text-slate-400">{c.l}</dt>
               <dd className="flex min-w-0 items-center gap-1 text-sm font-semibold text-slate-800">
-                <span className={`break-words min-w-0 ${c.mono ? "font-mono text-[13px]" : ""}`}>{c.v}</span>
+                <span className={`break-words min-w-0 ${c.mono ? "tabular-nums" : ""}`}>{c.v}</span>
                 {c.copiar && (
                   <button type="button" onClick={() => copiar(c.v)} title={t("Copiar")} aria-label={t("Copiar {campo}", { campo: c.l })} className="shrink-0 rounded p-0.5 text-slate-300 hover:text-slate-600"><Copy size={12} /></button>
                 )}

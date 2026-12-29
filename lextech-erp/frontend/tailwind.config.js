@@ -10,6 +10,9 @@ module.exports = {
       fontFamily: {
         sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
         inter: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
+        // Números como N.I.G., autos, IBAN o NIF iban en letra de máquina de
+        // escribir y desentonaban: misma letra que el resto (ver .font-mono en index.css).
+        mono: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
       },
       colors: {
         border: "hsl(var(--border))",
