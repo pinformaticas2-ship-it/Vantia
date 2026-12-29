@@ -2063,11 +2063,10 @@ function SidebarContent({ pathname, search, onClose, onSignOut, collapsed, onTog
       </div>
 
       {/* Nav */}
-      {/* El hueco de la barra de desplazamiento está siempre reservado: así, al
-          abrir un desplegable (Directorio, Tesorería…) y aparecer la barra, el
-          menú no cambia de ancho. Plegado, a los dos lados, para que los iconos
-          sigan centrados. */}
-      <nav className={`modules-scrollbar flex-1 overflow-y-auto transition-all duration-300 ${collapsed ? "px-2 pt-2 [scrollbar-gutter:stable_both-edges]" : "px-3 pt-2 [scrollbar-gutter:stable]"}`}>
+      {/* Sin barra de desplazamiento visible (se baja con la rueda o deslizando):
+          así, al abrir un desplegable (Directorio, Tesorería…), el menú no
+          cambia de ancho ni aparece una barra. */}
+      <nav className={`menu-sin-barra flex-1 overflow-y-auto transition-all duration-300 ${collapsed ? "px-2 pt-2" : "px-3 pt-2"}`}>
         {NAV_GROUPS.map((group) => {
           const items = group.items
             .map((name) => NAV_ITEMS.find((item) => item.name === name))
