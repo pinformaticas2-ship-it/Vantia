@@ -89,7 +89,8 @@ function animar(padre: HTMLElement, viejo: HTMLElement, nuevo: HTMLElement) {
     position: 'absolute', margin: '0', pointerEvents: 'none', zIndex: '0', boxSizing: 'border-box',
     background: fondo, boxShadow: sombra, borderRadius: radio,
     borderStyle: bEstilo, borderWidth: bAncho, borderColor: bColor,
-    ...sitio(rv),
+    willChange: 'transform',
+    ...sitio(rn),
   } as Partial<CSSStyleDeclaration>);
 
   // Los botones por encima de la pastilla mientras pasa por debajo de ellos.
@@ -103,9 +104,26 @@ function animar(padre: HTMLElement, viejo: HTMLElement, nuevo: HTMLElement) {
   ponerEstilo(guardados, nuevo, { 'background-color': 'transparent', 'box-shadow': 'none', 'border-color': 'transparent' });
   padre.appendChild(pastilla);
 
+  // Texto: el nuevo conserva el color de «inactivo» hasta que llega la
+  // pastilla. Si se pusiera ya «activo» (p. ej. blanco) quedaría blanco sobre
+  // blanco durante el recorrido. El viejo pasa a inactivo al momento: siempre
+  // se lee, aunque la página esté ocupada pintando la vista nueva.
+  const colorNuevo = cs.color, colorViejo = getComputedStyle(viejo).color;
+  let colores: (() => void) | null = null;
+  if (colorNuevo && colorViejo && colorNuevo !== colorViejo) {
+    const prevN = nuevo.style.getPropertyValue('color');
+    nuevo.style.setProperty('color', colorViejo);
+    const t = window.setTimeout(() => colores?.(), DURACION * 0.7);
+    colores = () => {
+      colores = null; clearTimeout(t);
+      if (prevN) nuevo.style.setProperty('color', prevN); else nuevo.style.removeProperty('color');
+    };
+  }
+
   let hecho = false;
   const fin = () => {
     if (hecho) return; hecho = true;
+    colores?.();
     enCurso.delete(padre);
     pastilla.remove();
     const volver = (g: Guardado) => { for (const [k, v] of Object.entries(g.props)) { if (v) g.el.style.setProperty(k, v); else g.el.style.removeProperty(k); } };
@@ -116,10 +134,23 @@ function animar(padre: HTMLElement, viejo: HTMLElement, nuevo: HTMLElement) {
     conTransicion.reverse().forEach(volver);
   };
   enCurso.set(padre, fin);
-  const anim = pastilla.animate([sitio(rv), sitio(rn)], { duration: DURACION, easing: CURVA, fill: 'forwards' });
+  // El desplazamiento va con transform: el navegador lo anima aparte, así que
+  // sigue suave aunque la página esté ocupada pintando la vista nueva (p. ej.
+  // Lista → Gantt). El cambio de tamaño va en otra animación.
+  const dx = rv.left - rn.left, dy = rv.top - rn.top;
+  const anim = pastilla.animate(
+    [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0px, 0px)' }],
+    { duration: DURACION, easing: CURVA, fill: 'forwards' },
+  );
+  if (Math.abs(rv.width - rn.width) > 0.5 || Math.abs(rv.height - rn.height) > 0.5) {
+    pastilla.animate(
+      [{ width: `${rv.width}px`, height: `${rv.height}px` }, { width: `${rn.width}px`, height: `${rn.height}px` }],
+      { duration: DURACION, easing: CURVA, fill: 'forwards' },
+    );
+  }
   anim.onfinish = fin;
   anim.oncancel = fin;
-  window.setTimeout(fin, DURACION + 200);
+  window.setTimeout(fin, DURACION + 400);
 }
 
 // Raya de una pestaña: se dibuja una barra del ancho del borde que va de la
@@ -150,7 +181,7 @@ function animarRaya(padre: HTMLElement, viejo: HTMLElement, nuevo: HTMLElement) 
   const raya = document.createElement('span');
   raya.setAttribute('aria-hidden', 'true');
   raya.dataset.pastilla = '1';
-  Object.assign(raya.style, { position: 'absolute', margin: '0', pointerEvents: 'none', zIndex: '2', height: `${grosor}px`, background: color, borderRadius: `${grosor}px`, ...sitio(rv) } as Partial<CSSStyleDeclaration>);
+  Object.assign(raya.style, { position: 'absolute', margin: '0', pointerEvents: 'none', zIndex: '2', height: `${grosor}px`, background: color, borderRadius: `${grosor}px`, willChange: 'transform', ...sitio(rn) } as Partial<CSSStyleDeclaration>);
   ponerEstilo(guardados, nuevo, abajo ? { 'border-bottom-color': 'transparent' } : { 'border-top-color': 'transparent' });
   padre.appendChild(raya);
   let hecho = false;
@@ -165,9 +196,10 @@ function animarRaya(padre: HTMLElement, viejo: HTMLElement, nuevo: HTMLElement) 
     conTransicion.reverse().forEach(volver);
   };
   enCurso.set(padre, fin);
-  const anim = raya.animate([sitio(rv), sitio(rn)], { duration: DURACION, easing: CURVA, fill: 'forwards' });
+  const anim = raya.animate([{ transform: `translateX(${rv.left - rn.left}px)` }, { transform: 'translateX(0px)' }], { duration: DURACION, easing: CURVA, fill: 'forwards' });
+  if (Math.abs(rv.width - rn.width) > 0.5) raya.animate([{ width: `${rv.width}px` }, { width: `${rn.width}px` }], { duration: DURACION, easing: CURVA, fill: 'forwards' });
   anim.onfinish = fin; anim.oncancel = fin;
-  window.setTimeout(fin, DURACION + 200);
+  window.setTimeout(fin, DURACION + 400);
 }
 
 let instalado = false;

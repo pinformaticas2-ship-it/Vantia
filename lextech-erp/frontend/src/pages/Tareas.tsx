@@ -1,5 +1,5 @@
 import React, {
-  useEffect, useState, useCallback, useMemo, useRef,
+  useEffect, useState, useCallback, useMemo, useRef, startTransition,
 } from "react";
 import { Spinner } from "../components/Spinner";
 import { useAuth } from "@clerk/clerk-react";
@@ -120,6 +120,34 @@ function daysUntil(plazo: string | null): number | null {
 }
 const clientName = (t: Task) => t.client_name_resolved || t.client_name || "—";
 type TaskView = "list" | "kanban" | "gantt";
+
+// Lista / Kanban / Gantt (29/12/2026). El botón cambia al instante (solo se
+// vuelve a pintar este selector); la vista, que pesa, se prepara justo después
+// en segundo plano. Antes había que esperar a pintar toda la página de Tareas
+// antes de que el botón reaccionara.
+const OPCIONES_VISTA = [
+  { key: "list",   label: "Lista",  Icon: AlignJustify },
+  { key: "kanban", label: "Kanban", Icon: LayoutList   },
+  { key: "gantt",  label: "Gantt",  Icon: BarChart2    },
+] as const;
+function SelectorVista({ valor, onCambio }: { valor: TaskView; onCambio: (v: TaskView) => void }) {
+  const [sel, setSel] = useState<TaskView>(valor);
+  useEffect(() => { setSel(valor); }, [valor]);
+  return (
+    <div className="flex items-center bg-white p-1 rounded-lg border border-slate-200 shadow-sm">
+      {OPCIONES_VISTA.map(opt => (
+        <button key={opt.key} type="button" onClick={() => { if (opt.key === sel) return; setSel(opt.key); startTransition(() => onCambio(opt.key)); }}
+          className={`flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-md transition-colors duration-150 ${
+            sel === opt.key
+              ? "text-white bg-slate-800 shadow-sm"
+              : "text-slate-600 hover:text-slate-900"
+          }`}>
+          <opt.Icon size={12} /> {t(opt.label)}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 // ── TaskFormData ───────────────────────────────────────────────────────────────
 interface TaskFormData {
@@ -1177,6 +1205,7 @@ export default function Tareas() {
   const [search,       setSearch]       = useState("");
   const [showFilters,  setShowFilters]  = useState(false);
   const [view,         setView]         = useState<TaskView>("list");
+  const vistaContenido = view;
 
   const [listSortBy,  setListSortBy]  = useState<"none" | "plazo" | "titulo" | "prioridad">("none");
   const [listSortDir, setListSortDir] = useState<"asc" | "desc">("asc");
@@ -1580,22 +1609,7 @@ export default function Tareas() {
                 </button>
               ))}
             </div>
-            <div className="flex items-center bg-white p-1 rounded-lg border border-slate-200 shadow-sm">
-              {([
-                { key: "list",   label: "Lista",  Icon: AlignJustify },
-                { key: "kanban", label: "Kanban", Icon: LayoutList   },
-                { key: "gantt",  label: "Gantt",  Icon: BarChart2    },
-              ] as const).map(opt => (
-                <button key={opt.key} onClick={() => { setView(opt.key as TaskView); setSelectedIds(new Set()); }}
-                  className={`flex items-center gap-1.5 px-4 py-1.5 text-xs rounded-md transition-all ${
-                    view === opt.key
-                      ? "font-bold text-white bg-slate-800 shadow-sm"
-                      : "font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50"
-                  }`}>
-                  <opt.Icon size={12} /> {opt.label}
-                </button>
-              ))}
-            </div>
+            <SelectorVista valor={view} onCambio={(v) => { setView(v); setSelectedIds(new Set()); }} />
           </div>
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-2 bg-white border border-slate-200 rounded-lg px-3 h-8">
@@ -1660,7 +1674,7 @@ export default function Tareas() {
               <button onClick={openNew} className="text-sm font-bold text-red-500 hover:underline">{t("+ Crear primera tarea")}</button>
             )}
           </div>
-        ) : view === "list" ? (
+        ) : vistaContenido === "list" ? (
           (() => {
             const overdueTasks   = listTasks.filter(t => isOverdue(t.plazo, t.estado));
             const activeTasks    = listTasks.filter(t => !isOverdue(t.plazo, t.estado) && t.estado !== "completada");
@@ -1746,7 +1760,7 @@ export default function Tareas() {
               </>
             );
           })()
-        ) : view === "kanban" ? (
+        ) : vistaContenido === "kanban" ? (
           <div className="p-5 overflow-x-auto">
             <DndContext
               sensors={kanbanSensors}
