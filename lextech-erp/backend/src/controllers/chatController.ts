@@ -583,6 +583,89 @@ export async function getCambiosMensajes(req: Request, res: Response) {
   }
 }
 
+/** Reenvía un mensaje a otras conversaciones (29/12/2026, como en WhatsApp).
+ *  Se copia en el servidor desde el original, así nadie puede hacer pasar por
+ *  reenviado un texto inventado, y solo a conversaciones que la persona puede
+ *  usar en SU organización. Sin cita ni hilo: entra como mensaje nuevo. */
+export async function reenviarMensaje(req: Request, res: Response) {
+  const userId   = (req as any).auth?.userId;
+  const userName = resolveAuthDisplayName((req as any).auth);
+  const avatarUrl = (req as any).auth?.sessionClaims?.picture || null;
+  const organizacionId = (req as any).organizacionId;
+  if (!userId) return err(res, 'No autenticado', 401);
+  const destinos: string[] = Array.isArray(req.body?.canal_ids)
+    ? [...new Set<string>(req.body.canal_ids.filter((x: any) => typeof x === 'string' && x))] : [];
+  if (!destinos.length) return err(res, 'Elige al menos una conversación', 400);
+  if (destinos.length > 20) return err(res, 'Como mucho 20 conversaciones a la vez', 400);
+  try {
+    const { rows: orig } = await pool.query(
+      `SELECT * FROM chat_mensajes WHERE id = $1 AND deleted_at IS NULL`, [req.params.id]);
+    const o = orig[0];
+    if (!o || !(await puedeUsarCanal(o.canal_id, organizacionId, userId))) return err(res, 'El mensaje ya no existe', 404);
+    const enviados: any[] = [];
+    for (const canalId of destinos) {
+      if (!(await puedeUsarCanal(canalId, organizacionId, userId))) continue;
+      const { rows } = await pool.query(`
+        INSERT INTO chat_mensajes (canal_id, user_id, user_name, avatar_url, contenido, tipo, gif_url, image_url, file_url, file_name, file_mime, reenviado)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, true) RETURNING *
+      `, [canalId, userId, userName, avatarUrl, o.contenido, o.tipo, o.gif_url, o.image_url, o.file_url, o.file_name, o.file_mime]);
+      await pool.query(
+        `WITH autor AS (
+           UPDATE chat_miembros SET last_read_at = NOW() WHERE canal_id = $1 AND user_id = $2 RETURNING 1
+         )
+         UPDATE chat_canales SET updated_at = NOW() WHERE id = $1`, [canalId, userId]);
+      enviados.push({ ...rows[0], reacciones: null, reply_to: null });
+      void avisarMensajeNuevo(canalId, userId, o.contenido || '', `↪ ${(o.contenido || '').slice(0, 130)}`);
+      // La ruta /mensajes/:id/reenviar no la reconoce el aviso automático
+      // (apuntaría al canal de origen): se avisa aquí de cada destino.
+      void avisarOrganizacionChat(organizacionId, 'mensajes', canalId).catch(() => {});
+    }
+    if (!enviados.length) return err(res, 'No puedes escribir en esas conversaciones', 403);
+    return ok(res, enviados, 201);
+  } catch (e: any) {
+    return err(res, e.message);
+  }
+}
+
+/** Push a los miembros de una conversación por un mensaje nuevo (sin hilo).
+ *  Respeta "No molestar", silenciados y "solo menciones". Nunca lanza. */
+async function avisarMensajeNuevo(canalId: string, userId: string, contenido: string, preview: string) {
+  try {
+    const { rows: canalRows } = await pool.query(`SELECT nombre, tipo, organizacion_id FROM chat_canales WHERE id = $1`, [canalId]);
+    const canal = canalRows[0];
+    if (!canal) return;
+    const { rows: candidatos } = await pool.query(
+      `SELECT m.user_id, m.user_name, m.silenciado FROM chat_miembros m
+         LEFT JOIN chat_presence p ON p.user_id = m.user_id AND p.organizacion_id = $3
+        WHERE m.canal_id = $1 AND m.user_id <> $2
+          AND NOT (COALESCE(p.estado, '') IN ('no_molestar', 'en_juicio', 'en_reunion')
+                   AND (p.estado_hasta IS NULL OR p.estado_hasta > NOW()))`,
+      [canalId, userId, canal.organizacion_id],
+    );
+    if (!candidatos.length) return;
+    const isDM = canal.tipo === 'directo';
+    let miembros: any[] = candidatos;
+    if (!isDM) {
+      const prefs = await prefsDe(candidatos.map((m: any) => m.user_id));
+      const vivos = new Map<string, string>((await getCachedSystemUsers().catch(() => [] as any[])).map((u: any) => [u.user_id, u.user_name]));
+      miembros = candidatos.filter((m: any) => {
+        if (mencionaA(contenido, [m.user_name, vivos.get(m.user_id)])) return true;
+        if (m.silenciado) return false;
+        return prefs.get(m.user_id)?.chatModo !== 'menciones';
+      });
+    }
+    if (!miembros.length) return;
+    const senderName = await resolveUserName(userId);
+    await sendPushToUsers(miembros.map((m: any) => m.user_id), {
+      title: isDM ? senderName : `#${canal.nombre || 'canal'}`,
+      body: isDM ? preview : `${senderName}: ${preview}`,
+      url: `/dashboard/chat?canal=${canalId}`,
+      tag: `chat-${canalId}`,
+      tipo: isDM ? 'chat_dm' : 'chat',
+    });
+  } catch { /* el aviso nunca debe romper el reenvío */ }
+}
+
 export async function sendMensaje(req: Request, res: Response) {
   const userId   = (req as any).auth?.userId;
   const userName = resolveAuthDisplayName((req as any).auth);
@@ -1068,9 +1151,9 @@ export async function getFijados(req: Request, res: Response) {
   try {
     if (!(await assertCanalInOrg(id, (req as any).organizacionId))) return err(res, 'Canal no encontrado', 404);
     const { rows } = await pool.query(`
-      SELECT f.*, m.contenido, m.user_name, m.avatar_url, m.gif_url, m.image_url, m.tipo, m.created_at AS msg_created_at
+      SELECT f.*, m.user_id, m.contenido, m.user_name, m.avatar_url, m.gif_url, m.image_url, m.tipo, m.created_at AS msg_created_at
       FROM chat_fijados f JOIN chat_mensajes m ON m.id = f.mensaje_id
-      WHERE f.canal_id = $1 ORDER BY f.fijado_at DESC
+      WHERE f.canal_id = $1 AND m.deleted_at IS NULL ORDER BY f.fijado_at DESC
     `, [id]);
     return ok(res, rows);
   } catch (e: any) {

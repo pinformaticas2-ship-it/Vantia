@@ -16,7 +16,7 @@ import {
   Video, Pencil, ChevronUp, Layers, MessagesSquare, Star, Download,
   Share2, ExternalLink, Copy, Minus, RotateCcw, Sparkles, Clock3, Eye,
   PawPrint, UtensilsCrossed, Trophy, Flag, User, FileText, Briefcase, type LucideIcon,
-  ArrowLeft, Camera, MessageSquareText, Keyboard, CheckCheck, Quote, CornerUpLeft,
+  ArrowLeft, Camera, MessageSquareText, Keyboard, CheckCheck, Quote, CornerUpLeft, Forward,
 } from "lucide-react";
 import { safeJson, resolveUploadUrl, getActiveOrganizacionId } from "../lib/api";
 import { createPortal } from "react-dom";
@@ -72,6 +72,8 @@ interface Mensaje {
   respuestas?: number | null;
   ultima_respuesta_at?: string | null;
   hilo_autores?: { user_id: string; user_name: string; avatar_url: string | null }[] | null;
+  /** Reenviado desde otra conversación (lo marca el servidor). */
+  reenviado?: boolean;
   /** Solo en mensajes propios que aún no ha confirmado el servidor. */
   _envio?: "enviando" | "error";
 }
@@ -2813,7 +2815,8 @@ function PanelFavoritos({ canalId, getToken, onClose, onGoTo, onToggleFavorite, 
 // elementos y el componente padre repinta con cada poll (cada ~700ms
 // mientras la pestaña está visible) -- sin memo, cada mensaje se volvía a
 // renderizar entero en cada ciclo aunque su contenido no hubiera cambiado.
-const MensajeItem = React.memo(function MensajeItem({ msg, prevMsg, currentUserId, isHighlighted, isFreshIncoming = false, showReadReceipt = false, isReadByRecipient = false, visto = null, onReintentar, onDescartar, onReply, onThread, enHilo = false, onReact, onEdit, onDelete, onPin, onFavorite, isFavorite, isPinned, resolveDisplayName, resolveAvatarUrl, getToken }: {
+const MensajeItem = React.memo(function MensajeItem({ msg, prevMsg, currentUserId, isHighlighted, isFreshIncoming = false, showReadReceipt = false, isReadByRecipient = false, visto = null, onReintentar, onDescartar, onReply, onThread, enHilo = false, onReact, onEdit, onDelete, onPin, onFavorite, isFavorite, isPinned, resolveDisplayName, resolveAvatarUrl, getToken, onForward, onIrA }: {
+  onForward?: (m: Mensaje) => void; onIrA?: (id: string) => void;
   msg: Mensaje; prevMsg: Mensaje|null; currentUserId: string; isHighlighted: boolean; isFreshIncoming?: boolean;
   showReadReceipt?: boolean; isReadByRecipient?: boolean;
   /** Quién ha visto este mensaje mío (para las marcas ✓ / ✓✓ y su explicación). */
@@ -3008,12 +3011,19 @@ const MensajeItem = React.memo(function MensajeItem({ msg, prevMsg, currentUserI
           )}
 
           {/* Cita de respuesta */}
-          {msg.reply_to && (
-            <div className="flex items-start gap-1.5 mb-1.5 pl-2 border-l-2 border-slate-300 bg-slate-100/60 rounded-r py-1 pr-2">
-              <CornerDownRight size={10} className="text-slate-400 mt-0.5 shrink-0"/>
-              <span className="text-xs font-semibold text-slate-500">{resolveDisplayName(msg.reply_to.user_id, msg.reply_to.user_name, msg.reply_to.user_id === currentUserId)}</span>
-              <span className="text-xs text-slate-400 line-clamp-1 ml-1">{msg.reply_to.contenido}</span>
+          {msg.reenviado && (
+            <div className="mb-0.5 flex items-center gap-1 text-[11px] italic text-slate-500">
+              <Forward size={11} className="shrink-0"/>{t("Reenviado")}
             </div>
+          )}
+          {msg.reply_to && (
+            <button type="button" disabled={!onIrA} onClick={() => onIrA?.(msg.reply_to!.id)}
+              title={onIrA ? t("Ir al mensaje citado") : undefined}
+              className="flex max-w-full items-start gap-1.5 mb-1.5 pl-2 border-l-2 border-slate-300 bg-slate-100/60 rounded-r py-1 pr-2 text-left transition-colors enabled:hover:border-red-400 enabled:hover:bg-slate-100 disabled:cursor-default">
+              <CornerDownRight size={10} className="text-slate-400 mt-0.5 shrink-0"/>
+              <span className="shrink-0 text-xs font-semibold text-slate-500">{resolveDisplayName(msg.reply_to.user_id, msg.reply_to.user_name, msg.reply_to.user_id === currentUserId)}</span>
+              <span className="text-xs text-slate-400 line-clamp-1 ml-1">{msg.reply_to.contenido}</span>
+            </button>
           )}
 
           {/* Cuerpo con soporte drag-to-reply */}
@@ -3198,6 +3208,10 @@ const MensajeItem = React.memo(function MensajeItem({ msg, prevMsg, currentUserI
           )}
           <button onClick={()=>onReply(msg)} title={t("Citar y responder")}
             className="p-1.5 hover:bg-slate-100 rounded-md text-slate-400 hover:text-slate-600 transition-colors"><CornerDownRight size={14}/></button>
+          {onForward && (
+            <button onClick={()=>onForward(msg)} title={t("Reenviar")}
+              className="p-1.5 hover:bg-slate-100 rounded-md text-slate-400 hover:text-slate-600 transition-colors"><Forward size={14}/></button>
+          )}
           <button onClick={()=>{ void navigator.clipboard?.writeText(msg.contenido || "").then(()=>aviso.ok(t("Texto copiado")), ()=>{}); }} title={t("Copiar texto")}
             className="hidden p-1.5 hover:bg-slate-100 rounded-md text-slate-400 hover:text-slate-600 transition-colors sm:block"><Copy size={14}/></button>
           <button onClick={()=>onFavorite(msg.id)} title={isFavorite ? t("Quitar de favoritos") : t("Guardar en favoritos")}
@@ -4263,6 +4277,97 @@ function AyudaAtajosChat({ onClose }: { onClose: () => void }) {
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
+// REENVIAR (29/12/2026, como en WhatsApp)
+// ══════════════════════════════════════════════════════════════════════════════
+function ModalReenviar({ mensaje, canales, hdr, resolveDisplayName, onClose, onHecho }: {
+  mensaje: Mensaje; canales: Canal[]; hdr: () => Promise<Record<string, string>>;
+  resolveDisplayName: (userId?: string | null, name?: string | null, isSelf?: boolean) => string;
+  onClose: () => void; onHecho: (ids: string[]) => void;
+}) {
+  const [q, setQ] = useState("");
+  const [elegidos, setElegidos] = useState<string[]>([]);
+  const [enviando, setEnviando] = useState(false);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !enviando) onClose(); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose, enviando]);
+  const nombreDe = (c: Canal) => c.tipo === "directo"
+    ? resolveDisplayName(c.dm_target_user_id, c.dm_target_user_name)
+    : c.nombre;
+  const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const lista = canales
+    .filter((c) => !c.archivado)
+    .filter((c) => !q.trim() || norm(nombreDe(c)).includes(norm(q.trim())))
+    .sort((a, b) => (b.ultimo_mensaje_at || "").localeCompare(a.ultimo_mensaje_at || ""));
+  const alternar = (id: string) => setElegidos((p) => p.includes(id) ? p.filter((x) => x !== id) : p.length >= 20 ? p : [...p, id]);
+  const enviar = async () => {
+    if (!elegidos.length || enviando) return;
+    setEnviando(true);
+    try {
+      const res = await fetch(`/api/chat/mensajes/${mensaje.id}/reenviar`, {
+        method: "POST", headers: { ...(await hdr()), "Content-Type": "application/json" },
+        body: JSON.stringify({ canal_ids: elegidos }),
+      });
+      const d = await safeJson(res);
+      if (!res.ok) { aviso.error(d?.error || t("No se ha podido reenviar")); setEnviando(false); return; }
+      onHecho((d?.data || []).map((m: Mensaje) => m.canal_id));
+    } catch {
+      aviso.error(t("No se ha podido reenviar"));
+      setEnviando(false);
+    }
+  };
+  const vista = mensaje.image_url ? t("Imagen") : mensaje.gif_url ? "GIF" : mensaje.file_url ? (mensaje.file_name || t("Archivo")) : mensaje.contenido;
+  return createPortal(
+    <div className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/40 px-4 backdrop-blur-[2px] animate-in fade-in duration-150" onMouseDown={() => { if (!enviando) onClose(); }}>
+      <div className="flex max-h-[80vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl animate-in zoom-in-95 duration-150" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-3.5">
+          <Forward size={17} className="text-slate-500"/>
+          <h2 className="flex-1 text-base font-bold text-slate-800">{t("Reenviar mensaje")}</h2>
+          <button type="button" onClick={onClose} disabled={enviando} title={t("Cerrar")} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X size={16}/></button>
+        </div>
+        <div className="border-b border-slate-100 px-5 py-3">
+          <p className="line-clamp-2 rounded-lg border-l-2 border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-600">{vista}</p>
+          <div className="relative mt-3">
+            <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
+            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Buscar persona o canal…")}
+              className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-3 text-sm text-slate-800 outline-none focus:border-slate-400"/>
+          </div>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto py-1">
+          {!lista.length && <p className="px-5 py-6 text-center text-sm text-slate-500">{t("Sin resultados")}</p>}
+          {lista.map((c) => {
+            const marcado = elegidos.includes(c.id);
+            return (
+              <button key={c.id} type="button" onClick={() => alternar(c.id)}
+                className={`flex w-full items-center gap-3 px-5 py-2 text-left transition-colors ${marcado ? "bg-red-50" : "hover:bg-slate-50"}`}>
+                {c.tipo === "directo"
+                  ? <Av url={c.dm_target_avatar_url || null} name={nombreDe(c)} size={7}/>
+                  : <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-500">{c.tipo === "privado" ? <Lock size={13}/> : c.tipo === "expediente" ? <Gavel size={13}/> : <Hash size={13}/>}</span>}
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800">{nombreDe(c)}</span>
+                <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors ${marcado ? "border-red-600 bg-red-600 text-white" : "border-slate-300"}`}>
+                  {marcado && <Check size={12} strokeWidth={3}/>}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex items-center gap-3 border-t border-slate-100 px-5 py-3">
+          <span className="flex-1 text-xs text-slate-500">
+            {elegidos.length ? t("{n} seleccionada(s)", { n: elegidos.length }) : t("Elige una o varias conversaciones")}
+          </span>
+          <button type="button" onClick={enviar} disabled={!elegidos.length || enviando}
+            className="flex items-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-50">
+            {enviando ? <Loader2 size={14} className="animate-spin"/> : <Send size={14}/>}{t("Reenviar")}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
 // MAIN CHAT
 // ══════════════════════════════════════════════════════════════════════════════
 export default function Chat() {
@@ -4298,6 +4403,10 @@ export default function Chat() {
   // desfija algo, se refleje aquí sin tener que recargar.
   const [pinnedIds, setPinnedIds]         = useState<Set<string>>(new Set());
   const [replyTo, setReplyTo]             = useState<Mensaje|null>(null);
+  // Reenviar (29/12/2026) y la barra de fijados de arriba, como en WhatsApp.
+  const [reenviando, setReenviando]       = useState<Mensaje|null>(null);
+  const [fijadosLista, setFijadosLista]   = useState<any[]>([]);
+  const [fijadoIdx, setFijadoIdx]         = useState(0);
   const [editingMsg, setEditingMsg]       = useState<Mensaje|null>(null);
   // Hilo abierto en el panel derecho (como en Slack): su mensaje principal y
   // las respuestas. Se edita aparte de la conversación.
@@ -4550,7 +4659,10 @@ export default function Chat() {
     const res = await fetch(`/api/chat/canales/${canalId}/fijados`, { headers: h });
     const d = await safeJson(res);
     if (!res.ok) return;
+    // Si mientras tanto se ha cambiado de conversación, esto ya no vale.
+    if (canalActivoRef.current?.id !== canalId) return;
     setPinnedIds(new Set((d.data || []).map((item: { mensaje_id: string }) => item.mensaje_id)));
+    setFijadosLista(d.data || []);
   }, [hdr]);
 
   const fetchTypingUsers = useCallback(async (canalId: string) => {
@@ -5232,6 +5344,7 @@ export default function Chat() {
     setMensajes(enCache || []); setReplyTo(null); setEditingMsg(null);
     setRightPanel(null); setNewMsgCount(0);
     setSesionExpediente(null);
+    setFijadosLista([]); setFijadoIdx(0);
   };
 
   useEffect(() => {
@@ -5249,6 +5362,7 @@ export default function Chat() {
     if (!canalActivo) {
       setFavoriteIds(new Set());
       setPinnedIds(new Set());
+      setFijadosLista([]);
       return;
     }
     void fetchFavorites(canalActivo.id);
@@ -5644,6 +5758,7 @@ export default function Chat() {
       const h = await hdr();
       const res = await fetch(`/api/chat/canales/${canal.id}/fijar/${msgId}`, { method:"POST", headers: h });
       if (!res.ok) throw new Error(t("fijar"));
+      void fetchPinned(canal.id);
     } catch {
       setPinnedIds(prev => {
         const next = new Set(prev);
@@ -5651,7 +5766,7 @@ export default function Chat() {
         return next;
       });
     }
-  }, [hdr]);
+  }, [hdr, fetchPinned]);
 
   const handleFavorite = useCallback(async (msgId: string) => {
     let wasFavorite = false;
@@ -5863,6 +5978,13 @@ export default function Chat() {
     } catch { /* nada */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canales]);
+
+  // Pulsar una cita lleva al mensaje original, si está cargado.
+  const irACita = useCallback((id: string) => {
+    if (document.getElementById(`msg-${id}`)) goToMsg(id);
+    else aviso.info(t("Ese mensaje es más antiguo: sube en la conversación para verlo"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const goToMsg = (id: string) => {
     setHighlightId(id);
@@ -6546,6 +6668,39 @@ export default function Chat() {
             <div className={`flex min-h-0 flex-1 overflow-hidden transition-opacity duration-150 ${isSwitchingChat ? "opacity-60" : "opacity-100"}`}>
               {/* Messages list */}
               <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                {(() => {
+                  const vivos = fijadosLista.filter((f) => pinnedIds.has(f.mensaje_id));
+                  if (!vivos.length) return null;
+                  const i = fijadoIdx % vivos.length;
+                  const f = vivos[i];
+                  return (
+                    <div className="flex shrink-0 items-center gap-2 border-b border-slate-200 bg-slate-50/90 px-3 py-1.5">
+                      <button type="button"
+                        onClick={() => { irACita(f.mensaje_id); setFijadoIdx((x) => (x + 1) % vivos.length); }}
+                        title={vivos.length > 1 ? t("Ir al mensaje fijado (pulsa otra vez para el siguiente)") : t("Ir al mensaje fijado")}
+                        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-white">
+                        {vivos.length > 1 && (
+                          <span className="flex shrink-0 flex-col gap-0.5" aria-hidden="true">
+                            {vivos.slice(0, 4).map((_, k) => <span key={k} className={`h-2 w-0.5 rounded-full ${k === Math.min(i, 3) ? "bg-red-500" : "bg-slate-300"}`}/>)}
+                          </span>
+                        )}
+                        <Pin size={13} className="shrink-0 fill-red-200 text-red-500"/>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[11px] font-semibold text-red-600">
+                            {vivos.length > 1 ? t("Mensaje fijado {n} de {total}", { n: i + 1, total: vivos.length }) : t("Mensaje fijado")}
+                          </span>
+                          <span className="block truncate text-xs text-slate-600">
+                            {resolveDisplayName(f.user_id, f.user_name, f.user_id === currentUserId)}: {f.image_url ? t("Imagen") : f.gif_url ? "GIF" : f.contenido}
+                          </span>
+                        </span>
+                      </button>
+                      {vivos.length > 1 && (
+                        <button type="button" onClick={() => setRightPanel("pinned")}
+                          className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:bg-white hover:text-slate-800">{t("Ver todos")}</button>
+                      )}
+                    </div>
+                  );
+                })()}
                 <div ref={listRef} onScroll={onScroll} style={{ scrollbarGutter: "stable" }} className="flex-1 overflow-y-auto pb-1 pr-2 bg-white">
                 <div ref={listContentRef}>
                   {loadingMore&&<div className="flex items-center justify-center py-2"><Spinner size="sm" muted /></div>}
@@ -6613,6 +6768,7 @@ export default function Chat() {
                             onReintentar={reintentarEnvio} onDescartar={descartarEnvio}
                             onReply={setReplyTo} onReact={handleReact} onThread={abrirHilo}
                             onEdit={setEditingMsg} onDelete={handleDelete} onPin={handlePin} onFavorite={handleFavorite}
+                            onForward={setReenviando} onIrA={irACita}
                             isFavorite={favoriteIds.has(m.id)}
                             isPinned={pinnedIds.has(m.id)}
                             resolveDisplayName={resolveDisplayName}
@@ -6774,6 +6930,17 @@ export default function Chat() {
         />
       )}
       {ayudaAtajos && <AyudaAtajosChat onClose={() => setAyudaAtajos(false)} />}
+      {reenviando && (
+        <ModalReenviar mensaje={reenviando} canales={canales} hdr={hdr}
+          resolveDisplayName={resolveDisplayName}
+          onClose={() => setReenviando(null)}
+          onHecho={(ids) => {
+            setReenviando(null);
+            aviso.ok(ids.length === 1 ? t("Mensaje reenviado") : t("Mensaje reenviado a {n} conversaciones", { n: ids.length }));
+            const actual = canalActivoRef.current;
+            if (actual && ids.includes(actual.id)) void pollMensajesRef.current();
+          }}/>
+      )}
       <TarjetaPersonaChat currentUserId={currentUserId} onDM={(pp) => void openDM(pp.userId, pp.nombre, pp.avatar || null)} />
     </div>
     </ContextoTextoChat.Provider>

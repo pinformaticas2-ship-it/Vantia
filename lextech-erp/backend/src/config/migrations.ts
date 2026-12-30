@@ -1073,6 +1073,8 @@ export async function runMigrations(): Promise<void> {
       ['file_url',   `VARCHAR(1000)`],
       ['file_name',  `VARCHAR(500)`],
       ['file_mime',  `VARCHAR(200)`],
+      // Reenviado desde otra conversación (29/12/2026, como en WhatsApp).
+      ['reenviado',  `BOOLEAN NOT NULL DEFAULT false`],
     ];
     for (const [col, def] of chatMensajesCols) {
       try { await client.query(`ALTER TABLE chat_mensajes ADD COLUMN IF NOT EXISTS ${col} ${def};`); } catch (_e: any) {}

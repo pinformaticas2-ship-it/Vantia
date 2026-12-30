@@ -5,7 +5,7 @@ import { requireModulePermission } from '../middleware/requireModulePermission';
 import { costlyActionLimiter } from '../middleware/rateLimits';
 import {
   getCanales, createCanal, updateCanal, archivarCanal, marcarLeido, marcarTodoLeido, getCanalMiembros, getPerfilPersona,
-  getMensajes, sendMensaje, editMensaje, deleteMensaje, getCambiosMensajes, getHilo, silenciarCanal,
+  getMensajes, sendMensaje, reenviarMensaje, editMensaje, deleteMensaje, getCambiosMensajes, getHilo, silenciarCanal,
   toggleReaccion,
   getFijados, fijarMensaje, desfijarMensaje, getFavoritos, toggleFavorito,
   buscarMensajes, getMiembrosGlobal, getOrCreateDM,
@@ -96,6 +96,7 @@ router.post  ('/uploads/file',                   requireAuth, chatFileUpload.sin
 router.get   ('/mensajes/:id/hilo',              requireAuth, getHilo);
 router.put   ('/mensajes/:id',                   requireAuth, editMensaje);
 router.delete('/mensajes/:id',                   requireAuth, deleteMensaje);
+router.post  ('/mensajes/:id/reenviar',          requireAuth, reenviarMensaje);
 
 // Reacciones
 router.post  ('/mensajes/:id/reacciones',        requireAuth, toggleReaccion);
