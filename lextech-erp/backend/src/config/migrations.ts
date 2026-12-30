@@ -3657,6 +3657,26 @@ export async function runMigrations(): Promise<void> {
       console.warn('⚠️  organizaciones.tipos_expediente_config:', e?.message || e);
     }
 
+    // ── Normas del despacho para expedientes (30/12/2026) ──
+    // Qué normas automáticas tiene activas cada despacho (ver
+    // services/normasExpedientes.ts) y las marcas que evitan crear dos veces
+    // la misma tarea, aunque haya varios servidores a la vez.
+    try {
+      await client.query(`ALTER TABLE organizaciones ADD COLUMN IF NOT EXISTS normas_expedientes JSONB NOT NULL DEFAULT '{}'::jsonb`);
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS expediente_normas_marcas (
+          expediente_id   UUID        NOT NULL REFERENCES expedientes(id) ON DELETE CASCADE,
+          regla           VARCHAR(40) NOT NULL,
+          periodo         VARCHAR(20) NOT NULL,
+          organizacion_id UUID        NOT NULL,
+          created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (expediente_id, regla, periodo)
+        )`);
+      await client.query(`CREATE INDEX IF NOT EXISTS idx_normas_marcas_ultima ON expediente_normas_marcas (expediente_id, regla, created_at DESC)`);
+    } catch (e: any) {
+      console.warn('⚠️  normas_expedientes:', e?.message || e);
+    }
+
     // ── Automatizaciones (12/11/2026) ──────────────────────────────
     // Ajustes de las automatizaciones que no tienen columna propia
     // (bienvenida al cliente, recordatorios a clientes), su registro de

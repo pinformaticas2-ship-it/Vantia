@@ -118,6 +118,14 @@ export const ETAPAS_POR_TIPO: Record<string, string[]> = {
   laboral: ['Estudio y encargo', 'Papeleta de conciliación', 'Conciliación (SMAC)', 'Demanda', 'Juicio', 'Sentencia', 'Recurso', 'Ejecución', 'Archivo'],
   contencioso: ['Estudio y encargo', 'Vía administrativa', 'Recurso contencioso', 'Demanda', 'Prueba', 'Sentencia', 'Recurso', 'Archivo'],
   obligacion_hacer: ['Estudio y encargo', 'Requerimiento', 'Ejecución', 'Archivo'],
+  // Medidas de apoyo (30/12/2026): antes caían en «otro». Cubren el
+  // procedimiento y también el ejercicio del cargo después del auto.
+  curatela: ['Estudio y encargo', 'Documentación', 'Solicitud de medidas de apoyo', 'Comparecencia y entrevista', 'Auto de medidas de apoyo',
+    'Aceptación del cargo', 'Inventario', 'Seguimiento', 'Rendición de cuentas anual', 'Revisión de las medidas', 'Archivo'],
+  guarda_hecho: ['Estudio y encargo', 'Documentación', 'Solicitud de autorización judicial', 'Resolución', 'Seguimiento', 'Archivo'],
+  defensor_judicial: ['Estudio y encargo', 'Solicitud de nombramiento', 'Aceptación del cargo', 'Actuación del defensor', 'Rendición de cuentas', 'Archivo'],
+  autorizacion_judicial: ['Estudio y encargo', 'Documentación', 'Solicitud de autorización', 'Comparecencia', 'Auto de autorización', 'Realizar el acto autorizado', 'Archivo'],
+  rendicion_cuentas: ['Recopilar movimientos y justificantes', 'Preparar el informe', 'Presentar en el juzgado', 'Aprobación', 'Archivo'],
   otro: ['Estudio y encargo', 'En curso', 'En espera', 'Archivo'],
 };
 

@@ -30,6 +30,8 @@ import {
   putEscalaHonorarios,
   getTiposExpediente,
   putTiposExpediente,
+  getNormasExpedientes,
+  putNormasExpedientes,
 } from '../controllers/organizacionesController';
 import { getPendientesOrgs } from '../controllers/pendientesOrgsController';
 import { progresoConfiguracion } from '../controllers/progresoConfigController';
@@ -49,6 +51,8 @@ router.get('/escala-honorarios', requireAuth, getEscalaHonorarios);
 router.put('/escala-honorarios', requireAuth, putEscalaHonorarios);
 router.get('/tipos-expediente', requireAuth, getTiposExpediente);
 router.put('/tipos-expediente', requireAuth, putTiposExpediente);
+router.get('/normas-expedientes', requireAuth, getNormasExpedientes);
+router.put('/normas-expedientes', requireAuth, putNormasExpedientes);
 router.post('/logo', requireAuth, uploadOrgLogo.single('logo'), uploadOrganizacionLogo);
 router.delete('/logo', requireAuth, deleteOrganizacionLogo);
 router.post('/drive/exchange-code', requireAuth, exchangeGoogleDriveCode);

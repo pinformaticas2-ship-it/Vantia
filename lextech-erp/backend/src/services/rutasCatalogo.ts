@@ -27,6 +27,11 @@ const ARCHIVO = E('Cierre y archivo', 'Closing and archiving',
   T('Devolver la documentación original al cliente', 'Return the original documents to the client', 'gestion', 10, 'baja'),
   T('Liquidar provisión de fondos y emitir factura final', 'Settle the retainer and issue the final invoice', 'pago', 10));
 const HOJA_ENCARGO = T('Firmar la hoja de encargo y pedir provisión de fondos', 'Sign the engagement letter and request a retainer', 'gestion', 3, 'alta');
+// Normas habituales de los despachos en la primera reunión y con los papeles (30/12/2026).
+const TOMA_REQUISITOS = T('Hacer el Informe de Toma de Requisitos en la primera reunión', 'Write the requirements report at the first meeting', 'escrito', 2, 'alta');
+const FIRMA_AMBAS_PARTES = T('Comprobar que la hoja de encargo está firmada por el despacho y por el cliente', 'Check the engagement letter is signed by both the firm and the client', 'gestion', 7);
+const AUTORIZACIONES = T('Firmar las autorizaciones (bancos, administraciones…) a favor del despacho', 'Sign the authorisations (banks, public bodies…) in favour of the firm', 'gestion', 10);
+const DIGITALIZAR = T('Escanear la documentación en papel y devolver los originales al cliente (salvo que haya que presentarlos)', 'Scan the paper documents and give the originals back to the client (unless they must be filed)', 'gestion', 3, 'baja');
 const INFORMAR_SENTENCIA = T('Analizar la sentencia e informar al cliente', 'Review the judgment and report to the client', 'escrito', 3, 'alta');
 const APELACION = (dias = 20) => E('Recurso de apelación', 'Appeal',
   T('Interponer recurso de apelación (si se decide recurrir)', 'File the appeal (if the client decides to appeal)', 'plazo_procesal', dias, 'alta'));
@@ -136,10 +141,12 @@ export const CATALOGO_RUTAS: RutaCat[] = [
     palabras: ['medidas de apoyo', 'apoyo', 'curatela', 'curador', 'discapacidad', 'incapacitación', 'incapacitacion', 'guarda de hecho', 'defensor judicial'],
     al_abrir: [HOJA_ENCARGO],
     etapas: [
-      ESTUDIO(T('Entrevista con la persona y su entorno: qué apoyos necesita y quién puede prestarlos', 'Meet the person and their family: what support they need and who can provide it', 'reunion', 5, 'alta')),
+      ESTUDIO(T('Entrevista con la persona y su entorno: qué apoyos necesita y quién puede prestarlos', 'Meet the person and their family: what support they need and who can provide it', 'reunion', 5, 'alta'),
+        TOMA_REQUISITOS, FIRMA_AMBAS_PARTES),
       E('Documentación', 'Documents', T('Pedir informe médico actualizado', 'Request an up-to-date medical report', 'gestion', 10),
         T('Pedir certificado de discapacidad, nacimiento y empadronamiento', 'Request disability, birth and residence certificates', 'gestion', 10),
-        T('Pedir informe social (si lo hay)', 'Request a social services report (if any)', 'gestion', 15, 'baja')),
+        T('Pedir informe social (si lo hay)', 'Request a social services report (if any)', 'gestion', 15, 'baja'),
+        AUTORIZACIONES, DIGITALIZAR),
       E('Solicitud de medidas de apoyo', 'Application for support measures', T('Redactar y presentar la solicitud', 'Draft and file the application', 'escrito', 10, 'alta')),
       E('Admisión y citación', 'Admission and summons', T('Avisar a la persona y a los familiares de la fecha de la comparecencia', 'Tell the person and the family the hearing date', 'llamada', 3)),
       E('Comparecencia y entrevista', 'Hearing and interview', T('Preparar a la persona y a los familiares para la comparecencia', 'Prepare the person and the family for the hearing', 'vista_juicio', null, 'alta')),
@@ -161,8 +168,8 @@ export const CATALOGO_RUTAS: RutaCat[] = [
     palabras: ['medidas de apoyo', 'curatela', 'discapacidad', 'oposición'],
     al_abrir: [HOJA_ENCARGO],
     etapas: [
-      ESTUDIO(T('Entrevista con la persona y su entorno', 'Meet the person and their family', 'reunion', 5, 'alta')),
-      E('Documentación', 'Documents', T('Pedir informe médico y certificados', 'Request the medical report and certificates', 'gestion', 10)),
+      ESTUDIO(T('Entrevista con la persona y su entorno', 'Meet the person and their family', 'reunion', 5, 'alta'), TOMA_REQUISITOS, FIRMA_AMBAS_PARTES),
+      E('Documentación', 'Documents', T('Pedir informe médico y certificados', 'Request the medical report and certificates', 'gestion', 10), AUTORIZACIONES, DIGITALIZAR),
       E('Demanda', 'Statement of claim', T('Redactar y presentar la demanda', 'Draft and file the statement of claim', 'escrito', 10, 'alta')),
       E('Admisión y emplazamiento', 'Admission and summons', T('Comprobar el decreto de admisión', 'Check the admission decree', 'diligencia', 10)),
       E('Contestación', 'Defence', T('Estudiar la contestación y la del Ministerio Fiscal', 'Review the defence and the public prosecutor’s response', 'escrito', 5)),

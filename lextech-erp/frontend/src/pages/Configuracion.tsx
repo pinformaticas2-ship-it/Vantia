@@ -30,6 +30,7 @@ import { sonarAviso, AVISOS_CAMBIADOS } from '../lib/sonido';
 import { t } from '../lib/i18n';
 import { TikTokIcon } from '../components/TikTokPanel';
 import { TiposExpedientePanel } from "../components/TiposExpedientePanel";
+import { NormasExpedientesPanel } from "../components/NormasExpedientesPanel";
 
 const PALETTES: {
   id: AppTheme;
@@ -2341,7 +2342,7 @@ export default function Configuracion() {
               {activeSection === 'manual' ? <ManualPanel /> : <AyudaPanel />}
             </>
           ) : activeSection === 'despacho' ? (
-            <><DespachoPanel /><TiposExpedientePanel /></>
+            <><DespachoPanel /><TiposExpedientePanel /><NormasExpedientesPanel /></>
           ) : activeSection === 'misdatos' ? (
             <MisDatosPanel />
           ) : activeSection === 'perfil' ? (

@@ -1072,3 +1072,38 @@ export async function putTiposExpediente(req: Request, res: Response) {
     return err(res, pgErr(e));
   }
 }
+
+
+// ── Normas del despacho para expedientes (30/12/2026) ────────────────────────
+// GET/PUT /api/organizaciones/normas-expedientes. Ver services/normasExpedientes.ts.
+export async function getNormasExpedientes(req: Request, res: Response) {
+  try {
+    const ctx = requireOrgContext(req, res);
+    if (!ctx) return;
+    const { normasDe, vistaPrevia } = await import('../services/normasExpedientes');
+    const normas = await normasDe(ctx.organizacionId);
+    // Lo que se crearía si se activara todo ahora (para avisar antes de activar).
+    const previa = await vistaPrevia(ctx.organizacionId, { siempre_pendiente: true, revision_trimestral: true, nombres_mayusculas: true });
+    return ok(res, { ...normas, previa, puedeEditar: ctx.organizacionRol === 'propietario' || ctx.organizacionRol === 'admin' });
+  } catch (e: any) {
+    return err(res, pgErr(e));
+  }
+}
+
+export async function putNormasExpedientes(req: Request, res: Response) {
+  try {
+    const ctx = requireOrgContext(req, res);
+    if (!ctx) return;
+    if (ctx.organizacionRol !== 'propietario' && ctx.organizacionRol !== 'admin') {
+      return err(res, 'Solo el propietario o un administrador pueden cambiar las normas del despacho.', 403);
+    }
+    const { guardarNormas, aplicarNormas } = await import('../services/normasExpedientes');
+    const normas = await guardarNormas(ctx.organizacionId, req.body);
+    // Al activar, se aplica ya (sin esperar a la pasada de cada hora). Si dos
+    // personas lo activan a la vez, las marcas evitan tareas repetidas.
+    const creadas = await aplicarNormas(ctx.organizacionId, normas);
+    return ok(res, { ...normas, creadas });
+  } catch (e: any) {
+    return err(res, pgErr(e));
+  }
+}

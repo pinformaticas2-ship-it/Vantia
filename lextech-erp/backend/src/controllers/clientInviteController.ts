@@ -216,7 +216,11 @@ export async function aceptarSolicitud(req: Request, res: Response) {
     const sol = rows[0];
     const d = { ...(sol.datos || {}), ...(req.body || {}) };
     const v = (x: any, max = 200) => String(x ?? '').trim().slice(0, max) || null;
-    const nombre = v(d.first_name, 120);
+    // Norma del despacho (30/12/2026): el nombre que escribe el cliente, en mayúsculas.
+    const { normasDe, enMayusculas } = await import('../services/normasExpedientes');
+    const mayus = (await normasDe(organizacionId).catch(() => null))?.nombres_mayusculas === true;
+    const nombre = mayus ? enMayusculas(v(d.first_name, 120)) : v(d.first_name, 120);
+    const apellidos = mayus ? enMayusculas(v(d.last_name, 160)) : v(d.last_name, 160);
     const volver = () => pool.query(`UPDATE client_invite_links SET status='recibido', revisado_por=NULL WHERE id=$1`, [sol.id]).catch(() => {});
     if (!nombre) { await volver(); return err(res, 'El nombre es obligatorio', 400); }
     const nif = v(d.nif_cif, 30);
@@ -226,7 +230,7 @@ export async function aceptarSolicitud(req: Request, res: Response) {
       const { rows: ent } = await conNumeroDeCliente(organizacionId, (db, numero) => db.query(
         `INSERT INTO entities (first_name, last_name, email, phone_1, nif_cif, type, created_by, organizacion_id, internal_number, dni_image_url)
          VALUES ($1,$2,$3,$4,$5,'CLIENTE',$6,$7,$8,$9) RETURNING id`,
-        [nombre, v(d.last_name, 160), v(d.email), v(d.telefono, 40), nif, uid, organizacionId, numero, v(sol.datos?.dni_image_url, 300)],
+        [nombre, apellidos, v(d.email), v(d.telefono, 40), nif, uid, organizacionId, numero, v(sol.datos?.dni_image_url, 300)],
       ));
       clientId = ent[0].id;
     } catch (e: any) {
@@ -246,7 +250,7 @@ export async function aceptarSolicitud(req: Request, res: Response) {
     }
     await pool.query(`UPDATE client_invite_links SET client_id=$1 WHERE id=$2`, [clientId, sol.id]);
 
-    void sendClientWelcomeEmail(organizacionId, { email: v(d.email), first_name: nombre, last_name: v(d.last_name, 160) });
+    void sendClientWelcomeEmail(organizacionId, { email: v(d.email), first_name: nombre, last_name: apellidos });
     emitirConCliente(organizacionId, 'cliente.creado', {}, { clienteId: clientId });
     return ok(res, { client_id: clientId });
   } catch (e: any) {
