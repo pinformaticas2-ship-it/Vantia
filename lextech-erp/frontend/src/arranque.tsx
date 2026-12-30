@@ -14,6 +14,7 @@ import { AppSegura, instalarCapturaGlobal } from './lib/errores'
 import { instalarPastillaDeslizante } from './lib/pastillaDeslizante'
 import { instalarCierreSuave } from './lib/cierreSuave'
 import { instalarControlesPropios } from './lib/controlesPropios'
+import { instalarSombrasDesplazamiento } from './lib/sombrasDesplazamiento'
 
 // Obtener IP pública lo antes posible — estará lista antes del primer login
 installBackendFetchShim();
@@ -21,6 +22,7 @@ instalarCapturaGlobal();
 instalarPastillaDeslizante();
 instalarCierreSuave();
 instalarControlesPropios();
+instalarSombrasDesplazamiento();
 initClientIp();
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY

@@ -1885,3 +1885,39 @@ html[data-modo="oscuro"] select option { background: #1e293b; color: #e2e8f0; }
 :where(html:not([data-modo="oscuro"]) :is(.erp-sidebar, .bg-slate-700, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-gray-800, .bg-gray-900, .bg-black, .dm-tip, [class*="bg-slate-900/"], [class*="bg-black/"])) .text-slate-400,
 :where(html:not([data-modo="oscuro"]) :is(.erp-sidebar, .bg-slate-700, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-gray-800, .bg-gray-900, .bg-black, [class*="bg-slate-900/"], [class*="bg-black/"])) .text-gray-400 { color: #94a3b8; }
 :where(html:not([data-modo="oscuro"]) :is(.erp-sidebar, .bg-slate-800, .bg-slate-900, .bg-black)) .text-amber-600 { color: #d97706; }
+
+/* ── Difuminado en el borde de las listas que siguen (29/12/2026) ──────────
+   Lo activa lib/sombrasDesplazamiento.ts solo en zonas con más contenido; el
+   tamaño de cada borde va de 0 a 22px según lo que quede por ver. Con una
+   ventana o menú fijo dentro no se aplica (la máscara también lo recortaría).
+   data-sin-sombra en un contenedor lo deja sin difuminar (solo a él). */
+@property --dm-fa { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --dm-fb { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --dm-fi { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --dm-fd { syntax: '<length>'; inherits: false; initial-value: 0px; }
+.dm-desliza {
+  transition: --dm-fa .18s ease, --dm-fb .18s ease, --dm-fi .18s ease, --dm-fd .18s ease;
+}
+.dm-desliza-y {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--dm-fa), #000 calc(100% - var(--dm-fb)), transparent 100%);
+          mask-image: linear-gradient(to bottom, transparent 0, #000 var(--dm-fa), #000 calc(100% - var(--dm-fb)), transparent 100%);
+}
+.dm-desliza-x:not(.dm-desliza-y) {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--dm-fi), #000 calc(100% - var(--dm-fd)), transparent 100%);
+          mask-image: linear-gradient(to right, transparent 0, #000 var(--dm-fi), #000 calc(100% - var(--dm-fd)), transparent 100%);
+}
+.dm-desliza-x.dm-desliza-y {
+  -webkit-mask-image:
+    linear-gradient(to bottom, transparent 0, #000 var(--dm-fa), #000 calc(100% - var(--dm-fb)), transparent 100%),
+    linear-gradient(to right, transparent 0, #000 var(--dm-fi), #000 calc(100% - var(--dm-fd)), transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to bottom, transparent 0, #000 var(--dm-fa), #000 calc(100% - var(--dm-fb)), transparent 100%),
+    linear-gradient(to right, transparent 0, #000 var(--dm-fi), #000 calc(100% - var(--dm-fd)), transparent 100%);
+  mask-composite: intersect;
+}
+.dm-desliza:has(.fixed, [role="dialog"], [aria-modal="true"], .dm-sin-mascara),
+[data-sin-sombra].dm-desliza {
+  -webkit-mask-image: none !important;
+          mask-image: none !important;
+}

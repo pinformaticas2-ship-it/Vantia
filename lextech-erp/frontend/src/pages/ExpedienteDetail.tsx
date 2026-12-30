@@ -5254,7 +5254,7 @@ export default function ExpedienteDetail() {
       </div>
 
       {/* ── 3-column body ── */}
-      <div className="flex-1 overflow-auto bg-[#f4f6f8]">
+      <div data-sin-sombra className="flex-1 overflow-auto bg-[#f4f6f8]">
         <div className="w-full p-4 sm:p-6 lg:p-8 flex flex-col gap-6 lg:gap-8 items-start lg:flex-row lg:flex-wrap xl:flex-nowrap">
 
           {/* Columna 1: Nav vertical */}

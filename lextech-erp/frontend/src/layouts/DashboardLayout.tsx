@@ -3150,7 +3150,7 @@ export default function DashboardLayout() {
         </header>
 
         {/* Contenido */}
-        <div id="dashboard-content" className={`relative z-10 flex-1 min-h-0 erp-content-glow-bg ${isFullPage ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+        <div id="dashboard-content" data-sin-sombra className={`relative z-10 flex-1 min-h-0 erp-content-glow-bg ${isFullPage ? 'overflow-hidden' : 'overflow-y-auto'}`}>
           {/* Decoración de las fechas señaladas (Navidad, Fin de Año, Reyes, Halloween): en todas las páginas */}
           <HalloweenDecor />
           <NavidadDecor />
